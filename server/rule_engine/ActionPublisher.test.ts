@@ -1195,21 +1195,15 @@ describe('ActionPublisher', () => {
       });
 
       it('keeps the same webhook-id across retry attempts of one logical dispatch', async () => {
-        // `publishAction` swallows dispatch errors internally (it returns
-        // false instead of throwing), so a 5xx never reaches the withRetries
-        // wrapper end-to-end. To exercise the retry path, reject at the
-        // publishAction seam itself: the throw then escapes to withRetries,
-        // which re-invokes the closure — proving the closure passes the
-        // same webhookId (generated once, outside it) on every attempt.
+        // Two 500s then a 200: three attempts of one delivery.
         const fetchHTTP = vi
           .fn()
+          .mockResolvedValueOnce({ status: 500, ok: false })
+          .mockResolvedValueOnce({ status: 500, ok: false })
           .mockResolvedValue({ status: 200, ok: true });
-        const { publisher } = makeIsolatedPublisher({ fetchHTTP });
-        const publishActionSpy = vi
-          .spyOn(publisher, 'publishAction')
-          .mockRejectedValueOnce(new Error('transient failure'))
-          .mockRejectedValueOnce(new Error('transient failure'));
-        // Third attempt falls through to the real implementation.
+        const { publisher, logActionExecutions } = makeIsolatedPublisher({
+          fetchHTTP,
+        });
 
         const results = await publisher.publishActions(
           [makeWebhookAction('action-retries')],
@@ -1217,21 +1211,101 @@ describe('ActionPublisher', () => {
         );
 
         expect(results).toEqual([expect.objectContaining({ success: true })]);
-        expect(publishActionSpy).toHaveBeenCalledTimes(3);
-        // webhookId is the last argument of publishAction.
-        const attemptIds = publishActionSpy.mock.calls.map(
-          (call) => call[call.length - 1],
+        expect(fetchHTTP).toHaveBeenCalledTimes(3);
+        const headerIds = fetchHTTP.mock.calls.map(
+          (call) => call[0].headers['webhook-id'],
         );
-        expect(attemptIds[0]).toMatch(UUID_V4_REGEX);
-        expect(new Set(attemptIds).size).toBe(1);
-        // The request that finally went out carries that same ID in both
-        // the header and the body.
-        expect(fetchHTTP).toHaveBeenCalledTimes(1);
-        const call = fetchHTTP.mock.calls[0]?.[0];
-        expect(call.headers['webhook-id']).toBe(attemptIds[0]);
-        expect(jsonParse(call.body).webhookId).toBe(attemptIds[0]);
+        expect(headerIds[0]).toMatch(UUID_V4_REGEX);
+        expect(new Set(headerIds).size).toBe(1);
+        const bodyIds = fetchHTTP.mock.calls.map(
+          (call) => jsonParse(call[0].body).webhookId,
+        );
+        expect(new Set(bodyIds)).toEqual(new Set(headerIds));
+        expect(logActionExecutions).toHaveBeenCalledTimes(1);
+        expect(logActionExecutions).toHaveBeenCalledWith(
+          expect.objectContaining({ failed: false }),
+        );
+      });
 
-        publishActionSpy.mockRestore();
+      it('retries a network error (fetch rejection) and succeeds on the next attempt', async () => {
+        const fetchHTTP = vi
+          .fn()
+          .mockRejectedValueOnce(new Error('ECONNRESET'))
+          .mockResolvedValue({ status: 200, ok: true });
+        const { publisher, logActionExecutions } = makeIsolatedPublisher({
+          fetchHTTP,
+        });
+
+        const results = await publisher.publishActions(
+          [makeWebhookAction('action-network-error')],
+          makeExecutionContext('webhook-id-network-error'),
+        );
+
+        expect(results).toEqual([expect.objectContaining({ success: true })]);
+        expect(fetchHTTP).toHaveBeenCalledTimes(2);
+        expect(logActionExecutions).toHaveBeenCalledTimes(1);
+        expect(logActionExecutions).toHaveBeenCalledWith(
+          expect.objectContaining({ failed: false }),
+        );
+      });
+
+      it('does not retry a 4xx response: one attempt, permanent failure, one analytics record', async () => {
+        const fetchHTTP = vi.fn().mockResolvedValue({ status: 400, ok: false });
+        const consoleSpy = vi
+          .spyOn(console, 'error')
+          .mockImplementation(() => {});
+        const { publisher, logActionExecutions } = makeIsolatedPublisher({
+          fetchHTTP,
+        });
+
+        const results = await publisher.publishActions(
+          [makeWebhookAction('action-4xx')],
+          makeExecutionContext('webhook-id-4xx'),
+        );
+
+        expect(results).toEqual([expect.objectContaining({ success: false })]);
+        expect(fetchHTTP).toHaveBeenCalledTimes(1);
+        expect(logActionExecutions).toHaveBeenCalledTimes(1);
+        expect(logActionExecutions).toHaveBeenCalledWith(
+          expect.objectContaining({ failed: true }),
+        );
+        expect(consoleSpy).not.toHaveBeenCalled();
+        consoleSpy.mockRestore();
+      });
+
+      it('exhausts retries on persistent 5xx: initial attempt + 5 retries, one failure log, one analytics record', async () => {
+        const fetchHTTP = vi.fn().mockResolvedValue({ status: 500, ok: false });
+        const consoleSpy = vi
+          .spyOn(console, 'error')
+          .mockImplementation(() => {});
+        const { publisher, logActionExecutions } = makeIsolatedPublisher({
+          fetchHTTP,
+        });
+
+        const results = await publisher.publishActions(
+          [makeWebhookAction('action-all-5xx')],
+          makeExecutionContext('webhook-id-all-5xx'),
+        );
+
+        expect(results).toEqual([expect.objectContaining({ success: false })]);
+        expect(fetchHTTP).toHaveBeenCalledTimes(6);
+        const headerIds = fetchHTTP.mock.calls.map(
+          (call) => call[0].headers['webhook-id'],
+        );
+        expect(new Set(headerIds).size).toBe(1);
+        const failureLogs = consoleSpy.mock.calls.filter((call) =>
+          String(call[0]).includes('actionPublisher.publishAction.failed'),
+        );
+        expect(failureLogs).toHaveLength(1);
+        expect(String(failureLogs[0]?.[0])).toContain('action-all-5xx');
+        expect(String(failureLogs[0]?.[0])).toContain(
+          `"webhookId":"${headerIds[0]}"`,
+        );
+        expect(logActionExecutions).toHaveBeenCalledTimes(1);
+        expect(logActionExecutions).toHaveBeenCalledWith(
+          expect.objectContaining({ failed: true }),
+        );
+        consoleSpy.mockRestore();
       });
 
       it('uses a distinct webhook-id for each logical dispatch', async () => {

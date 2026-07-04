@@ -267,6 +267,23 @@ class ActionPublisher {
             try {
               return await publishActionWithRetries();
             } catch (e) {
+              // Every attempt failed: log once per delivery, identifiers only.
+              // eslint-disable-next-line no-console
+              console.error(
+                jsonStringify({
+                  event: 'actionPublisher.publishAction.failed',
+                  orgId,
+                  actionId: action.id,
+                  actionName: action.name,
+                  actionType: action.actionType,
+                  itemId: targetItem.itemId,
+                  itemTypeId: targetItem.itemType.id,
+                  itemTypeKind: targetItem.itemType.kind,
+                  correlationId,
+                  webhookId,
+                  error: e instanceof Error ? e.message : String(e),
+                }),
+              );
               return false;
             }
           })();
@@ -743,6 +760,11 @@ class ActionPublisher {
           }
         } catch (e) {
           span.recordException(e as Exception);
+          if (action.actionType === ActionType.CUSTOM_ACTION) {
+            // Rethrown so withRetries retries it. A 4xx returns false above
+            // and never reaches here.
+            throw e;
+          }
           // Log to stderr so operators see action failures without having
           // to pull traces. Identifiers only, no item `data`.
           // eslint-disable-next-line no-console
