@@ -1,4 +1,5 @@
 /* eslint-disable max-lines */
+import { randomUUID } from 'crypto';
 import { type Exception } from '@opentelemetry/api';
 import { type ItemIdentifier } from '@roostorg/coop-types';
 import { type JsonObject, type ReadonlyDeep } from 'type-fest';
@@ -231,6 +232,9 @@ class ActionPublisher {
             ? matchingRules.map((rule) => safePick(rule, ['id', 'name']))
             : undefined;
 
+          // Created outside withRetries so every attempt sends the same ID.
+          const webhookId = randomUUID();
+
           const publishActionWithRetries = withRetries(
             {
               maxRetries: 5,
@@ -255,6 +259,7 @@ class ActionPublisher {
                 decisionReason,
                 userStrikeCount,
                 actionUser,
+                webhookId,
               );
             },
           );
@@ -399,6 +404,7 @@ class ActionPublisher {
     decisionReason?: string,
     userStrikeCount?: number,
     creator?: ItemIdentifier,
+    webhookId?: string,
   ): Promise<boolean> {
     return this.tracer.addActiveSpan(
       { resource: 'actionPublisher', operation: 'publishAction' },
@@ -503,6 +509,8 @@ class ActionPublisher {
                 // The user's cumulative strike total after this event. Omitted
                 // when there's no resolvable user.
                 ...(userStrikeCount !== undefined ? { userStrikeCount } : {}),
+                // Top-level so it can't collide with a custom parameter.
+                ...(webhookId !== undefined ? { webhookId } : {}),
               };
 
               const response = await this.fetchHTTP({
@@ -518,6 +526,10 @@ class ActionPublisher {
                   // unexpected.
 
                   ...((customHeaders as JsonObject | undefined) ?? undefined),
+                  // After customHeaders so they can't override it.
+                  ...(webhookId !== undefined
+                    ? { 'webhook-id': webhookId }
+                    : {}),
                   // Put this header last so customHeaders can't override it, which I
                   // think makes sense, since there's no way for users to effect the
                   // body in a way that would change the content type.

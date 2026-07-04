@@ -1136,5 +1136,141 @@ describe('ActionPublisher', () => {
         expect.stringContaining('actionPublisher.publishAction.failed'),
       );
     });
+
+    describe('webhook-id idempotency', () => {
+      const UUID_V4_REGEX =
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+      const makeWebhookAction = (
+        id: string,
+        callbackUrlHeaders: Record<string, string> | null = null,
+      ) => ({
+        action: {
+          id,
+          orgId: 'org-789',
+          name: `Webhook ${id}`,
+          description: null,
+          applyUserStrikes: false,
+          penalty: 'NONE' as const,
+          actionType: ActionType.CUSTOM_ACTION,
+          callbackUrl: 'https://example.com/webhook',
+          callbackUrlHeaders,
+          callbackUrlBody: null,
+          customMrtApiParams: null,
+        },
+        policies: [],
+        matchingRules: undefined,
+        ruleEnvironment: undefined,
+      });
+
+      const makeExecutionContext = (requestId: string) => ({
+        orgId: 'org-789',
+        correlationId:
+          `manual-action-run:${requestId}` as CorrelationId<'manual-action-run'>,
+        targetItem: {
+          itemId: 'item-789',
+          itemType: {
+            id: 'type-789',
+            kind: 'CONTENT' as const,
+            name: 'Social Post',
+          },
+        },
+      });
+
+      it('includes a UUID v4 webhookId in the body and a matching webhook-id header', async () => {
+        const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
+        const { publisher } = makeIsolatedPublisher({ fetchHTTP });
+
+        await publisher.publishActions(
+          [makeWebhookAction('action-webhook-id')],
+          makeExecutionContext('webhook-id-shape'),
+        );
+
+        expect(fetchHTTP).toHaveBeenCalledTimes(1);
+        const call = fetchHTTP.mock.calls[0]?.[0];
+        const sentBody = jsonParse(call.body);
+        expect(sentBody.webhookId).toMatch(UUID_V4_REGEX);
+        expect(sentBody.custom.webhookId).toBeUndefined();
+        expect(call.headers['webhook-id']).toBe(sentBody.webhookId);
+      });
+
+      it('keeps the same webhook-id across retry attempts of one logical dispatch', async () => {
+        // `publishAction` swallows dispatch errors internally (it returns
+        // false instead of throwing), so a 5xx never reaches the withRetries
+        // wrapper end-to-end. To exercise the retry path, reject at the
+        // publishAction seam itself: the throw then escapes to withRetries,
+        // which re-invokes the closure — proving the closure passes the
+        // same webhookId (generated once, outside it) on every attempt.
+        const fetchHTTP = vi
+          .fn()
+          .mockResolvedValue({ status: 200, ok: true });
+        const { publisher } = makeIsolatedPublisher({ fetchHTTP });
+        const publishActionSpy = vi
+          .spyOn(publisher, 'publishAction')
+          .mockRejectedValueOnce(new Error('transient failure'))
+          .mockRejectedValueOnce(new Error('transient failure'));
+        // Third attempt falls through to the real implementation.
+
+        const results = await publisher.publishActions(
+          [makeWebhookAction('action-retries')],
+          makeExecutionContext('webhook-id-retries'),
+        );
+
+        expect(results).toEqual([expect.objectContaining({ success: true })]);
+        expect(publishActionSpy).toHaveBeenCalledTimes(3);
+        // webhookId is the last argument of publishAction.
+        const attemptIds = publishActionSpy.mock.calls.map(
+          (call) => call[call.length - 1],
+        );
+        expect(attemptIds[0]).toMatch(UUID_V4_REGEX);
+        expect(new Set(attemptIds).size).toBe(1);
+        // The request that finally went out carries that same ID in both
+        // the header and the body.
+        expect(fetchHTTP).toHaveBeenCalledTimes(1);
+        const call = fetchHTTP.mock.calls[0]?.[0];
+        expect(call.headers['webhook-id']).toBe(attemptIds[0]);
+        expect(jsonParse(call.body).webhookId).toBe(attemptIds[0]);
+
+        publishActionSpy.mockRestore();
+      });
+
+      it('uses a distinct webhook-id for each logical dispatch', async () => {
+        const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
+        const { publisher } = makeIsolatedPublisher({ fetchHTTP });
+
+        await publisher.publishActions(
+          [makeWebhookAction('action-a'), makeWebhookAction('action-b')],
+          makeExecutionContext('webhook-id-unique-1'),
+        );
+        await publisher.publishActions(
+          [makeWebhookAction('action-a')],
+          makeExecutionContext('webhook-id-unique-2'),
+        );
+
+        expect(fetchHTTP).toHaveBeenCalledTimes(3);
+        const webhookIds = fetchHTTP.mock.calls.map(
+          (call) => call[0].headers['webhook-id'],
+        );
+        expect(new Set(webhookIds).size).toBe(3);
+      });
+
+      it('cannot be overridden by a user-configured webhook-id custom header', async () => {
+        const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
+        const { publisher } = makeIsolatedPublisher({ fetchHTTP });
+
+        const actionWithHeader = makeWebhookAction('action-header-clash', {
+          'webhook-id': 'user-supplied-value',
+        });
+
+        await publisher.publishActions(
+          [actionWithHeader],
+          makeExecutionContext('webhook-id-header-clash'),
+        );
+
+        const call = fetchHTTP.mock.calls[0]?.[0];
+        expect(call.headers['webhook-id']).not.toBe('user-supplied-value');
+        expect(call.headers['webhook-id']).toMatch(UUID_V4_REGEX);
+      });
+    });
   });
 });
