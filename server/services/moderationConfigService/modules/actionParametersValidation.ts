@@ -76,7 +76,10 @@ const parameterSchema = v.strictObject({
   defaultValue: v.optional(v.unknown()),
 });
 
-const parameterListSchema = v.pipe(v.array(parameterSchema), v.maxLength(50));
+export const parameterListSchema = v.pipe(
+  v.array(parameterSchema),
+  v.maxLength(50),
+);
 
 /**
  * Throw a `CoopError` if `parameters` is not a valid action parameter list.
