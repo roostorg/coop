@@ -4,6 +4,7 @@ import * as v from 'valibot';
 
 import {
   ItemTypeKind,
+  itemTypeRoleNames,
   parameterListSchema,
   parseStoredParameters,
   PolicyType,
@@ -50,19 +51,9 @@ const mapField = v.strictObject({
 });
 const fieldSchema = v.union([scalarField, arrayField, mapField]);
 const schema = v.tupleWithRest([fieldSchema], fieldSchema);
-const roleNames = [
-  'displayName',
-  'profileIcon',
-  'backgroundImage',
-  'createdAt',
-  'isDeleted',
-  'ipAddress',
-  'email',
-  'creatorId',
-  'parentId',
-  'threadId',
-] as const;
-type RoleName = (typeof roleNames)[number];
+const roleNames = [...new Set(Object.values(itemTypeRoleNames).flat())];
+type RoleName =
+  (typeof itemTypeRoleNames)[keyof typeof itemTypeRoleNames][number];
 const schemaFieldRoles = v.pipe(
   permissiveObject,
   v.strictObject(
