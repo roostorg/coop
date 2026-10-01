@@ -4,7 +4,6 @@ import path, { dirname } from 'path';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import svgr from 'vite-plugin-svgr';
-import tsconfigPaths from 'vite-tsconfig-paths';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -33,9 +32,9 @@ export default defineConfig(({ mode }) => {
         },
       }),
       svgr(),
-      tsconfigPaths(),
     ],
     resolve: {
+      tsconfigPaths: true,
       alias: {
         '@': path.resolve(__dirname, './src'),
         // Redirect `recharts-scale/es6/getNiceTickValues` through our wrapper so
