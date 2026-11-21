@@ -1,0 +1,21 @@
+server/graphql/modules/org.ts
+  s_add0178e531b9d::t_828e95cf1aa72c 898-902,937-941,961-965
+server/graphql/modules/org.resolver.test.ts
+  s_add0178e531b9d::t_0902ed190e6dfa 361-461
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aa677f631f1f3d0712d7b8c9546b447b4170fc47",
+  "prompts": {},
+  "sessions": {
+    "s_add0178e531b9d": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "db847fa0-0076-448f-888f-87ce6356a57a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Juan Mrad <juansmrad@gmail.com>"
+    }
+  }
+}
