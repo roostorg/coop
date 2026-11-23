@@ -2,7 +2,6 @@ import type { IntegrationConfigField } from '@roostorg/coop-types';
 
 import { getIntegrationRegistry } from '../../services/integrationRegistry/index.js';
 import { Integration } from '../../services/signalsService/index.js';
-import { UserPermission } from '../../services/userManagementService/index.js';
 import { isCoopErrorOfType } from '../../utils/errors.js';
 import {
   makeIntegrationConfigUnsupportedIntegrationError,
@@ -18,7 +17,7 @@ import {
   type GQLZentropiLabelerVersionResolvers,
 } from '../generated.js';
 import { type ResolverMap } from '../resolvers.js';
-import { forbiddenError, unauthenticatedError } from '../utils/errors.js';
+import { requireAuthenticatedUser } from '../utils/authorization.js';
 import { gqlErrorResult, gqlSuccessResult } from '../utils/gqlResult.js';
 
 const typeDefs = /* GraphQL */ `
@@ -230,7 +229,12 @@ const typeDefs = /* GraphQL */ `
 
   type Query {
     integrationConfig(name: String!): IntegrationConfigQueryResponse!
+      @requiresPermissions(
+        anyOf: [MANAGE_ORG]
+        message: "User does not have permission to view integration configs"
+      )
     availableIntegrations: [IntegrationMetadata!]!
+      @requiresPermissions(anyOf: [])
   }
 
   input SetPluginIntegrationConfigInput {
@@ -242,9 +246,17 @@ const typeDefs = /* GraphQL */ `
     setIntegrationConfig(
       input: SetIntegrationConfigInput!
     ): SetIntegrationConfigResponse!
+      @requiresPermissions(
+        anyOf: [MANAGE_ORG]
+        message: "User does not have permission to update integration configs"
+      )
     setPluginIntegrationConfig(
       input: SetPluginIntegrationConfigInput!
     ): SetIntegrationConfigResponse!
+      @requiresPermissions(
+        anyOf: [MANAGE_ORG]
+        message: "User does not have permission to update integration configs"
+      )
   }
 `;
 
@@ -269,16 +281,7 @@ const IntegrationApiCredential: ResolverMap<
 const Query: GQLQueryResolvers = {
   async integrationConfig(_, { name }, context) {
     try {
-      const user = context.getUser();
-      if (user == null) {
-        throw unauthenticatedError('Unauthenticated User');
-      }
-      if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-        throw forbiddenError(
-          'User does not have permission to view integration configs',
-        );
-      }
-
+      const user = requireAuthenticatedUser(context);
       if (!getIntegrationRegistry().has(name)) {
         throw makeIntegrationConfigUnsupportedIntegrationError({
           shouldErrorSpan: true,
@@ -306,10 +309,6 @@ const Query: GQLQueryResolvers = {
     }
   },
   async availableIntegrations(_, __, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Unauthenticated User');
-    }
     return context.dataSources.integrationAPI.getAvailableIntegrations();
   },
 };
@@ -351,15 +350,7 @@ const IntegrationConfig: GQLIntegrationConfigResolvers = {
 const Mutation: GQLMutationResolvers = {
   async setIntegrationConfig(_, params, context) {
     try {
-      const user = context.getUser();
-      if (user == null) {
-        throw unauthenticatedError('Unauthenticated User');
-      }
-      if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-        throw forbiddenError(
-          'User does not have permission to update integration configs',
-        );
-      }
+      const user = requireAuthenticatedUser(context);
       const newConfig = await context.dataSources.integrationAPI.setConfig(
         params.input,
         user.orgId,
@@ -385,15 +376,7 @@ const Mutation: GQLMutationResolvers = {
   },
   async setPluginIntegrationConfig(_, params, context) {
     try {
-      const user = context.getUser();
-      if (user == null) {
-        throw unauthenticatedError('Unauthenticated User');
-      }
-      if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-        throw forbiddenError(
-          'User does not have permission to update integration configs',
-        );
-      }
+      const user = requireAuthenticatedUser(context);
       const newConfig =
         await context.dataSources.integrationAPI.setConfigByIntegrationId(
           params.input.integrationId,

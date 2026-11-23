@@ -1,11 +1,15 @@
-import { UserPermission } from '../../services/userManagementService/index.js';
 import { type GQLMutationRunRetroactionArgs } from '../generated.js';
 import { type Context } from '../resolvers.js';
-import { forbiddenError, unauthenticatedError } from '../utils/errors.js';
+import { requireAuthenticatedUser } from '../utils/authorization.js';
+import { forbiddenError } from '../utils/errors.js';
 
 const typeDefs = /* GraphQL */ `
   type Mutation {
     runRetroaction(input: RunRetroactionInput!): RunRetroactionResponse
+      @requiresPermissions(
+        anyOf: [RUN_RETROACTION]
+        message: "User not authorized to run retroaction."
+      )
   }
 
   input RunRetroactionInput {
@@ -34,16 +38,7 @@ const resolvers = {
       params: GQLMutationRunRetroactionArgs,
       context: Context,
     ) {
-      // TODO: figure out an architecture/patterns for permission checks
-      // and this type of validation. Make our error handling consistent.
-      const user = context.getUser();
-      if (user == null) {
-        throw unauthenticatedError('Authenticated user required');
-      }
-      if (!user.getPermissions().includes(UserPermission.RUN_RETROACTION)) {
-        throw forbiddenError('User not authorized to run retroaction.');
-      }
-
+      const user = requireAuthenticatedUser(context);
       const rule =
         await context.services.ModerationConfigService.getRuleByIdAndOrg(
           params.input.ruleId,

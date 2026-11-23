@@ -1,4 +1,4 @@
-import { getDirective } from '@graphql-tools/utils';
+import { getDirective, MapperKind, mapSchema } from '@graphql-tools/utils';
 import {
   defaultFieldResolver,
   type GraphQLFieldConfig,
@@ -11,36 +11,62 @@ import { type GraphQLUserParent } from '../datasources/userKyselyPersistence.js'
 import type { Context } from '../resolvers.js';
 import { forbiddenError, unauthenticatedError } from './errors.js';
 
-export function shouldSkipAuth(
-  schema: GraphQLSchema,
-  fieldConfig: GraphQLFieldConfig<unknown, unknown>,
-): boolean {
-  const directives = getDirective(schema, fieldConfig, 'publicResolver');
-
-  return directives ? directives.length > 0 : false;
+export function authorizeSchema(schema: GraphQLSchema): GraphQLSchema {
+  return mapSchema(schema, {
+    [MapperKind.QUERY_ROOT_FIELD]: (field, _, __, schema) =>
+      authSchemaWrapper(field, schema),
+    [MapperKind.MUTATION_ROOT_FIELD]: (field, _, __, schema) =>
+      authSchemaWrapper(field, schema),
+  });
 }
 
-export function authSchemaWrapper(
+function authSchemaWrapper(
   fieldConfig: GraphQLFieldConfig<unknown, unknown>,
   schema: GraphQLSchema,
 ) {
+  const isPublic = Boolean(
+    getDirective(schema, fieldConfig, 'publicResolver')?.length,
+  );
+  const policy = getDirective(schema, fieldConfig, 'requiresPermissions')?.[0];
+  const anyOf = policy?.anyOf as readonly UserPermission[] | undefined;
+
+  if (isPublic === (anyOf !== undefined)) {
+    throw new Error(
+      `Root field ${fieldConfig.astNode?.name.value ?? '(unknown)'} must declare exactly one of @publicResolver or @requiresPermissions.`,
+    );
+  }
+  if (!anyOf) return fieldConfig;
+
   const originalResolver = fieldConfig.resolve ?? defaultFieldResolver;
   return {
     ...fieldConfig,
-    resolve: shouldSkipAuth(schema, fieldConfig)
-      ? originalResolver
-      : async function (
-          source: unknown,
-          args: unknown,
-          context: Context,
-          info: GraphQLResolveInfo,
-        ) {
-          if (!context.getUser()) {
-            throw unauthenticatedError('No user in context.');
-          }
-          return originalResolver(source, args, context, info);
-        },
+    async resolve(
+      source: unknown,
+      args: unknown,
+      context: Context,
+      info: GraphQLResolveInfo,
+    ) {
+      const user = requireAuthenticatedUser(context);
+      if (anyOf.length > 0) {
+        const granted = user.getPermissions();
+        if (!anyOf.some((permission) => granted.includes(permission))) {
+          throw forbiddenError(
+            policy?.message ??
+              (anyOf.length === 1
+                ? `${anyOf[0]} permission required.`
+                : `Requires one of: ${anyOf.join(', ')}.`),
+          );
+        }
+      }
+      return originalResolver(source, args, context, info);
+    },
   };
+}
+
+export function requireAuthenticatedUser(context: Context): GraphQLUserParent {
+  const user = context.getUser();
+  if (!user) throw unauthenticatedError('No user in context.');
+  return user;
 }
 
 export function requireChildSafetyPermission(

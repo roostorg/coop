@@ -1,4 +1,3 @@
-import { UserPermission } from '../../services/userManagementService/index.js';
 import { isCoopErrorOfType } from '../../utils/errors.js';
 import { type LocationBankWithoutFullPlacesAPIResponse } from '../datasources/LocationBankApi.js';
 import {
@@ -6,23 +5,25 @@ import {
   type GQLQueryResolvers,
 } from '../generated.js';
 import { type ResolverMap } from '../resolvers.js';
-import { requirePermission } from '../utils/authorization.js';
-import { unauthenticatedError } from '../utils/errors.js';
+import { requireAuthenticatedUser } from '../utils/authorization.js';
 import { gqlErrorResult, gqlSuccessResult } from '../utils/gqlResult.js';
 
 const typeDefs = /* GraphQL */ `
   type Query {
-    locationBank(id: ID!): LocationBank
+    locationBank(id: ID!): LocationBank @requiresPermissions(anyOf: [])
   }
 
   type Mutation {
     createLocationBank(
       input: CreateLocationBankInput!
     ): MutateLocationBankResponse!
+      @requiresPermissions(anyOf: [MUTATE_LIVE_RULES])
     updateLocationBank(
       input: UpdateLocationBankInput!
     ): MutateLocationBankResponse!
+      @requiresPermissions(anyOf: [MUTATE_LIVE_RULES])
     deleteLocationBank(id: ID!): Boolean
+      @requiresPermissions(anyOf: [MUTATE_LIVE_RULES])
   }
 
   type LocationBankNameExistsError implements Error {
@@ -131,11 +132,7 @@ const LocationBank: ResolverMap<LocationBankWithoutFullPlacesAPIResponse> = {
 
 const Query: GQLQueryResolvers = {
   async locationBank(_, { id }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
+    const user = requireAuthenticatedUser(context);
     return context.dataSources.locationBankAPI.getGraphQLLocationBankFromId({
       id,
       orgId: user.orgId,
@@ -145,11 +142,8 @@ const Query: GQLQueryResolvers = {
 
 const Mutation: GQLMutationResolvers = {
   async createLocationBank(_, params, context) {
-    const user = requirePermission(
-      context.getUser(),
-      UserPermission.MUTATE_LIVE_RULES,
-    );
     try {
+      const user = requireAuthenticatedUser(context);
       const bank = await context.dataSources.locationBankAPI.createLocationBank(
         params.input,
         user,
@@ -167,11 +161,8 @@ const Mutation: GQLMutationResolvers = {
     }
   },
   async updateLocationBank(_, params, context) {
-    const user = requirePermission(
-      context.getUser(),
-      UserPermission.MUTATE_LIVE_RULES,
-    );
     try {
+      const user = requireAuthenticatedUser(context);
       const bank = await context.dataSources.locationBankAPI.updateLocationBank(
         params.input,
         user.orgId,
@@ -189,11 +180,7 @@ const Mutation: GQLMutationResolvers = {
     }
   },
   async deleteLocationBank(_, params, context) {
-    const user = requirePermission(
-      context.getUser(),
-      UserPermission.MUTATE_LIVE_RULES,
-    );
-
+    const user = requireAuthenticatedUser(context);
     return context.dataSources.locationBankAPI.deleteLocationBank({
       id: params.id,
       orgId: user.orgId,

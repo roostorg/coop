@@ -1,9 +1,9 @@
-import { UserPermission } from '../../services/userManagementService/index.js';
 import { type RuleExecutionResult } from '../datasources/RuleApi.js';
 import { type GraphQLBacktestParent } from '../datasources/ruleKyselyPersistence.js';
 import { type GQLMutationCreateBacktestArgs } from '../generated.js';
 import { type Context } from '../resolvers.js';
-import { forbiddenError, unauthenticatedError } from '../utils/errors.js';
+import { requireAuthenticatedUser } from '../utils/authorization.js';
+import { forbiddenError } from '../utils/errors.js';
 import {
   makeConnectionResolver,
   type ConnectionArguments,
@@ -58,6 +58,10 @@ const typeDefs = /* GraphQL */ `
 
   type Mutation {
     createBacktest(input: CreateBacktestInput!): CreateBacktestResponse
+      @requiresPermissions(
+        anyOf: [RUN_BACKTEST]
+        message: "User not authorized to create backtests."
+      )
   }
 
   input CreateBacktestInput {
@@ -107,16 +111,7 @@ const resolvers = {
       params: GQLMutationCreateBacktestArgs,
       context: Context,
     ) {
-      // TODO: figure out an architecture/patterns for permission checks
-      // and this type of validation. Make our error handling consistent.
-      const user = context.getUser();
-      if (user == null) {
-        throw unauthenticatedError('Authenticated user required');
-      }
-      if (!user.getPermissions().includes(UserPermission.RUN_BACKTEST)) {
-        throw forbiddenError('User not authorized to create backtests.');
-      }
-
+      const user = requireAuthenticatedUser(context);
       const rule =
         await context.services.ModerationConfigService.getRuleByIdAndOrg(
           params.input.ruleId,
