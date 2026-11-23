@@ -2,10 +2,7 @@ import { mergeResolvers } from '@graphql-tools/merge';
 import { type GraphQLFieldResolver } from 'graphql';
 
 import { type DataSources } from '../iocContainer/index.js';
-import {
-  MIN_PASSWORD_LENGTH,
-  UserPermission,
-} from '../services/userManagementService/index.js';
+import { MIN_PASSWORD_LENGTH } from '../services/userManagementService/index.js';
 import { CoopError, isCoopErrorOfType } from '../utils/errors.js';
 import { type GraphQLUserParent } from './datasources/userKyselyPersistence.js';
 import {
@@ -42,7 +39,7 @@ import { resolvers as spotTestResolvers } from './modules/spotTest.js';
 import { resolvers as textBankResolvers } from './modules/textBank.js';
 import { resolvers as userResolvers } from './modules/user.js';
 import { type GQLServices } from './services.js';
-import { forbiddenError, unauthenticatedError } from './utils/errors.js';
+import { requireAuthenticatedUser } from './utils/authorization.js';
 import { gqlErrorResult, gqlSuccessResult } from './utils/gqlResult.js';
 import { type PassportGqlContext } from './utils/passportContext.js';
 
@@ -69,10 +66,7 @@ export type ResolverMap<Source = unknown> = {
  */
 const Query: GQLQueryResolvers = {
   async myOrg(_, __, context) {
-    const user = context.getUser();
-    if (user == null) {
-      return null;
-    }
+    const user = requireAuthenticatedUser(context);
     return context.dataSources.orgAPI.getGraphQLOrgFromId(user.orgId);
   },
   async inviteUserToken(_, { token }, { dataSources }) {
@@ -97,11 +91,7 @@ const Query: GQLQueryResolvers = {
     }
   },
   async allRuleInsights(_, __, context) {
-    const user = context.getUser();
-    if (user == null) {
-      return null;
-    }
-
+    const user = requireAuthenticatedUser(context);
     try {
       // TODO: this response type actually isn't right; remove the cast below
       // and fix the underlying mismatch in getAllRuleInsights' return shape.
@@ -180,17 +170,7 @@ const Mutation: GQLMutationResolvers = {
     return true;
   },
   async generatePasswordResetToken(_, { userId }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
-    if (!user.getPermissions().includes(UserPermission.MANAGE_USERS)) {
-      throw forbiddenError(
-        'User does not have permission to generate password reset tokens',
-      );
-    }
-
+    const user = requireAuthenticatedUser(context);
     const token =
       await context.services.UserManagementService.generatePasswordResetTokenForUser(
         { userId, invokerOrgId: user.orgId },
@@ -198,11 +178,7 @@ const Mutation: GQLMutationResolvers = {
     return token;
   },
   async updateRole(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
+    const user = requireAuthenticatedUser(context);
     await context.services.UserManagementService.updateUserRole({
       userId: params.input.id,
       newRole: params.input.role,
@@ -217,15 +193,7 @@ const Mutation: GQLMutationResolvers = {
     return true;
   },
   async inviteUser(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
-    if (!user.getPermissions().includes(UserPermission.MANAGE_USERS)) {
-      throw forbiddenError('User does not have permission to invite users');
-    }
-
+    const user = requireAuthenticatedUser(context);
     const token = await context.dataSources.orgAPI.inviteUser(
       params.input,
       user.orgId,
@@ -233,39 +201,15 @@ const Mutation: GQLMutationResolvers = {
     return token;
   },
   async deleteInvite(_, { id }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
-    if (!user.getPermissions().includes(UserPermission.MANAGE_USERS)) {
-      throw forbiddenError('User does not have permission to delete invites');
-    }
-
+    const user = requireAuthenticatedUser(context);
     return context.services.UserManagementService.deleteInvite(id, user.orgId);
   },
   async approveUser(_, { id }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
-    if (!user.getPermissions().includes(UserPermission.MANAGE_USERS)) {
-      throw forbiddenError('User does not have permission to approve users');
-    }
-
+    const user = requireAuthenticatedUser(context);
     return context.dataSources.userAPI.approveUser(id, user.orgId);
   },
   async rejectUser(_, { id }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
-    if (!user.getPermissions().includes(UserPermission.MANAGE_USERS)) {
-      throw forbiddenError('User does not have permission to reject users');
-    }
-
+    const user = requireAuthenticatedUser(context);
     return context.dataSources.userAPI.rejectUser(id, user.orgId);
   },
 };

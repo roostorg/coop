@@ -11,7 +11,7 @@ const typeDefs = /* GraphQL */ `
 
   type Mutation {
     login(input: LoginInput!): LoginResponse! @publicResolver
-    logout: Boolean
+    logout: Boolean @requiresPermissions(anyOf: [])
   }
 
   input LoginInput {

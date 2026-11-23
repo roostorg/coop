@@ -1,4 +1,3 @@
-import { UserPermission } from '../../services/userManagementService/index.js';
 import {
   type GQLGetDecisionCountSettings,
   type GQLGetJobCreationCountSettings,
@@ -6,6 +5,7 @@ import {
   type GQLQueryResolvers,
   type GQLUserResolvers,
 } from '../generated.js';
+import { requireAuthenticatedUser } from '../utils/authorization.js';
 import { forbiddenError, unauthenticatedError } from '../utils/errors.js';
 import { gqlSuccessResult } from '../utils/gqlResult.js';
 import { assertQueueIsReviewable } from '../utils/manualReviewQueueAuthorization.js';
@@ -116,7 +116,7 @@ const typeDefs = /* GraphQL */ `
   }
 
   type Query {
-    user(id: ID!): User
+    user(id: ID!): User @requiresPermissions(anyOf: [])
   }
 
   input ChangePasswordInput {
@@ -143,18 +143,30 @@ const typeDefs = /* GraphQL */ `
 
   type Mutation {
     deleteUser(id: ID!): Boolean
+      @requiresPermissions(
+        anyOf: [MANAGE_USERS]
+        message: "User does not have permission to delete users"
+      )
     updateAccountInfo(firstName: String, lastName: String): Boolean
+      @requiresPermissions(anyOf: [])
     changePassword(input: ChangePasswordInput!): ChangePasswordResponse!
+      @requiresPermissions(anyOf: [])
     addFavoriteRule(ruleId: ID!): AddFavoriteRuleSuccessResponse!
+      @requiresPermissions(anyOf: [])
     removeFavoriteRule(ruleId: ID!): RemoveFavoriteRuleSuccessResponse!
+      @requiresPermissions(anyOf: [])
     addFavoriteMRTQueue(queueId: ID!): AddFavoriteMRTQueueSuccessResponse!
-    removeFavoriteMRTQueue(queueId: ID!): RemoveFavoriteMRTQueueSuccessResponse!
+      @requiresPermissions(anyOf: [])
+    removeFavoriteMRTQueue(
+      queueId: ID!
+    ): RemoveFavoriteMRTQueueSuccessResponse! @requiresPermissions(anyOf: [])
     setModeratorSafetySettings(
       moderatorSafetySettings: ModeratorSafetySettingsInput!
-    ): SetModeratorSafetySettingsSuccessResponse
+    ): SetModeratorSafetySettingsSuccessResponse @requiresPermissions(anyOf: [])
     setMrtChartConfigurationSettings(
       mrtChartConfigurationSettings: ManualReviewChartConfigurationsInput!
     ): SetMrtChartConfigurationSettingsSuccessResponse
+      @requiresPermissions(anyOf: [])
   }
 
   union AddFavoriteRuleResponse = AddFavoriteRuleSuccessResponse
@@ -189,11 +201,7 @@ const typeDefs = /* GraphQL */ `
 
 const Query: GQLQueryResolvers = {
   async user(_, { id }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('User required.');
-    }
-
+    const user = requireAuthenticatedUser(context);
     const { orgId } = user;
     return context.dataSources.userAPI.getGraphQLUserFromId({ id, orgId });
   },
@@ -201,18 +209,12 @@ const Query: GQLQueryResolvers = {
 
 const Mutation: GQLMutationResolvers = {
   async updateAccountInfo(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
+    const user = requireAuthenticatedUser(context);
     await context.dataSources.userAPI.updateAccountInfo(user, params);
     return true; // TODO: return the updated user instead.
   },
   async changePassword(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
+    const user = requireAuthenticatedUser(context);
     return context.dataSources.userAPI.changePassword(
       user,
       params.input,
@@ -220,24 +222,14 @@ const Mutation: GQLMutationResolvers = {
     );
   },
   async deleteUser(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_USERS)) {
-      throw forbiddenError('User does not have permission to delete users');
-    }
-
+    const user = requireAuthenticatedUser(context);
     return context.dataSources.userAPI.deleteUser({
       id: params.id,
       orgId: user.orgId,
     });
   },
   async addFavoriteRule(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('User required.');
-    }
+    const user = requireAuthenticatedUser(context);
     await context.dataSources.userAPI.addFavoriteRule(
       user.id,
       params.ruleId,
@@ -246,10 +238,7 @@ const Mutation: GQLMutationResolvers = {
     return gqlSuccessResult({}, 'AddFavoriteRuleSuccessResponse');
   },
   async removeFavoriteRule(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('User required.');
-    }
+    const user = requireAuthenticatedUser(context);
     await context.dataSources.userAPI.removeFavoriteRule(
       user.id,
       params.ruleId,
@@ -258,10 +247,7 @@ const Mutation: GQLMutationResolvers = {
     return gqlSuccessResult({}, 'RemoveFavoriteRuleSuccessResponse');
   },
   async addFavoriteMRTQueue(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('User required.');
-    }
+    const user = requireAuthenticatedUser(context);
     await assertQueueIsReviewable(
       { id: params.queueId, orgId: user.orgId },
       context,
@@ -274,10 +260,7 @@ const Mutation: GQLMutationResolvers = {
     return gqlSuccessResult({}, 'AddFavoriteMRTQueueSuccessResponse');
   },
   async removeFavoriteMRTQueue(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('User required.');
-    }
+    const user = requireAuthenticatedUser(context);
     await context.services.ManualReviewToolService.removeFavoriteQueueForUser({
       userId: user.id,
       orgId: user.orgId,
@@ -286,10 +269,7 @@ const Mutation: GQLMutationResolvers = {
     return gqlSuccessResult({}, 'RemoveFavoriteMRTQueueSuccessResponse');
   },
   async setModeratorSafetySettings(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('User required.');
-    }
+    const user = requireAuthenticatedUser(context);
     await context.services.UserManagementService.upsertUserInterfaceSettings({
       userId: user.id,
       userInterfaceSettings: {
@@ -300,10 +280,7 @@ const Mutation: GQLMutationResolvers = {
   },
 
   async setMrtChartConfigurationSettings(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('User required.');
-    }
+    const user = requireAuthenticatedUser(context);
     await context.services.UserManagementService.upsertUserInterfaceSettings({
       userId: user.id,
       userInterfaceSettings: {

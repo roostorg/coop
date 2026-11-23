@@ -9,7 +9,10 @@ import type {
   GQLQueryResolvers,
 } from '../../generated.js';
 import type { Context } from '../../resolvers.js';
-import { requirePermission } from '../../utils/authorization.js';
+import {
+  requireAuthenticatedUser,
+  requirePermission,
+} from '../../utils/authorization.js';
 import {
   forbiddenError,
   unauthenticatedError,
@@ -213,10 +216,7 @@ const Mutation: GQLMutationResolvers<Context> = {
     },
     context: Context,
   ) {
-    const user = requirePermission(
-      context.getUser(),
-      UserPermission.MUTATE_LIVE_RULES,
-    );
+    const user = requireAuthenticatedUser(context);
 
     try {
       const bank = await context.services.HMAHashBankService.updateBank(
@@ -238,10 +238,7 @@ const Mutation: GQLMutationResolvers<Context> = {
   },
 
   async deleteHashBank(_: unknown, { id }: { id: string }, context: Context) {
-    const user = requirePermission(
-      context.getUser(),
-      UserPermission.MUTATE_LIVE_RULES,
-    );
+    const user = requireAuthenticatedUser(context);
 
     await context.services.HMAHashBankService.deleteBank(user.orgId, id);
     return true;
@@ -266,10 +263,7 @@ const Mutation: GQLMutationResolvers<Context> = {
     { bankId, credentialsJson }: { bankId: string; credentialsJson: string },
     context: Context,
   ) {
-    const user = requirePermission(
-      context.getUser(),
-      UserPermission.MANAGE_ORG,
-    );
+    const user = requireAuthenticatedUser(context);
 
     const id = Number(bankId);
     if (!Number.isSafeInteger(id)) {

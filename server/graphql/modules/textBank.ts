@@ -1,11 +1,9 @@
-import { UserPermission } from '../../services/userManagementService/index.js';
 import { isCoopErrorOfType } from '../../utils/errors.js';
 import {
   type GQLMutationResolvers,
   type GQLQueryResolvers,
 } from '../generated.js';
-import { requirePermission } from '../utils/authorization.js';
-import { unauthenticatedError } from '../utils/errors.js';
+import { requireAuthenticatedUser } from '../utils/authorization.js';
 
 const typeDefs = /* GraphQL */ `
   enum TextBankType {
@@ -42,23 +40,22 @@ const typeDefs = /* GraphQL */ `
   }
 
   type Query {
-    textBank(id: ID!): TextBank
+    textBank(id: ID!): TextBank @requiresPermissions(anyOf: [])
   }
 
   type Mutation {
     createTextBank(input: CreateTextBankInput!): MutateBankResponse!
+      @requiresPermissions(anyOf: [MUTATE_LIVE_RULES])
     updateTextBank(input: UpdateTextBankInput!): MutateBankResponse!
+      @requiresPermissions(anyOf: [MUTATE_LIVE_RULES])
     deleteTextBank(id: ID!): Boolean!
+      @requiresPermissions(anyOf: [MUTATE_LIVE_RULES])
   }
 `;
 
 const Query: GQLQueryResolvers = {
   async textBank(_, { id }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
+    const user = requireAuthenticatedUser(context);
     try {
       const textBank =
         await context.services.ModerationConfigService.getTextBank({
@@ -78,11 +75,7 @@ const Query: GQLQueryResolvers = {
 
 const Mutation: GQLMutationResolvers = {
   async createTextBank(_, params, context) {
-    const user = requirePermission(
-      context.getUser(),
-      UserPermission.MUTATE_LIVE_RULES,
-    );
-
+    const user = requireAuthenticatedUser(context);
     const { name, description, type, strings } = params.input;
 
     try {
@@ -106,11 +99,7 @@ const Mutation: GQLMutationResolvers = {
     }
   },
   async updateTextBank(_, params, context) {
-    const user = requirePermission(
-      context.getUser(),
-      UserPermission.MUTATE_LIVE_RULES,
-    );
-
+    const user = requireAuthenticatedUser(context);
     const { id, name, description, type, strings } = params.input;
 
     try {
@@ -134,11 +123,7 @@ const Mutation: GQLMutationResolvers = {
     }
   },
   async deleteTextBank(_, params, context) {
-    const user = requirePermission(
-      context.getUser(),
-      UserPermission.MUTATE_LIVE_RULES,
-    );
-
+    const user = requireAuthenticatedUser(context);
     try {
       const result =
         await context.services.ModerationConfigService.deleteTextBank(

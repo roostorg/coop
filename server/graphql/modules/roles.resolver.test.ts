@@ -4,13 +4,10 @@ import {
   UserPermission,
   UserRole,
 } from '../../services/userManagementService/index.js';
-import { resolvers } from './roles.js';
+import { authorizedRootResolvers } from '../../test/authorizedRootResolvers.js';
+import { resolvers as roleResolvers } from './roles.js';
 
-// All four role-editor resolvers gate on MANAGE_ROLES before any persistence
-// call. These tests exercise the forbidden path with a minimal mock ctx that
-// never reaches the underlying RoleAPI, plus the happy path / validation
-// branches that confirm permitted callers reach the data source with
-// sanitized input.
+const resolvers = authorizedRootResolvers(roleResolvers);
 
 type RoleApiMock = {
   listRolesForOrg: Mock;
@@ -97,9 +94,9 @@ describe('roles resolvers', () => {
         getUser: () => null,
         dataSources: { roleAPI: makeCtx([]).roleAPI },
       };
-      await expect(Query.rolesForOrg({}, {}, ctx)).rejects.toThrow(
-        'Authenticated user required',
-      );
+      await expect(Query.rolesForOrg({}, {}, ctx)).rejects.toMatchObject({
+        extensions: { code: 'UNAUTHENTICATED' },
+      });
     });
 
     it('delegates to roleAPI.listRolesForOrg when caller has MANAGE_ROLES', async () => {

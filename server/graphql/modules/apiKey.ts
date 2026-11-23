@@ -2,18 +2,13 @@ import {
   API_KEY_PERMISSIONS,
   type ApiKeyRecord,
 } from '../../services/apiKeyService/index.js';
-import { UserPermission } from '../../services/userManagementService/index.js';
 import { CoopError, ErrorType } from '../../utils/errors.js';
 import { logErrorJson } from '../../utils/logging.js';
 import {
   type GQLMutationResolvers,
   type GQLQueryResolvers,
 } from '../generated.js';
-import {
-  forbiddenError,
-  unauthenticatedError,
-  userInputError,
-} from '../utils/errors.js';
+import { unauthenticatedError, userInputError } from '../utils/errors.js';
 import { gqlErrorResult, gqlSuccessResult } from '../utils/gqlResult.js';
 
 const typeDefs = /* GraphQL */ `
@@ -110,17 +105,47 @@ const typeDefs = /* GraphQL */ `
     | RotateWebhookSigningKeyError
 
   type Query {
-    apiKey: String! @deprecated(reason: "Use \`apiKeys\` instead.")
+    apiKey: String!
+      @deprecated(reason: "Use \`apiKeys\` instead.")
+      @requiresPermissions(
+        anyOf: [MANAGE_ORG]
+        message: "User does not have permission to view the org API key"
+      )
     apiKeys: [ApiKey!]!
+      @requiresPermissions(
+        anyOf: [MANAGE_ORG]
+        message: "User does not have permission to manage API keys"
+      )
     apiKeyPermissions: [ApiKeyPermissionDefinition!]!
+      @requiresPermissions(anyOf: [])
   }
 
   type Mutation {
     createApiKey(input: CreateApiKeyInput!): CreateApiKeyResponse!
+      @requiresPermissions(
+        anyOf: [MANAGE_ORG]
+        message: "User does not have permission to manage API keys"
+      )
     updateApiKey(input: UpdateApiKeyInput!): UpdateApiKeyResponse!
+      @requiresPermissions(
+        anyOf: [MANAGE_ORG]
+        message: "User does not have permission to manage API keys"
+      )
     deleteApiKey(id: ID!): DeleteApiKeyResponse!
+      @requiresPermissions(
+        anyOf: [MANAGE_ORG]
+        message: "User does not have permission to manage API keys"
+      )
     rotateApiKey(input: RotateApiKeyInput!): RotateApiKeyResponse!
+      @requiresPermissions(
+        anyOf: [MANAGE_ORG]
+        message: "User does not have permission to rotate the API key"
+      )
     rotateWebhookSigningKey: RotateWebhookSigningKeyResponse!
+      @requiresPermissions(
+        anyOf: [MANAGE_ORG]
+        message: "User does not have permission to rotate the webhook signing key"
+      )
   }
 `;
 
@@ -210,9 +235,6 @@ const Query: GQLQueryResolvers = {
     if (!user?.orgId) {
       throw unauthenticatedError('Authenticated user required');
     }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError('User does not have permission to manage API keys');
-    }
     const records = await context.services.ApiKeyService.getApiKeysForOrg(
       user.orgId,
     );
@@ -223,12 +245,6 @@ const Query: GQLQueryResolvers = {
     if (!user || !user.orgId) {
       throw unauthenticatedError('Authenticated user required');
     }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError(
-        'User does not have permission to view the org API key',
-      );
-    }
-
     const apiKeyRecord =
       await context.services.ApiKeyService.getActiveApiKeyForOrg(user.orgId);
     if (!apiKeyRecord) {
@@ -244,9 +260,6 @@ const Mutation: GQLMutationResolvers = {
     const user = context.getUser();
     if (!user?.orgId) {
       throw unauthenticatedError('Authenticated user required');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError('User does not have permission to manage API keys');
     }
     const { name, description } = validateApiKeyMetadata(input);
     return runApiKeyMutation(async () => {
@@ -272,9 +285,6 @@ const Mutation: GQLMutationResolvers = {
     if (!user?.orgId) {
       throw unauthenticatedError('Authenticated user required');
     }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError('User does not have permission to manage API keys');
-    }
     const { name, description } = validateApiKeyMetadata(input);
     return runApiKeyMutation(async () => {
       const record = await context.services.ApiKeyService.updateApiKey(
@@ -297,9 +307,6 @@ const Mutation: GQLMutationResolvers = {
     if (!user?.orgId) {
       throw unauthenticatedError('Authenticated user required');
     }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError('User does not have permission to manage API keys');
-    }
     return runApiKeyMutation(async () => {
       const deleted = await context.services.ApiKeyService.deleteApiKey(
         id,
@@ -315,12 +322,6 @@ const Mutation: GQLMutationResolvers = {
     if (!user || !user.orgId) {
       throw unauthenticatedError('Authenticated user required');
     }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError(
-        'User does not have permission to rotate the API key',
-      );
-    }
-
     try {
       const result = await context.services.ApiKeyService.rotateApiKey(
         user.orgId,
@@ -359,12 +360,6 @@ const Mutation: GQLMutationResolvers = {
     if (!user || !user.orgId) {
       throw unauthenticatedError('Authenticated user required');
     }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError(
-        'User does not have permission to rotate the webhook signing key',
-      );
-    }
-
     try {
       const publicSigningKey =
         await context.dataSources.orgAPI.rotateWebhookSigningKey(user.orgId);

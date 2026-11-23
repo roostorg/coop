@@ -6,12 +6,8 @@ import {
   type GQLMutationResolvers,
   type GQLQueryResolvers,
 } from '../generated.js';
-import { type Context } from '../resolvers.js';
-import {
-  forbiddenError,
-  unauthenticatedError,
-  userInputError,
-} from '../utils/errors.js';
+import { requireAuthenticatedUser } from '../utils/authorization.js';
+import { userInputError } from '../utils/errors.js';
 
 const typeDefs = /* GraphQL */ `
   type Role {
@@ -52,32 +48,47 @@ const typeDefs = /* GraphQL */ `
   }
 
   type Query {
-    "All system roles for the invoking admin's org. Gated on MANAGE_ROLES."
+    "All system roles for the caller's organization."
     rolesForOrg: [Role!]!
-    "Server-owned grouping + ordering for the role-editor UI. Gated on MANAGE_ROLES."
+      @requiresPermissions(
+        anyOf: [MANAGE_ROLES, MANAGE_USERS, EDIT_MRT_QUEUES]
+        message: "User does not have permission to view roles in this organization"
+      )
+    "Server-owned grouping and ordering for the role editor."
     permissionGroups: [PermissionGroup!]!
+      @requiresPermissions(
+        anyOf: [MANAGE_ROLES]
+        message: "User does not have permission to manage roles in this organization"
+      )
   }
 
   type Mutation {
     updateRolePermissions(input: UpdateRolePermissionsInput!): Role!
+      @requiresPermissions(
+        anyOf: [MANAGE_ROLES]
+        message: "User does not have permission to manage roles in this organization"
+      )
     renameRole(input: RenameRoleInput!): Role!
+      @requiresPermissions(
+        anyOf: [MANAGE_ROLES]
+        message: "User does not have permission to manage roles in this organization"
+      )
   }
 `;
 
 const Query: GQLQueryResolvers = {
   async rolesForOrg(_, __, context) {
-    const user = requireRoleVisibility(context);
+    const user = requireAuthenticatedUser(context);
     return context.dataSources.roleAPI.listRolesForOrg(user.orgId);
   },
   async permissionGroups(_, __, context) {
-    requireManageRoles(context);
     return context.dataSources.roleAPI.getPermissionGroups();
   },
 };
 
 const Mutation: GQLMutationResolvers = {
   async updateRolePermissions(_, params, context) {
-    const user = requireManageRoles(context);
+    const user = requireAuthenticatedUser(context);
     const { roleKey, permissions } = params.input;
     assertKnownRole(roleKey);
     const sanitized = assertKnownPermissions(permissions);
@@ -88,7 +99,7 @@ const Mutation: GQLMutationResolvers = {
     });
   },
   async renameRole(_, params, context) {
-    const user = requireManageRoles(context);
+    const user = requireAuthenticatedUser(context);
     const { roleKey, displayName, description } = params.input;
     assertKnownRole(roleKey);
     assertNonEmptyDisplayName(displayName);
@@ -100,37 +111,6 @@ const Mutation: GQLMutationResolvers = {
     });
   },
 };
-
-function requireManageRoles(context: Context) {
-  const user = context.getUser();
-  if (user == null) {
-    throw unauthenticatedError('Authenticated user required');
-  }
-  if (!user.getPermissions().includes(UserPermission.MANAGE_ROLES)) {
-    throw forbiddenError(
-      'User does not have permission to manage roles in this organization',
-    );
-  }
-  return user;
-}
-
-function requireRoleVisibility(context: Context) {
-  const user = context.getUser();
-  if (user == null) {
-    throw unauthenticatedError('Authenticated user required');
-  }
-  const perms = user.getPermissions();
-  if (
-    !perms.includes(UserPermission.MANAGE_ROLES) &&
-    !perms.includes(UserPermission.MANAGE_USERS) &&
-    !perms.includes(UserPermission.EDIT_MRT_QUEUES)
-  ) {
-    throw forbiddenError(
-      'User does not have permission to view roles in this organization',
-    );
-  }
-  return user;
-}
 
 function assertKnownRole(roleKey: string): asserts roleKey is UserRole {
   if (!Object.values(UserRole).includes(roleKey)) {

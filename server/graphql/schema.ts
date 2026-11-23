@@ -460,16 +460,24 @@ const typeDefs = /* GraphQL */ `
 
   directive @publicResolver on FIELD_DEFINITION
 
+  # Root operations require authentication. A non-empty list requires at least
+  # one listed permission.
+  # Keep resource-specific checks in the resolver or service.
+  directive @requiresPermissions(
+    anyOf: [UserPermission!]!
+    message: String
+  ) on FIELD_DEFINITION
+
   type PasswordRequirements {
     minLength: Int!
   }
 
   type Query {
-    myOrg: Org
-    userFromToken(token: String!): ID
+    myOrg: Org @requiresPermissions(anyOf: [])
+    userFromToken(token: String!): ID @requiresPermissions(anyOf: [])
     inviteUserToken(token: String!): InviteUserTokenResponse! @publicResolver
-    allRuleInsights: AllRuleInsights
-    isWarehouseAvailable: Boolean!
+    allRuleInsights: AllRuleInsights @requiresPermissions(anyOf: [])
+    isWarehouseAvailable: Boolean! @requiresPermissions(anyOf: [])
     passwordRequirements: PasswordRequirements! @publicResolver
   }
 
@@ -480,11 +488,31 @@ const typeDefs = /* GraphQL */ `
     sendPasswordReset(input: SendPasswordResetInput!): Boolean! @publicResolver
     resetPassword(input: ResetPasswordInput!): Boolean! @publicResolver
     generatePasswordResetToken(userId: ID!): String
-    updateRole(input: UpdateRoleInput!): Boolean
+      @requiresPermissions(
+        anyOf: [MANAGE_USERS]
+        message: "User does not have permission to generate password reset tokens"
+      )
+    updateRole(input: UpdateRoleInput!): Boolean @requiresPermissions(anyOf: [])
     inviteUser(input: InviteUserInput!): String
+      @requiresPermissions(
+        anyOf: [MANAGE_USERS]
+        message: "User does not have permission to invite users"
+      )
     deleteInvite(id: ID!): Boolean
+      @requiresPermissions(
+        anyOf: [MANAGE_USERS]
+        message: "User does not have permission to delete invites"
+      )
     approveUser(id: ID!): Boolean
+      @requiresPermissions(
+        anyOf: [MANAGE_USERS]
+        message: "User does not have permission to approve users"
+      )
     rejectUser(id: ID!): Boolean
+      @requiresPermissions(
+        anyOf: [MANAGE_USERS]
+        message: "User does not have permission to reject users"
+      )
   }
 `;
 
