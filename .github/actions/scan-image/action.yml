@@ -55,10 +55,9 @@ runs:
         mkdir -p "$RUNNER_TEMP/trivy-bin"
         tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/trivy-bin" trivy
 
-    # Only vulnerabilities with a fixed package version are reported, for OS
-    # and npm packages alike: most base-image CVEs are unfixed or "will not
-    # fix" upstream, and alerts nobody can act on by upgrading bury the ones
-    # that can be.
+    # Only vulnerabilities with a fixed package version are reported: most
+    # base-image CVEs are unfixed or "will not fix" upstream, and those alerts
+    # bury actionable ones.
     - name: Scan image
       id: scan
       if: steps.download.outcome == 'success'
