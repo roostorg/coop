@@ -91,6 +91,25 @@ describe('Sidebar', () => {
     expect(getSettingsButton()).toBeInTheDocument();
   });
 
+  it('keeps the sidebar toggle focused when collapsing and expanding', () => {
+    renderSidebar();
+    const toggle = screen.getByRole('button', { name: 'Collapse sidebar' });
+    toggle.focus();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBe(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveFocus();
+
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBe(
+      toggle,
+    );
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveFocus();
+  });
+
   it('shows settings sub-items when on a settings page', () => {
     renderSidebar('/dashboard/settings', 'Settings');
     expect(screen.getByText('Item Types')).toBeVisible();

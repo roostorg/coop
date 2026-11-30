@@ -294,9 +294,22 @@ export default function Sidebar(props: SidebarProps) {
       } text-[14px] leading-normal`}
     >
       <div className="flex flex-col p-[14px]">
-        <div className="flex items-center justify-between mb-[24px]">
+        <div className="-mx-[2px] mb-[24px] flex h-[40px] items-center gap-[12px]">
+          <button
+            type="button"
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!collapsed}
+            className="flex size-[40px] shrink-0 cursor-pointer items-center justify-center rounded border-none bg-transparent p-0 text-black hover:bg-primary/10"
+            onClick={() => setCollapsed((prev) => !prev)}
+          >
+            {collapsed ? (
+              <AngleDoubleRight size={16} aria-hidden="true" />
+            ) : (
+              <AngleDoubleLeft size={16} aria-hidden="true" />
+            )}
+          </button>
           {!collapsed && (
-            <Link to="/" className="mt-[4px] ml-[4px] text-start">
+            <Link to="/">
               <img
                 src={LogoAndWordmarkPurple}
                 alt="Logo"
@@ -305,22 +318,6 @@ export default function Sidebar(props: SidebarProps) {
               />
             </Link>
           )}
-          <div
-            className="flex p-[8px] rounded cursor-pointer hover:bg-primary/10 h-min"
-            onClick={() => setCollapsed((prev) => !prev)}
-          >
-            {collapsed ? (
-              <AngleDoubleRight
-                style={{ width: '16px', height: '16px' }}
-                className="text-black"
-              />
-            ) : (
-              <AngleDoubleLeft
-                style={{ width: '16px', height: '16px' }}
-                className="text-black"
-              />
-            )}
-          </div>
         </div>
         {menuItems.map((item, i) => (
           <React.Fragment key={i}>
