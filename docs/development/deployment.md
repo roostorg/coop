@@ -48,6 +48,8 @@ Many other settings are only required if you are enabling specific features or c
 
 - Client-side integrations such as Google Places and custom docs URLs are optional and can be left unset if you do not use those capabilities. See [Content Proxy](#content-proxy) below for `VITE_CONTENT_PROXY_URL`.
 
+- The server serves the client build when it finds an `index.html` in `CLIENT_BUILD_PATH` (default: `client-build` next to the server bundle); otherwise it serves only the API under `/api/v1`. If you put a CDN in front of it, cache `/assets/*` indefinitely (the files are content-hashed and sent with `immutable`), and revalidate everything else (`index.html`, other paths, and the files from `client/public`, which are sent with `no-cache`). Don't cache `/api/*`.
+
 - Third-party integration keys in `server/.env.example` are generally optional unless you are enabling the corresponding integration.
 
 - Tracing and metrics are optional. The published server and worker images don't load the OpenTelemetry SDK, so they export nothing by default. See [Observability](observability.md#deployments).

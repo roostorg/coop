@@ -1,10 +1,18 @@
 import express from 'express';
+import helmet, { type HelmetOptions } from 'helmet';
 
-import makeApiApp from './api.js';
+import createApi from './api.js';
+import {
+  getClientBuildPath,
+  makeClientAssetsHandlers,
+} from './clientAssets.js';
 import { type Dependencies } from './iocContainer/index.js';
 
-export default async function makeWWWServer(deps: Dependencies) {
-  const { app: apiApp, shutdown } = await makeApiApp(deps);
+export default async function createServer(
+  deps: Dependencies,
+  opts: { clientBuildPath?: string } = {},
+) {
+  const { app: apiApp, shutdown } = await createApi(deps);
   const app = express();
 
   // Traffic is routed to our app via: NLB -> ALB -> Express. The
@@ -48,7 +56,59 @@ export default async function makeWWWServer(deps: Dependencies) {
     next();
   });
 
+  app.use(helmet(helmetOptions(process.env.NODE_ENV ?? 'development')));
+
   app.use('/api/v1', apiApp);
 
+  const clientAssets = makeClientAssetsHandlers(
+    opts.clientBuildPath ?? getClientBuildPath(),
+  );
+  if (clientAssets) {
+    app.use(clientAssets);
+  }
+
   return { app, shutdown };
+}
+
+function helmetOptions(env: string): HelmetOptions {
+  if (env !== 'production') {
+    return {
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          imgSrc: ["'self'", 'data:', 'blob:', 'https:', 'http:'],
+          connectSrc: ["'self'", 'ws:', 'wss:', 'https:', 'http:'],
+          fontSrc: ["'self'", 'data:', 'https:'],
+          frameSrc: ["'self'"],
+        },
+      },
+    };
+  }
+  // Reviewers look at user-submitted media and pages, which load from
+  // arbitrary origins, and the browser tracer posts to an operator-configured
+  // OTLP endpoint. Scripts stay restricted to our own origin.
+  return {
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'self'"],
+        baseUri: ["'self'"],
+        objectSrc: ["'none'"],
+        scriptSrc: ["'self'"],
+        scriptSrcAttr: ["'none'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        fontSrc: ["'self'", 'data:', 'https:'],
+        imgSrc: ["'self'", 'data:', 'blob:', 'https:', 'http:'],
+        mediaSrc: ["'self'", 'data:', 'blob:', 'https:', 'http:'],
+        frameSrc: ["'self'", 'https:', 'http:'],
+        connectSrc: ["'self'", 'https:'],
+        formAction: ["'self'"],
+        frameAncestors: ["'self'"],
+        // Deployments behind plain-HTTP local URLs would otherwise have their
+        // same-origin assets rewritten to https.
+        upgradeInsecureRequests: null,
+      },
+    },
+  };
 }
