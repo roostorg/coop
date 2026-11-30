@@ -103,7 +103,9 @@ describe('Sidebar', () => {
     expect(toggle).toHaveFocus();
 
     fireEvent.click(toggle);
-    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBe(toggle);
+    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBe(
+      toggle,
+    );
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(toggle).toHaveFocus();
   });
