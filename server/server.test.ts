@@ -61,10 +61,14 @@ describe('client assets', () => {
   );
 
   it('returns 404 for a missing asset instead of the shell', async () => {
-    await server.request
+    const res = await server.request
       .get('/assets/index-old999.js')
       .set('Accept', 'text/html')
       .expect(404);
+    expect(res.headers['content-type']).toMatch(/^text\/plain/);
+    expect(res.headers['content-security-policy']).toContain(
+      "default-src 'self'",
+    );
   });
 
   it('returns 404 for requests that do not accept HTML', async () => {
@@ -77,6 +81,14 @@ describe('client assets', () => {
       .set('Accept', 'text/html')
       .expect(404);
   });
+
+  it.each(['/api', '/api/v2/items'])(
+    'returns 404 for %s instead of the shell',
+    async (url) => {
+      const res = await server.request.get(url).expect(404);
+      expect(res.text).not.toBe(SHELL);
+    },
+  );
 
   it('keeps unknown API routes as JSON 404s', async () => {
     const res = await server.request
@@ -101,19 +113,51 @@ describe('without a client build', () => {
   });
 });
 
-describe('production content security policy', () => {
-  it('only allows scripts from our own origin', async () => {
-    vi.stubEnv('NODE_ENV', 'production');
-    const server = await makeMockedServer();
-    vi.unstubAllEnvs();
-    try {
-      const res = await server.request.get('/api/v1/ready').expect(200);
-      const scriptSrc = res.headers['content-security-policy']
-        .split(';')
-        .find((it: string) => it.trim().startsWith('script-src '));
-      expect(scriptSrc?.trim()).toBe("script-src 'self'");
-    } finally {
-      await server.shutdown();
-    }
+describe('content security policy outside development', () => {
+  let buildDir: string;
+
+  beforeAll(() => {
+    buildDir = mkdtempSync(path.join(tmpdir(), 'client-build-'));
+    writeFileSync(path.join(buildDir, 'index.html'), SHELL);
   });
+
+  afterAll(() => {
+    rmSync(buildDir, { recursive: true, force: true });
+  });
+
+  function directives(header: string) {
+    return Object.fromEntries(
+      header.split(';').map((it) => {
+        const [name, ...values] = it.trim().split(/\s+/);
+        return [name, values];
+      }),
+    );
+  }
+
+  it.each(['production', undefined])(
+    'keeps scripts to our origin when NODE_ENV is %s',
+    async (nodeEnv) => {
+      vi.stubEnv('NODE_ENV', nodeEnv);
+      let server: MockedServer | undefined;
+      try {
+        server = await makeMockedServer({ clientBuildPath: buildDir });
+        const res = await server.request
+          .get('/')
+          .set('Accept', 'text/html')
+          .expect(200);
+        const csp = directives(res.headers['content-security-policy']);
+        expect(csp['script-src']).toEqual([
+          "'self'",
+          'https://maps.googleapis.com',
+        ]);
+        expect(csp['frame-src']).toContain('https:');
+        expect(csp['img-src']).toContain('blob:');
+        expect(csp['media-src']).toContain('https:');
+        expect(csp).not.toHaveProperty('upgrade-insecure-requests');
+      } finally {
+        vi.unstubAllEnvs();
+        await server?.shutdown();
+      }
+    },
+  );
 });

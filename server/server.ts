@@ -1,4 +1,5 @@
-import express from 'express';
+import { STATUS_CODES } from 'http';
+import express, { type ErrorRequestHandler } from 'express';
 import helmet, { type HelmetOptions } from 'helmet';
 
 import createApi from './api.js';
@@ -56,7 +57,7 @@ export default async function createServer(
     next();
   });
 
-  app.use(helmet(helmetOptions(process.env.NODE_ENV ?? 'development')));
+  app.use(helmet(helmetOptions(process.env.NODE_ENV)));
 
   app.use('/api/v1', apiApp);
 
@@ -67,48 +68,64 @@ export default async function createServer(
     app.use(clientAssets);
   }
 
+  // Requests outside /api/v1 that nothing served. Kept as plain text so error
+  // details and stack traces never reach the browser.
+  app.use((_req, res) => {
+    res.status(404).type('text').send('Not Found');
+  });
+  app.use(((err, _req, res, next) => {
+    if (res.headersSent) {
+      return next(err);
+    }
+    const status =
+      typeof err?.status === 'number' && err.status >= 400 && err.status < 500
+        ? err.status
+        : 500;
+    res.status(status).type('text').send(STATUS_CODES[status]);
+  }) as ErrorRequestHandler);
+
   return { app, shutdown };
 }
 
-function helmetOptions(env: string): HelmetOptions {
-  if (env !== 'production') {
+function helmetOptions(env: string | undefined): HelmetOptions {
+  // Reviewers look at user-submitted media and pages, which load from
+  // arbitrary origins, and the browser tracer posts to an operator-configured
+  // OTLP endpoint. Scripts stay restricted to our own origin plus the Google
+  // Maps loader used for location banks.
+  const directives = {
+    defaultSrc: ["'self'"],
+    baseUri: ["'self'"],
+    objectSrc: ["'none'"],
+    scriptSrc: ["'self'", 'https://maps.googleapis.com'],
+    scriptSrcAttr: ["'none'"],
+    styleSrc: ["'self'", "'unsafe-inline'", 'https:'],
+    fontSrc: ["'self'", 'data:', 'https:'],
+    imgSrc: ["'self'", 'data:', 'blob:', 'https:', 'http:'],
+    mediaSrc: ["'self'", 'data:', 'blob:', 'https:', 'http:'],
+    frameSrc: ["'self'", 'https:', 'http:'],
+    connectSrc: ["'self'", 'https:', 'http:'],
+    formAction: ["'self'"],
+    frameAncestors: ["'self'"],
+    // Deployments behind plain-HTTP URLs (local or demo) would otherwise have
+    // their same-origin assets rewritten to https.
+    upgradeInsecureRequests: null,
+  };
+  // Vite's dev client needs inline/eval scripts and a websocket for HMR. Any
+  // other NODE_ENV, including unset, gets the strict policy.
+  if (env === 'development') {
     return {
       contentSecurityPolicy: {
         directives: {
-          defaultSrc: ["'self'"],
-          scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
-          styleSrc: ["'self'", "'unsafe-inline'"],
-          imgSrc: ["'self'", 'data:', 'blob:', 'https:', 'http:'],
-          connectSrc: ["'self'", 'ws:', 'wss:', 'https:', 'http:'],
-          fontSrc: ["'self'", 'data:', 'https:'],
-          frameSrc: ["'self'"],
+          ...directives,
+          scriptSrc: [
+            ...directives.scriptSrc,
+            "'unsafe-inline'",
+            "'unsafe-eval'",
+          ],
+          connectSrc: [...directives.connectSrc, 'ws:', 'wss:'],
         },
       },
     };
   }
-  // Reviewers look at user-submitted media and pages, which load from
-  // arbitrary origins, and the browser tracer posts to an operator-configured
-  // OTLP endpoint. Scripts stay restricted to our own origin.
-  return {
-    contentSecurityPolicy: {
-      directives: {
-        defaultSrc: ["'self'"],
-        baseUri: ["'self'"],
-        objectSrc: ["'none'"],
-        scriptSrc: ["'self'"],
-        scriptSrcAttr: ["'none'"],
-        styleSrc: ["'self'", "'unsafe-inline'"],
-        fontSrc: ["'self'", 'data:', 'https:'],
-        imgSrc: ["'self'", 'data:', 'blob:', 'https:', 'http:'],
-        mediaSrc: ["'self'", 'data:', 'blob:', 'https:', 'http:'],
-        frameSrc: ["'self'", 'https:', 'http:'],
-        connectSrc: ["'self'", 'https:'],
-        formAction: ["'self'"],
-        frameAncestors: ["'self'"],
-        // Deployments behind plain-HTTP local URLs would otherwise have their
-        // same-origin assets rewritten to https.
-        upgradeInsecureRequests: null,
-      },
-    },
-  };
+  return { contentSecurityPolicy: { directives } };
 }

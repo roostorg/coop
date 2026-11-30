@@ -9,7 +9,8 @@ import express, { type RequestHandler } from 'express';
  */
 export function getClientBuildPath() {
   return (
-    process.env.CLIENT_BUILD_PATH ??
+    // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- treat an empty value as unset
+    process.env.CLIENT_BUILD_PATH ||
     path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'client-build')
   );
 }
@@ -38,6 +39,7 @@ export function makeClientAssetsHandlers(
 
   const serveStatic = express.static(clientBuildPath, {
     index: false,
+    redirect: false,
     setHeaders(res, filePath) {
       res.setHeader(
         'Cache-Control',
@@ -50,9 +52,10 @@ export function makeClientAssetsHandlers(
 
   const serveShell: RequestHandler = (req, res, next) => {
     // Only browser navigations get the shell. A missing asset (anything with a
-    // file extension) or a non-HTML request falls through to a 404.
+    // file extension), an API path or a non-HTML request falls through to a 404.
     if (
       (req.method !== 'GET' && req.method !== 'HEAD') ||
+      /^\/api(\/|$)/.test(req.path) ||
       path.posix.extname(req.path) !== '' ||
       !req.accepts('html')
     ) {
