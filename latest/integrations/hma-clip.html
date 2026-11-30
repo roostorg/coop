@@ -1,0 +1,502 @@
+<!DOCTYPE HTML>
+<html lang="en" class="roost sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>HMA with CLIP - Coop Documentation</title>
+
+
+        <!-- Custom HTML head -->
+        <link rel="alternate" type="text/markdown" href="../integrations/hma-clip.md">
+
+        <meta property="og:image" content="../theme/images/card.png" />
+
+        <meta name="description" content="User guide, development guide, API reference, deployment info, and integration details for Coop, the open source review and moderation tool from ROOST.">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#24281A">
+
+        <link rel="icon" href="../favicon-cdcfc7ee.svg">
+        <link rel="shortcut icon" href="../favicon-01ee806b.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-2459343d.css">
+        <link rel="stylesheet" href="../css/chrome-ae938929.css">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-057a31e4.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../theme/css/roost-cec8b108.css">
+        <link rel="stylesheet" href="../theme/css/roost-hljs-bfdc96e7.css">
+        <link rel="stylesheet" href="../theme/css/content-124dc1cf.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "roost";
+            const default_dark_theme = "roost";
+            window.path_to_searchindex_js = "../searchindex-310a9589.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-b6d60244.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('roost')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">ROOST (Auto)</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">Coop Documentation</h1>
+
+                    <div class="right-buttons">
+                        <button id="share-toggle" class="icon-button" type="button" title="Share" aria-label="Share" aria-haspopup="true" aria-expanded="false" aria-controls="share-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M352 224c53 0 96-43 96-96s-43-96-96-96s-96 43-96 96c0 4 .2 8 .7 11.9l-94.1 47C145.4 170.2 121.9 160 96 160c-53 0-96 43-96 96s43 96 96 96c25.9 0 49.4-10.2 66.6-26.9l94.1 47c-.5 3.9-.7 7.8-.7 11.9c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-25.9 0-49.4 10.2-66.6 26.9l-94.1-47c.5-3.9 .7-7.8 .7-11.9s-.2-8-.7-11.9l94.1-47C302.6 213.8 326.1 224 352 224z"/></svg></span>
+                        </button>
+                        <ul id="share-list" class="theme-popup" aria-label="Share" role="menu">
+                            <li role="none"><button role="menuitem" class="share-item" data-share="link">Share link to page</button></li>
+                            <li role="none"><button role="menuitem" class="share-item" data-share="markdown">Share link to Markdown</button></li>
+                            <li role="none"><button role="menuitem" class="share-item" data-share="copy">Copy as Markdown</button></li>
+                        </ul>
+                        <a href="https://github.com/roostorg/coop" title="Git repository" aria-label="Git repository">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
+                        </a>
+                        <a href="https://github.com/roostorg/coop/edit/main/docs/./integrations/hma-clip.md" title="Suggest an edit" aria-label="Suggest an edit" rel="edit">
+                            <span class=fa-svg id="git-edit-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M421.7 220.3l-11.3 11.3-22.6 22.6-205 205c-6.6 6.6-14.8 11.5-23.8 14.1L30.8 511c-8.4 2.5-17.5 .2-23.7-6.1S-1.5 489.7 1 481.2L38.7 353.1c2.6-9 7.5-17.2 14.1-23.8l205-205 22.6-22.6 11.3-11.3 33.9 33.9 62.1 62.1 33.9 33.9zM96 353.9l-9.3 9.3c-.9 .9-1.6 2.1-2 3.4l-25.3 86 86-25.3c1.3-.4 2.5-1.1 3.4-2l9.3-9.3H112c-8.8 0-16-7.2-16-16V353.9zM453.3 19.3l39.4 39.4c25 25 25 65.5 0 90.5l-14.5 14.5-22.6 22.6-11.3 11.3-33.9-33.9-62.1-62.1L314.3 67.7l11.3-11.3 22.6-22.6 14.5-14.5c25-25 65.5-25 90.5 0z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="hma-with-clip-semantic-image-matching"><a class="header" href="#hma-with-clip-semantic-image-matching">HMA with CLIP (semantic image matching)</a></h1>
+<p><a href="hma.html">HMA</a> hashes images with PDQ, which finds near-duplicates of a known image: the same picture, resized, cropped or re-encoded. <a href="https://github.com/mlfoundations/open_clip">CLIP</a> embeddings instead capture what an image depicts, so visually different images of the same subject can be close to each other. This guide shows how to run HMA with the CLIP signal and how to turn on the matching signal in Coop.</p>
+<p>CLIP is optional and is not part of the default setup. It makes HMA much heavier (a vision model in memory, a larger image, and slower hashing), so Coop’s <code>docker-compose.yaml</code> still runs the stock HMA, and nothing changes for you unless you follow this guide.</p>
+<blockquote class="blockquote-tag blockquote-tag-note">
+<p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
+<p>This page covers building and running HMA with CLIP, pointing Coop at it, and what Coop does with it when images are submitted. The CLIP-enabled image is built from <code>hma/clip/</code> and is used only by this guide.</p>
+</blockquote>
+<h2 id="how-it-fits-together"><a class="header" href="#how-it-fits-together">How it fits together</a></h2>
+<p>There is one HMA. The CLIP image is the stock HMA image plus the CLIP signal, so it keeps hashing with PDQ and MD5 and hashes each photo with CLIP too. HMA’s banks are not tied to a signal type: when an image is added to a bank, HMA hashes it with every signal it has enabled, so a bank holds PDQ and CLIP hashes side by side, and the signal a rule uses decides which one is compared.</p>
+<p>On the Coop side, an operator setting, <code>HMA_CLIP_ENABLED</code>, says that the HMA Coop talks to computes CLIP embeddings. Without it Coop ignores CLIP entirely, even if HMA returns it.</p>
+<h2 id="system-requirements"><a class="header" href="#system-requirements">System requirements</a></h2>
+<p>HMA with CLIP loads a vision model into memory, which is much heavier than stock HMA.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Resource</th><th>Guidance</th></tr>
+</thead>
+<tbody>
+<tr><td>Memory</td><td>Plan for 4 GiB or more for the HMA container. One CPU container used about 2.5 GiB after hashing a few images (measured on Docker Desktop with Apple silicon); treat it as a floor, not a sizing guide.</td></tr>
+<tr><td>Disk</td><td>The image is about 3.9 GB (as built), against about 1.3 GB for stock HMA, because PyTorch and the CLIP model weights (about 1.4 GB) are large. The weights are built into the image.</td></tr>
+<tr><td>Network</td><td>Outbound access to GitHub, the PyTorch wheel index and Hugging Face at build time. The CLIP model is fetched at a pinned revision during the build, and the running container needs no access to Hugging Face.</td></tr>
+<tr><td>GPU</td><td>Optional. Hashing is much faster on an NVIDIA GPU; CPU works and is fine for development. GPU needs Linux with an NVIDIA driver and the <a href="https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html">NVIDIA Container Toolkit</a>. macOS can’t pass a GPU to Docker.</td></tr>
+</tbody>
+</table>
+</div>
+<p>Because every photo is hashed with CLIP too, hashing is slower for every image your deployment receives, whether or not a rule uses CLIP.</p>
+<h2 id="build-and-run"><a class="header" href="#build-and-run">Build and run</a></h2>
+<p>Build the image from the repository root. It is the stock HMA image (the same digest-pinned release as <code>hma/Dockerfile</code>) with PyTorch and the CLIP signal added:</p>
+<pre><code class="language-bash">docker build -f hma/clip/Dockerfile -t hma-clip hma
+</code></pre>
+<p>The first build downloads PyTorch and takes several minutes. Run <code>hma-clip</code> in place of the stock <code>hma</code> service, with the same environment and database. With Coop’s Compose file, an override does this:</p>
+<pre><code class="language-bash">docker compose -f docker-compose.yaml -f hma/clip/docker-compose.clip.yaml up -d --build hma
+</code></pre>
+<p>The override only swaps the image (built as <code>coop-hma-clip</code>, so the stock <code>hma</code> image is untouched); HMA stays on port 9876 and keeps its database, so existing banks are kept. If you later run <code>docker compose up hma</code> without the override, Compose goes back to the stock image. Check that the CLIP signal is enabled:</p>
+<pre><code class="language-bash">curl -s http://localhost:9876/c/signal_type
+</code></pre>
+<p>The list should include <code>{"enabled_ratio": 1.0, "name": "clip_float"}</code>.</p>
+<h3 id="before-using-it-in-production"><a class="header" href="#before-using-it-in-production">Before using it in production</a></h3>
+<p>The image uses the same entrypoint and configuration as the stock <code>hma</code> service, which are set up for local development. For a real deployment:</p>
+<ul>
+<li><strong>Keep HMA on a private network.</strong> HMA has no authentication, and one HMA holds the banks of every organization and the credentials of any exchange you connected (for example NCMEC), so anyone who can reach it can read or delete the banks and read or replace the credentials. Only Coop’s servers should be able to connect. The stock Compose file publishes HMA’s port 9876 on all interfaces and the entrypoint runs Flask’s development server in debug mode, so on a shared machine bind the port to <code>127.0.0.1</code> or remove the <code>ports</code> mapping.</li>
+<li><strong>Set <code>HMA_ALLOWED_HOSTNAMES</code></strong> to the hosts your images are served from. HMA fetches whatever URL it is given (including following redirects), so without it anything that can reach HMA can make it request internal addresses. The value is a comma-separated list of hostnames, subdomains included, for example <code>HMA_ALLOWED_HOSTNAMES=images.example.com</code>. When empty, any http(s) URL is allowed. The list is checked against the initial URL only, so an allowed host that redirects elsewhere is still followed, and <code>github.com</code> and <code>raw.githubusercontent.com</code> are always allowed.</li>
+<li><strong>Change the database password.</strong> The compose files use the development password.</li>
+<li><strong>Treat embeddings like the images they came from.</strong> An embedding stored with an item (about 4 KB per image) is derived from the image, so give it the same retention and access rules.</li>
+</ul>
+<h3 id="enable-a-gpu"><a class="header" href="#enable-a-gpu">Enable a GPU</a></h3>
+<ol>
+<li>
+<p>Check your driver and CUDA version with <code>nvidia-smi</code>.</p>
+</li>
+<li>
+<p>Uncomment the <code>deploy</code> block under <code>hma</code> in <code>hma/clip/docker-compose.clip.yaml</code>.</p>
+</li>
+<li>
+<p>Rebuild with the PyTorch build for your CUDA version. Each CUDA index carries different PyTorch versions, so pass all three values. These are the newest versions available on each index; GPU builds have not been tested, only the CPU default, and the CUDA wheels in this table are for x86_64 Linux:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>CUDA</th><th><code>PYTORCH_CUDA</code></th><th><code>TORCH_VERSION</code></th><th><code>TORCHVISION_VERSION</code></th></tr>
+</thead>
+<tbody>
+<tr><td>12.8+</td><td><code>cu128</code></td><td><code>2.11.0</code></td><td><code>0.26.0</code></td></tr>
+<tr><td>12.6-12.7</td><td><code>cu126</code></td><td><code>2.14.1</code></td><td><code>0.29.1</code></td></tr>
+<tr><td>12.4-12.5</td><td><code>cu124</code></td><td><code>2.6.0</code></td><td><code>0.21.0</code></td></tr>
+<tr><td>11.x</td><td><code>cu118</code></td><td><code>2.7.1</code></td><td><code>0.22.1</code></td></tr>
+</tbody>
+</table>
+</div>
+<pre><code class="language-bash">PYTORCH_CUDA=cu128 TORCH_VERSION=2.11.0 TORCHVISION_VERSION=0.26.0 \
+  docker compose -f docker-compose.yaml -f hma/clip/docker-compose.clip.yaml build --no-cache hma
+docker compose -f docker-compose.yaml -f hma/clip/docker-compose.clip.yaml up -d hma
+</code></pre>
+</li>
+<li>
+<p>Confirm the container sees the GPU:</p>
+<pre><code class="language-bash">docker compose -f docker-compose.yaml -f hma/clip/docker-compose.clip.yaml exec hma python -c "import torch; print(torch.cuda.is_available())"
+</code></pre>
+<p>To go back to CPU, comment the <code>deploy</code> block out again and rebuild without those three variables.</p>
+</li>
+</ol>
+<h2 id="point-coop-at-it"><a class="header" href="#point-coop-at-it">Point Coop at it</a></h2>
+<p>Coop keeps using <code>HMA_SERVICE_URL</code> to reach HMA. Tell it that this HMA computes CLIP by setting <code>HMA_CLIP_ENABLED</code> in <code>server/.env</code>, then restart the Coop server:</p>
+<pre><code class="language-bash">HMA_CLIP_ENABLED=true
+</code></pre>
+<p>Set it only if you deployed the CLIP-enabled image. With the flag on, Coop stores a CLIP embedding on each submitted image and the <strong>Image similarity (CLIP)</strong> signal can be used in rules. With it unset, CLIP is ignored, and the signal still appears in the rule builder but is disabled, with a pointer to this guide.</p>
+<h2 id="how-images-are-hashed"><a class="header" href="#how-images-are-hashed">How images are hashed</a></h2>
+<p>When an item with images is submitted, or an item is reported, Coop asks HMA to hash each image. A CLIP-enabled HMA answers with the PDQ hash and the CLIP embedding in the same response. Coop keeps the PDQ hashes under <code>hashes</code> as before, and stores the embedding under <code>embeddings</code>, next to them:</p>
+<pre><code class="language-json">{
+  "url": "https://example.com/a.jpg",
+  "hashes": { "pdq": "…" },
+  "embeddings": { "clip_float": "…" },
+  "matchedBanks": ["Known images"]
+}
+</code></pre>
+<p>The embedding is kept under <code>embeddings</code>, apart from <code>hashes</code>, because everything in <code>hashes</code> is treated as an exact file hash and included in NCMEC reports. Coop removes <code>clip_float</code> from <code>hashes</code> whenever HMA returns it, whether or not <code>HMA_CLIP_ENABLED</code> is set, so it cannot reach NCMEC. <code>matchedBanks</code> lists only the banks that a hash matched, and reviewers see it in the review console as a match. Images that are merely similar are never listed there; the <strong>Image similarity (CLIP)</strong> signal scores them, and rules act on that score.</p>
+<p>This happens while the submission request is handled, so the request waits for it. Things to know:</p>
+<ul>
+<li><strong>Hashing is slower.</strong> CLIP adds roughly 0.3 seconds per image on a CPU (measured on small test images; real photos and a GPU will differ). Coop retries a failed hash a few times, as it did before.</li>
+<li><strong>Each embedding adds about 4 KB per image</strong> to the stored item data, against 64 bytes for a PDQ hash. It is stored with the item, logged with the submission, and sent to the review console with a review job. NCMEC reports and custom-action callbacks do not include it.</li>
+<li><strong>Only newly submitted items get embeddings.</strong> Items stored before CLIP was enabled, and items re-evaluated later, have none.</li>
+<li><strong>A client cannot supply an embedding.</strong> Any <code>embeddings</code> in a submission is removed; only HMA’s answer is stored.</li>
+</ul>
+<h2 id="use-it-in-rules"><a class="header" href="#use-it-in-rules">Use it in rules</a></h2>
+<p>With <code>HMA_CLIP_ENABLED</code> set, rules and routing rules can use the <strong>Image similarity (CLIP)</strong> signal.</p>
+<ol>
+<li>Add images to a bank. Any hash bank works with any image signal: the CLIP signal compares embeddings and the PDQ signals compare PDQ hashes, so a bank filled while CLIP was enabled can serve both. See <a href="#add-images-to-a-bank">Add images to a bank</a>.</li>
+<li>Add the signal to a condition and pick one or more banks. The signal scores the closest image in those banks from 0 to 1, and 0 when nothing is close enough.</li>
+<li>Compare the score with a threshold. HMA only reports matches that are at least 0.90 similar, so a threshold below 0.90 behaves like 0.90.</li>
+</ol>
+<p>Things to know:</p>
+<ul>
+<li><strong>A bank only holds CLIP embeddings for images added while CLIP was enabled.</strong> HMA does not re-hash images already in a bank. To use an existing bank with the CLIP signal, add its images again after enabling CLIP (see the note about duplicates below). Banks synced from an exchange such as NCMEC hold only the hashes the exchange provides, so they never match the CLIP signal.</li>
+<li><strong>Only images submitted while CLIP was enabled</strong> have a CLIP embedding. Older images, and images that failed to hash, cannot be scored, so such a condition does not match them.</li>
+<li><strong>A rule that uses the signal while CLIP is not enabled reports an error for each item</strong> it evaluates (“CLIP is not available”). It is an expected outcome and is not counted as a failure, but the rule cannot match anything, so draft such rules when you turn CLIP off.</li>
+</ul>
+<h2 id="turning-clip-off"><a class="header" href="#turning-clip-off">Turning CLIP off</a></h2>
+<p>Unset <code>HMA_CLIP_ENABLED</code> and restart the Coop server. Coop stops storing embeddings, and the signal shows as disabled in the rule builder. Nothing is deleted: embeddings already stored with items and in HMA’s banks stay.</p>
+<p>Rules and routing rules that use the CLIP signal are not changed. They keep running and report “CLIP is not available” for each item, so move them to Draft (or remove the condition) first. To go back to the stock HMA image, run the stock <code>hma</code> service again. On a database that already holds CLIP hashes, the stock image starts normally and keeps hashing and matching with PDQ; the CLIP hashes stay in the database, ignored (tested once, on a small database).</p>
+<h2 id="check-that-it-works"><a class="header" href="#check-that-it-works">Check that it works</a></h2>
+<p>The first hash request loads the model into memory, so it can take a few seconds. Use any publicly reachable image URL.</p>
+<ol>
+<li>
+<p><strong>Hash an image.</strong> The response has a <code>pdq</code> key and a <code>clip_float</code> key, a 4096-character hex string:</p>
+<pre><code class="language-bash">curl -s "http://localhost:9876/h/hash?url=https://httpbin.org/image/jpeg" | head -c 200
+</code></pre>
+</li>
+<li>
+<p><strong>Create a bank and add the image:</strong></p>
+<pre><code class="language-bash">curl -s -X POST http://localhost:9876/c/banks -H 'Content-Type: application/json' \
+  -d '{"name":"CLIP_TEST_BANK","enabled_ratio":"1.0"}'
+curl -s -X POST "http://localhost:9876/c/bank/CLIP_TEST_BANK/content?url=https://httpbin.org/image/jpeg"
+</code></pre>
+</li>
+<li>
+<p><strong>Look it up.</strong> HMA builds its search index on timers (up to about 3 minutes), so a lookup right after adding content can return <code>{}</code>, or a 503 “index not yet ready” right after a restart. Retry until the bank appears. The hash goes in the query string, which HMA accepts at this length:</p>
+<pre><code class="language-bash">HASH=$(curl -s "http://localhost:9876/h/hash?url=https://httpbin.org/image/jpeg&amp;types=clip_float" | python3 -c "import json,sys; print(json.load(sys.stdin)['clip_float'])")
+curl -s -G http://localhost:9876/m/lookup --data-urlencode "signal_type=clip_float" --data-urlencode "signal=$HASH"
+</code></pre>
+<p>Expected: the bank with a distance near 0, such as <code>{"CLIP_TEST_BANK":[{"bank_content_id":1,"distance":"1.19e-07"}]}</code>. A distance near 0 is an identical image. A different image returns <code>{}</code>.</p>
+</li>
+</ol>
+<p>The HMA web UI at <code>http://localhost:9876/ui/</code> can also add images to a bank.</p>
+<p>To run the same kind of check automatically, use the smoke test. It adds one fixture image to a temporary bank and checks that three edited copies of it match, with scores between 0.90 and 1.00, and that two different images do not. It needs no internet access. It prints each command and a results table, exits nonzero on failure, and deletes its temporary bank. HMA indexes a new bank on a timer, so it waits about 2 to 3 minutes before the lookups. A score is 1 minus the cosine distance between the two embeddings. It uses <code>http://localhost:9876</code> unless you set <code>HMA_URL</code>.</p>
+<pre><code class="language-bash">hma/clip/smoke-test.sh
+</code></pre>
+<h2 id="add-images-to-a-bank"><a class="header" href="#add-images-to-a-bank">Add images to a bank</a></h2>
+<p>Create the bank under Automated Enforcement, Matching Banks, then add images from a directory with the seed script. From the <code>server</code> directory:</p>
+<pre><code class="language-bash">pnpm run seed-clip-bank --org &lt;orgId&gt; --bank "&lt;bank name&gt;" --dir &lt;directory of images&gt; [--dry-run]
+</code></pre>
+<p>It reads the <code>.env</code> in <code>server/</code>, and reaches HMA through <code>HMA_SERVICE_URL</code> there (a run that fails with <code>fetch failed</code> usually has the wrong URL), adds every <code>.jpg</code>, <code>.jpeg</code>, <code>.png</code>, <code>.gif</code> and <code>.webp</code> file directly inside the directory (subfolders and symbolic links are skipped, and files over 20 MiB are skipped and reported) to the bank, and prints one line per image. HMA hashes each image with every signal it has enabled, so with CLIP enabled the bank gets CLIP embeddings too. <code>--dry-run</code> lists the images without adding them. The script stops with a message if the bank does not exist, and exits nonzero if any image fails.</p>
+<p>HMA cannot list a bank’s contents, and adding the same image twice stores it twice (observed even with the same content id), so the script cannot tell which images are already there: running it twice on the same directory adds the images twice. This does not change matching, but it wastes space. To start over, delete the bank and create it again.</p>
+<h2 id="test-it-through-the-coop-ui"><a class="header" href="#test-it-through-the-coop-ui">Test it through the Coop UI</a></h2>
+<p><code>hma/clip/smoke-test.sh</code> (above) checks HMA from the terminal. This walkthrough tries the whole feature as an organization admin would: create a bank, add images to it, write a rule, submit images, and see the matching one arrive in the review queue. It takes about 20 minutes, most of it waiting for HMA to index the bank, and uses the fixture images in <code>hma/clip/fixtures/</code>.</p>
+<h3 id="before-you-start"><a class="header" href="#before-you-start">Before you start</a></h3>
+<ul>
+<li>HMA is running the CLIP-enabled image and <code>HMA_CLIP_ENABLED=true</code> is set in <code>server/.env</code> (see <a href="#build-and-run">Build and run</a>). The seed script in step 3 reads the same file, so setting the variable only on the command that starts the server is not enough. The UI is at <code>http://localhost:3000</code> and the API at <code>http://localhost:8080</code> in a local setup.</li>
+<li>You can sign in as an admin of an organization.</li>
+<li>You have this repository checked out. The fixture images are in <code>hma/clip/fixtures/</code>: <code>bank/scene.jpg</code> (a red house with a sun) goes into the bank. Five images in <code>probe/</code> are submitted to test it: three edited copies of the house that should match (<code>scene-resized.jpg</code>, <code>scene-desaturated.jpg</code>, <code>scene-blurred.jpg</code>, scoring about 0.985, 0.959 and 0.936), and two images that should not (<code>other-building.jpg</code>, a lit tower at night, and <code>other.jpg</code>, coloured dots).</li>
+</ul>
+<h3 id="1-check-that-clip-is-on"><a class="header" href="#1-check-that-clip-is-on">1. Check that CLIP is on</a></h3>
+<p>There is nothing to switch on in the UI. With <code>HMA_CLIP_ENABLED=true</code>, the <strong>Image similarity (CLIP)</strong> signal is usable in the rule builder (step 5). If it shows as disabled, the server was started without the variable.</p>
+<h3 id="2-create-a-bank"><a class="header" href="#2-create-a-bank">2. Create a bank</a></h3>
+<ol>
+<li>Go to <strong>Automated Enforcement, Matching Banks</strong> and create a new hash bank.</li>
+<li>Name it <code>CLIP UI test</code>, leave <strong>Enabled Ratio</strong> at 1, and save. Enabled Ratio is the share of lookups that actually search the bank: a lower value skips the bank for the rest, so some matches are silently missed and nothing is logged.</li>
+</ol>
+<h3 id="3-add-the-fixture-image-to-the-bank"><a class="header" href="#3-add-the-fixture-image-to-the-bank">3. Add the fixture image to the bank</a></h3>
+<p>The script needs your organization id, which the UI does not show. In a local setup, read it from the database (the container is named for your Compose project, so <code>docker compose exec postgres</code> also works):</p>
+<pre><code class="language-bash">docker exec &lt;postgres container&gt; psql -U postgres -c "select id, name from public.orgs"
+</code></pre>
+<p>Then, from the <code>server</code> directory:</p>
+<pre><code class="language-bash">pnpm run seed-clip-bank \
+  --org &lt;orgId&gt; --bank "CLIP UI test" --dir ../hma/clip/fixtures/bank --dry-run
+</code></pre>
+<p><code>--dry-run</code> lists what would be added: <code>scene.jpg  would add</code>. Run it again without <code>--dry-run</code> to add the image. Expected output:</p>
+<pre><code>Bank "CLIP UI test" (COOP_..._CLIP_UI_TEST)
+  scene.jpg  added (HMA content id 1)
+1 added, 0 failed
+</code></pre>
+<p>The script reaches HMA through <code>HMA_SERVICE_URL</code> in <code>server/.env</code>, which must point at your HMA (<code>http://localhost:9876</code> in a local setup). If a run fails with <code>fetch failed</code>, that URL is wrong; you can set it for one run by putting <code>HMA_SERVICE_URL=http://localhost:9876</code> in front of the <code>pnpm</code> command.</p>
+<p>HMA builds its search index on a timer, so matching starts working within about 3 minutes. To wait until the bank is searchable, run this from the repository root (it stops with a message after about 5 minutes), with the HMA bank name that the seed script printed in parentheses. It prints a dot every 10 seconds and then <code>indexed</code>:</p>
+<pre><code class="language-bash">BANK=COOP_..._CLIP_UI_TEST
+HASH=$(curl -s -F "photo=@hma/clip/fixtures/probe/scene-resized.jpg" http://localhost:9876/h/hash | python3 -c "import json,sys; print(json.load(sys.stdin)['clip_float'])")
+for i in $(seq 30); do curl -s -G http://localhost:9876/m/lookup --data-urlencode signal_type=clip_float --data-urlencode "signal=$HASH" --data-urlencode "banks=$BANK" | grep -q "$BANK" &amp;&amp; { echo indexed; break; }; printf .; sleep 10; [ "$i" = 30 ] &amp;&amp; echo " not indexed, check HMA's logs"; done
+</code></pre>
+<h3 id="4-create-an-item-type-with-an-image-field"><a class="header" href="#4-create-an-item-type-with-an-image-field">4. Create an item type with an image field</a></h3>
+<ol>
+<li>Go to <strong>Settings, Item Types</strong> and create an item type.</li>
+<li>Name it <code>clip_ui_test</code>, make it a <strong>Content</strong> type, and add one field named <code>image</code> of type <strong>Image</strong>.</li>
+<li>Save, and note the item type’s id (shown in the list or in the URL of its edit page).</li>
+</ol>
+<h3 id="5-create-a-rule"><a class="header" href="#5-create-a-rule">5. Create a rule</a></h3>
+<ol>
+<li>Go to <strong>Automated Enforcement, Proactive Rules</strong> and create a rule.</li>
+<li>Name it <code>CLIP UI test rule</code> and choose the item type <code>clip_ui_test</code>.</li>
+<li>Add a condition on the <code>image</code> field: the signal <strong>Image similarity (CLIP)</strong>, comparator <strong>is greater than or equal to</strong>, threshold <strong>0.95</strong>, with the bank <code>CLIP UI test</code>. The bank picker is the dropdown with the placeholder “Select media bank(s)”. It only appears once you have chosen both an image input and the CLIP signal. The picker lists the banks that existed when the page was loaded, so if a bank you just created is missing, refresh the page.</li>
+<li>Set the action to <strong>Enqueue Item to Manual Review</strong>, and set the rule to <strong>Live</strong>. Rules are cached, so wait about 30 seconds before you submit images in step 7. Images submitted sooner can be checked against the old version of the rule.</li>
+</ol>
+<h3 id="6-make-sure-a-review-queue-exists"><a class="header" href="#6-make-sure-a-review-queue-exists">6. Make sure a review queue exists</a></h3>
+<p>The rule’s action sends items to the queue chosen by a matching routing rule, or to the organization’s default review queue when no routing rule matches, and the item is dropped if there is no queue. This guide assumes no routing rules, so the items land in the default queue; if you have routing rules, look in the queue they route to. Open <strong>Review Console, Queues</strong>. If there is no queue, create one (the first queue is the default). Admins already see every queue, so nothing more is needed. If you review as a non-admin user, make sure that user is a reviewer on the queue (under Manage Access).</p>
+<h3 id="7-submit-the-images"><a class="header" href="#7-submit-the-images">7. Submit the images</a></h3>
+<p>Create an API key under <strong>Settings, API Keys</strong> if you do not have one. Serve the probe images from this machine. Run it from inside this checkout:</p>
+<pre><code class="language-bash">python3 -m http.server 8765 --bind 0.0.0.0 --directory "$(git rev-parse --show-toplevel)/hma/clip/fixtures/probe"
+</code></pre>
+<p>Leave it running and watch its log: each image should be requested with <code>200</code>. A <code>404</code> means it is serving the wrong directory.</p>
+<p><strong>Pick an image host that three things can reach.</strong> The image URL is fetched by the HMA containers (to hash the image), and later loaded by your browser when you open the item in the review console. <code>host.docker.internal</code> resolves inside Docker containers, but often not in your browser or shell on the host. Check before submitting: open <code>http://&lt;host&gt;:8765/scene-resized.jpg</code> in your browser. If it loads, use that host. If not, use your machine’s address (on a Mac, <code>ipconfig getifaddr en0</code>), or add <code>127.0.0.1 host.docker.internal</code> to <code>/etc/hosts</code> (this changes a system file, so only do it if you are comfortable with that). If the browser cannot load the URL, matching still works, but the review console shows “Image failed to load”.</p>
+<p>In a second terminal, set the host and submit all five images. Each call prints the HTTP status:</p>
+<pre><code class="language-bash">IMAGE_HOST=host.docker.internal   # or your machine's address
+RUN=1                             # change this number to submit the images again
+for NAME in scene-resized scene-desaturated scene-blurred other-building other; do
+  curl -s -o /dev/null -w "$NAME: %{http_code}\n" -X POST http://localhost:8080/api/v1/items/async/ \
+    -H "X-API-KEY: &lt;your key&gt;" -H 'Content-Type: application/json' \
+    -d "{\"items\":[{\"id\":\"clip-ui-$NAME-$RUN\",\"typeId\":\"&lt;item type id&gt;\",\"data\":{\"image\":\"http://$IMAGE_HOST:8765/$NAME.jpg\"}}]}"
+done
+</code></pre>
+<p><code>202</code> means Coop accepted the items for processing, nothing more. Coop hashes the images before it returns <code>202</code> (so slow hashing delays the response), and the rule runs afterwards in the background. A hashing failure is swallowed, so a problem such as an unreachable image never shows up in this response. It shows up in the file server’s log and in what arrives in the queue. To submit the images again, change <code>RUN</code> every time so the item ids are new (<code>clip-ui-scene-resized-2</code>, and so on). Resubmitting the same ids is a resubmission of the same items, not new ones, and an item that is already waiting in the queue does not get a second job, so a rerun with the same <code>RUN</code> can queue only some of the images.</p>
+<h3 id="8-check-the-result"><a class="header" href="#8-check-the-result">8. Check the result</a></h3>
+<p>Sign in as a user of the same organization that owns the API key, then open <strong>Review Console, Queues</strong>. A queue cannot be opened from the Queues table. The <strong>Pending Jobs</strong> column shows how many items are waiting, and <strong>Start Reviewing</strong> opens them one at a time. To see the whole list without reviewing, turn on <strong>Enable Preview Jobs View</strong> under Settings, Settings, Review Console, and then use <strong>Preview Jobs</strong> on the queue. (If your instance has several organizations, a different one may have old jobs of its own.) After a few seconds you should see these two new items (any older jobs already in the queue are not part of this test): <code>clip-ui-scene-resized-1</code> and <code>clip-ui-scene-desaturated-1</code> (with <code>RUN=1</code>). Open an item to see its image. The queue does not show scores. The expected scores are about 0.985 and 0.959, measured on a CPU instance; scores can differ by a few thousandths on other hardware, so the desaturated copy (0.959 against the 0.95 threshold) is the closest call. The table printed by <code>hma/clip/smoke-test.sh</code> shows the scores on your machine.</p>
+<p>Three images should not be there:</p>
+<ul>
+<li><code>clip-ui-scene-blurred-1</code> is a match, but its expected score of about 0.936 is below the rule’s threshold of 0.95.</li>
+<li><code>clip-ui-other-building-1</code> and <code>clip-ui-other-1</code> are not close enough to the bank image for any score.</li>
+</ul>
+<p>To see the threshold at work, edit the rule and lower it to 0.90, then submit the blurred copy again with a new item id (<code>clip-ui-scene-blurred-2</code>). It now arrives in the queue. Lowering the threshold below 0.90 changes nothing, because HMA only reports matches with a similarity of 0.90 or more.</p>
+<p>If nothing arrives after a minute, see “If it does not work” below.</p>
+<h3 id="other-things-worth-checking"><a class="header" href="#other-things-worth-checking">Other things worth checking</a></h3>
+<ul>
+<li><strong>A bank works with other image signals too.</strong> In the rule editor, change the condition’s signal to a PDQ image signal. The bank stays selected, because HMA hashed the fixture image with PDQ as well as CLIP.</li>
+<li><strong>Turning CLIP off.</strong> Remove <code>HMA_CLIP_ENABLED</code> from <code>server/.env</code> and restart the server. The <strong>Image similarity (CLIP)</strong> signal shows as disabled in the rule builder, and <code>CLIP UI test rule</code> keeps running but reports “CLIP is not available” for each item, so move it to Draft first. Submitted images no longer get an embedding.</li>
+<li><strong>Only a CLIP deployment can use it.</strong> Without <code>HMA_CLIP_ENABLED</code>, the CLIP signal is shown as disabled, with a pointer to the guide.</li>
+</ul>
+<h3 id="if-it-does-not-work"><a class="header" href="#if-it-does-not-work">If it does not work</a></h3>
+<ul>
+<li><strong>Nothing arrives in the queue.</strong> Check that the organization has a review queue and, for a non-admin user, that the user is a reviewer on it (step 6), that <code>HMA_CLIP_ENABLED=true</code> is set and the server was restarted, that the rule is Live (a rule left in Draft fails silently: nothing is logged and nothing is enqueued), and that it uses a threshold at or below the 0.985 the resized image scores, and that the bank was seeded (step 3 printed <code>1 added</code>). HMA needs up to 3 minutes after seeding before it can match. A lookup before then finds nothing.</li>
+<li><strong>Only some of the expected images arrive.</strong> Check that every submission used a new <code>RUN</code> number. Then check the rule’s threshold: the images score about 0.985, 0.959 and 0.936, so a threshold of 0.95 queues two of them and 0.91 queues all three.</li>
+<li><strong>The images were never fetched, or the queue shows only items without a CLIP match.</strong> An item whose image could not be fetched is still processed, but it has no CLIP embedding, so the rule cannot match it. The file server’s log shows whether each image was requested and with what status (<code>404</code> means wrong directory, no request at all means the HMA containers cannot reach your image host). Fix the host, then submit again with a new <code>RUN</code> number.</li>
+<li><strong>The review console says “Image failed to load”.</strong> Your browser cannot load the image URL. See “Pick an image host” in step 7. This does not affect matching.</li>
+</ul>
+<h3 id="clean-up-the-ui-test"><a class="header" href="#clean-up-the-ui-test">Clean up the UI test</a></h3>
+<p>Stop the <code>python3 -m http.server</code> process. In the UI, set the rule to Draft or delete it, delete the item type if you made it only for this test, and delete the bank <code>CLIP UI test</code> (this removes its images from HMA). Items already in the review queue can be decided or ignored.</p>
+<h2 id="clean-up"><a class="header" href="#clean-up">Clean up</a></h2>
+<p>To go back to the stock HMA, run the stock service again:</p>
+<pre><code class="language-bash">docker compose up -d --build hma
+</code></pre>
+<p>This keeps the data.</p>
+<h2 id="how-its-built"><a class="header" href="#how-its-built">How it’s built</a></h2>
+<p><code>hma/clip/Dockerfile</code> starts from the same digest-pinned HMA release as <code>hma/Dockerfile</code>, installs PyTorch (CPU by default) and the <a href="https://github.com/UMass-Rescue/tx-extension-clip">tx-extension-clip</a> extension (pinned to a commit), and swaps in <code>hma/clip/omm_config.py</code>, which is the stock configuration with the <code>clip_float</code> signal added and an optional hostname allowlist (<code>HMA_ALLOWED_HOSTNAMES</code>, which HMA applies when it fetches an image URL). It uses the stock entrypoint. The HMA release and the extension are pinned; the CLIP model weights and tokenizer files are fetched at build time at pinned Hugging Face revisions and built into the image, so the running container does not download anything. The extension’s own Python requirements are installed from PyPI at build time and can differ between builds. Keep the <code>FROM</code> line in step with <code>hma/Dockerfile</code> when you update HMA.</p>
+<h2 id="see-also"><a class="header" href="#see-also">See also</a></h2>
+<ul>
+<li><a href="hma.html">Hasher-Matcher-Actioner (HMA)</a></li>
+</ul>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../integrations/hma.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../integrations/ncmec.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../integrations/hma.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../integrations/ncmec.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-c2a407aa.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-a0b12cfe.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../theme/js/share-221a731b.js"></script>
+
+
+
+    </div>
+    </body>
+</html>
