@@ -1,5 +1,8 @@
-import { STATUS_CODES } from 'http';
-import express, { type ErrorRequestHandler } from 'express';
+import { STATUS_CODES, type Server } from 'http';
+import express, {
+  type ErrorRequestHandler,
+  type RequestHandler,
+} from 'express';
 import helmet, { type HelmetOptions } from 'helmet';
 
 import createApi from './api.js';
@@ -8,12 +11,22 @@ import {
   makeClientAssetsHandlers,
 } from './clientAssets.js';
 import { type Dependencies } from './iocContainer/index.js';
+import { createViteDevServer, getClientSourcePath } from './viteDevServer.js';
 
 export default async function createServer(
   deps: Dependencies,
-  opts: { clientBuildPath?: string } = {},
+  opts: {
+    clientBuildPath?: string;
+    clientSourcePath?: string;
+    /**
+     * The HTTP server the app will be attached to. In development, passing it
+     * serves the client through vite (with HMR on this server) instead of a
+     * client build.
+     */
+    httpServer?: Server;
+  } = {},
 ) {
-  const { app: apiApp, shutdown } = await createApi(deps);
+  const { app: apiApp, shutdown: shutdownApi } = await createApi(deps);
   const app = express();
 
   // Traffic is routed to our app via: NLB -> ALB -> Express. The
@@ -60,19 +73,31 @@ export default async function createServer(
   app.use(helmet(helmetOptions(process.env.NODE_ENV)));
 
   app.use('/api/v1', apiApp);
+  // Keep other /api paths out of the SPA fallback (and out of vite's dev proxy
+  // for /api, which would loop back to this server).
+  app.use('/api', notFound);
 
-  const clientAssets = makeClientAssetsHandlers(
-    opts.clientBuildPath ?? getClientBuildPath(),
-  );
-  if (clientAssets) {
-    app.use(clientAssets);
+  const vite =
+    process.env.NODE_ENV === 'development' && opts.httpServer
+      ? await createViteDevServer(
+          opts.clientSourcePath ?? getClientSourcePath(),
+          opts.httpServer,
+        )
+      : undefined;
+  if (vite) {
+    app.use(vite.middlewares);
+  } else {
+    const clientAssets = makeClientAssetsHandlers(
+      opts.clientBuildPath ?? getClientBuildPath(),
+    );
+    if (clientAssets) {
+      app.use(clientAssets);
+    }
   }
 
   // Requests outside /api/v1 that nothing served. Kept as plain text so error
   // details and stack traces never reach the browser.
-  app.use((_req, res) => {
-    res.status(404).type('text').send('Not Found');
-  });
+  app.use(notFound);
   app.use(((err, _req, res, next) => {
     if (res.headersSent) {
       return next(err);
@@ -84,8 +109,17 @@ export default async function createServer(
     res.status(status).type('text').send(STATUS_CODES[status]);
   }) as ErrorRequestHandler);
 
-  return { app, shutdown };
+  return {
+    app,
+    async shutdown() {
+      await Promise.all([vite?.close(), shutdownApi()]);
+    },
+  };
 }
+
+const notFound: RequestHandler = (_req, res) => {
+  res.status(404).type('text').send('Not Found');
+};
 
 function helmetOptions(env: string | undefined): HelmetOptions {
   // Reviewers look at user-submitted media and pages, which load from

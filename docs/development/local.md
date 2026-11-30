@@ -113,41 +113,27 @@ db/src/scripts/
 
 ## Running the application
 
-For convenience, the `start` script in the root of the repository will start each of the client, server, and GraphQL codegen, plus open a web browser. The `compile` script does the same without opening the browser.
+In development (`NODE_ENV=development`, the default in `server/.env.example`), the server serves the client through vite with hot reloading, so one process runs the whole app at http://localhost:8080. The `start` script in the root of the repository runs it together with GraphQL codegen in watch mode:
 
 ```sh
 pnpm run start
 ```
 
-or
-
-```sh
-pnpm run compile
-```
-
 ### Individual services
 
-To start services individually (i.e. to aid in debugging), run the `start` script for the `server` and `client` packages in individual terminal windows/tabs.
-
-<!-- TODO: confirm and standardize https://github.com/roostorg/coop/issues/476 -->
-
-Start the server your first terminal:
+To run the server on its own (i.e. to aid in debugging):
 
 ```sh
 cd server && pnpm run start
 ```
 
-Start the client in your second terminal:
-
-```sh
-cd client && pnpm run start
-```
-
-Optionally, to keep GraphQL schema changes up to date, run in a third terminal:
+Optionally, to keep GraphQL schema changes up to date, run in a second terminal:
 
 ```sh
 pnpm run generate:watch
 ```
+
+`cd client && pnpm run start` still runs vite by itself on http://localhost:3000, proxying `/api` to the server.
 
 ### Background workers
 
@@ -181,12 +167,11 @@ View traces at [localhost:16686](http://localhost:16686). See [Observability](ob
 
 ### Access points
 
-| Service    | URL                                  |
-| ---------- | ------------------------------------ |
-| Client     | http://localhost:3000                |
-| API Server | http://localhost:8080                |
-| GraphQL    | http://localhost:8080/api/v1/graphql |
-| Jaeger UI  | http://localhost:16686               |
+| Service   | URL                                  |
+| --------- | ------------------------------------ |
+| App       | http://localhost:8080                |
+| GraphQL   | http://localhost:8080/api/v1/graphql |
+| Jaeger UI | http://localhost:16686               |
 
 ## Testing
 

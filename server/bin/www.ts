@@ -13,8 +13,9 @@ import { logErrorJson, logJson } from '../utils/logging.js';
 import { sleep } from '../utils/misc.js';
 import { printStartupBanner } from '../utils/startupBanner.js';
 
+const server = http.createServer();
 const { app, shutdown } = await getBottle().then(async (bottle) =>
-  makeServer(bottle.container),
+  makeServer(bottle.container, { httpServer: server }),
 );
 
 // Eager-load integration registry so config/plugins are read at startup (fail fast, and so logo URLs are set).
@@ -38,8 +39,8 @@ try {
 const port = parsePort(process.env.PORT) ?? 8080;
 app.set('port', port);
 
-const server = http
-  .createServer(app)
+server
+  .on('request', app)
   .listen(port, () => {
     printStartupBanner();
     // eslint-disable-next-line no-restricted-syntax
@@ -76,6 +77,11 @@ const server = http
 server.keepAliveTimeout = 65_000;
 
 const shutdownOnce = _.once(async () => {
+  // Development restarts (tsc-watch, Ctrl+C) don't need connection draining,
+  // which open HMR websockets would hold up for the full timeout below.
+  if (process.env.NODE_ENV === 'development') {
+    process.exit(0);
+  }
   try {
     const closeServer = promisify(server.close.bind(server));
 

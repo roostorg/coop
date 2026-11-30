@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { createServer as createHttpServer } from 'http';
 import { tmpdir } from 'os';
 import path from 'path';
 
@@ -160,4 +161,43 @@ describe('content security policy outside development', () => {
       }
     },
   );
+});
+
+describe('in development', () => {
+  it('serves the client through vite on the same server', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const httpServer = createHttpServer();
+    let server: MockedServer | undefined;
+    try {
+      server = await makeMockedServer({
+        httpServer,
+        clientSourcePath: path.resolve(import.meta.dirname, '../client'),
+      });
+
+      const shell = await server.request
+        .get('/dashboard/rules')
+        .set('Accept', 'text/html')
+        .expect(200);
+      expect(shell.text).toContain('/@vite/client');
+      expect(shell.text).toContain('<div id="root"></div>');
+      expect(shell.headers['content-security-policy']).toContain(
+        "'unsafe-eval'",
+      );
+
+      const entry = await server.request.get('/src/index.tsx').expect(200);
+      expect(entry.headers['content-type']).toMatch(/javascript/);
+
+      // Tailwind only emits utilities it finds in the client's sources.
+      const css = await server.request
+        .get('/src/styles/globals.css')
+        .set('Accept', 'text/css')
+        .expect(200);
+      expect(css.text).toMatch(/\.flex\s*{/);
+
+      await server.request.get('/api/v2/items').expect(404);
+    } finally {
+      vi.unstubAllEnvs();
+      await server?.shutdown();
+    }
+  }, 60_000);
 });
