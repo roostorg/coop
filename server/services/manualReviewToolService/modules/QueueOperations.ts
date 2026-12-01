@@ -137,6 +137,7 @@ type QueueKey = { orgId: string; queueId: string };
 
 const MANUAL_REVIEW_LOCK_DURATION_MS = 600_000;
 const ORPHANED_QUEUE_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+const QUEUE_LOOKUP_BATCH_SIZE = 1000;
 
 /**
  * Registry key for a queue's Bull resources.
@@ -288,41 +289,57 @@ export default class QueueOperations {
             ...new Set([...snapshotById.values()].map((key) => key.queueId)),
           ];
 
-          // Query primary (matching checkQueueExists) so replica lag cannot
-          // cause a newly created queue's handles to be treated as orphaned.
-          const liveRows = await this.pgQuery
-            .selectFrom('manual_review_tool.manual_review_queues')
-            .select(['id', 'org_id'])
-            .where('id', 'in', uniqueQueueIds)
-            .execute();
+          const liveKeyIds = new Set<string>();
 
-          if (this.#closed) {
-            return;
+          // Query primary (matching checkQueueExists) in bounded batches so
+          // replica lag cannot cause newly created queues to be treated as
+          // orphaned, and large queue counts stay under Postgres parameter limits.
+          for (
+            let i = 0;
+            i < uniqueQueueIds.length;
+            i += QUEUE_LOOKUP_BATCH_SIZE
+          ) {
+            const batch = uniqueQueueIds.slice(i, i + QUEUE_LOOKUP_BATCH_SIZE);
+            const liveRows = await this.pgQuery
+              .selectFrom('manual_review_tool.manual_review_queues')
+              .select(['id', 'org_id'])
+              .where('id', 'in', batch)
+              .execute();
+
+            if (this.#closed) {
+              return;
+            }
+
+            for (const row of liveRows) {
+              liveKeyIds.add(
+                bullResourceKey({ orgId: row.org_id, queueId: row.id }),
+              );
+            }
           }
 
-          const liveKeyIds = new Set(
-            liveRows.map((row) =>
-              bullResourceKey({ orgId: row.org_id, queueId: row.id }),
-            ),
-          );
-
-          const results = await Promise.allSettled(
+          await Promise.allSettled(
             [...snapshotById.entries()]
               .filter(([id]) => !liveKeyIds.has(id))
               .map(async ([, key]) => {
-                await this.#forgetBullResources(key);
+                // Settle all 4 closes independently so one rejection does not
+                // skip or fail-fast before the other 3 handles finish closing.
+                const closeResults = await Promise.allSettled([
+                  this.bullQueues.remove(key),
+                  this.bullWorkers.remove(key),
+                  this.bullAppealQueues.remove(key),
+                  this.bullAppealWorkers.remove(key),
+                ]);
+                for (const result of closeResults) {
+                  if (result.status === 'rejected') {
+                    this.tracer.logSpanFailed(span, result.reason);
+                  }
+                }
                 span.addEvent('prunedBullResource', {
                   orgId: key.orgId,
                   queueId: key.queueId,
                 });
               }),
           );
-
-          for (const result of results) {
-            if (result.status === 'rejected') {
-              this.tracer.logSpanFailed(span, result.reason);
-            }
-          }
         },
       )
       .finally(() => {

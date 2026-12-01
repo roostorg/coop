@@ -1785,6 +1785,82 @@ describe('pruneOrphanedBullResources (unit)', () => {
     expect(handle.close).toHaveBeenCalledTimes(1);
     expect(bullQueues.size).toBe(0);
   });
+
+  it('awaits all 4 closes per orphaned key even when one fails fast', async () => {
+    const key: QueueKey = { orgId: 'org-1', queueId: 'q-partial-fail' };
+    const closeError = new Error('queue close failed');
+    let resolveWorkerClose: (() => void) | undefined;
+
+    const {
+      queueOps,
+      logSpanFailed,
+      bullQueues,
+      bullWorkers,
+      bullAppealQueues,
+      bullAppealWorkers,
+    } = makeUnitQueueOps({
+      execute: async () => [],
+    });
+
+    const handles = await seedAllRegistries(
+      { bullQueues, bullWorkers, bullAppealQueues, bullAppealWorkers },
+      key,
+    );
+    handles[0].close.mockRejectedValueOnce(closeError);
+    handles[1].close.mockImplementationOnce(
+      async () =>
+        new Promise<void>((resolve) => {
+          resolveWorkerClose = resolve;
+        }),
+    );
+
+    let settled = false;
+    const sweep = queueOps.pruneOrphanedBullResources().then(() => {
+      settled = true;
+    });
+
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(settled).toBe(false);
+
+    resolveWorkerClose?.();
+    await sweep;
+
+    for (const handle of handles) {
+      expect(handle.close).toHaveBeenCalledTimes(1);
+    }
+    expect(logSpanFailed).toHaveBeenCalledTimes(1);
+    expect(logSpanFailed).toHaveBeenCalledWith(
+      expect.objectContaining({ addEvent: expect.any(Function) }),
+      closeError,
+    );
+  });
+
+  it('batches primary IN queries when more than 1000 queues are registered', async () => {
+    const execute = vi
+      .fn<() => Promise<Array<{ id: string; org_id: string }>>>()
+      .mockResolvedValueOnce([{ id: 'q-0', org_id: 'org-1' }])
+      .mockResolvedValueOnce([]);
+
+    const { queueOps, primary, bullWorkers } = makeUnitQueueOps({
+      execute: async () => execute(),
+    });
+
+    const handles = await Promise.all(
+      Array.from({ length: 1001 }, async (_, i) =>
+        bullWorkers.get({ orgId: 'org-1', queueId: `q-${i}` }),
+      ),
+    );
+
+    await queueOps.pruneOrphanedBullResources();
+
+    expect(primary.selectFrom).toHaveBeenCalledTimes(2);
+    expect(bullWorkers.size).toBe(1);
+    expect(bullWorkers.keys()).toEqual([{ orgId: 'org-1', queueId: 'q-0' }]);
+    expect(handles[0].close).not.toHaveBeenCalled();
+    for (const handle of handles.slice(1)) {
+      expect(handle.close).toHaveBeenCalledTimes(1);
+    }
+  });
 });
 
 // Helpers
