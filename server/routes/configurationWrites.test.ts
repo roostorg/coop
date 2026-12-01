@@ -13,6 +13,9 @@ import policies from './policies/PoliciesRoutes.js';
 const orgId = 'org-1';
 const apiKey = 'valid-key';
 const readOnlyKey = 'read-only-key';
+const callbackEditorKey = 'callback-editor-key';
+const callbackOnlyKey = 'callback-only-key';
+const newCallbackUrl = 'https://example.com/new-callback';
 const field = {
   name: 'title',
   type: 'STRING',
@@ -101,6 +104,8 @@ function harness() {
   const permissionsByKey = new Map([
     [apiKey, ['config:write']],
     [readOnlyKey, ['config:read']],
+    [callbackEditorKey, ['config:write', 'actions:configure-callbacks']],
+    [callbackOnlyKey, ['actions:configure-callbacks']],
     ['execute-key', ['actions:execute']],
   ]);
   const apiKeys = {
@@ -148,8 +153,8 @@ function harness() {
 
 // Supertest's chainable Test is thenable, but awaiting it would execute the request.
 
-const auth = (testRequest: request.Test) =>
-  testRequest.set('x-api-key', apiKey);
+const auth = (testRequest: request.Test, key = apiKey) =>
+  testRequest.set('x-api-key', key);
 
 describe('configuration write REST routes', () => {
   it.each([
@@ -365,7 +370,10 @@ describe('configuration write REST routes', () => {
 
   it('creates a custom action with defaults and exact public output', async () => {
     const { app, service } = harness();
-    const response = await auth(request(app).post('/api/v1/actions/custom'))
+    const response = await auth(
+      request(app).post('/api/v1/actions/custom'),
+      callbackEditorKey,
+    )
       .send({ name: 'Remove', callbackUrl: action.callbackUrl })
       .expect(201);
     expect(response.body).toEqual({
@@ -401,8 +409,12 @@ describe('configuration write REST routes', () => {
         required: false,
       },
     ];
-    await auth(request(app).patch(`/api/v1/actions/${action.id}`))
+    await auth(
+      request(app).patch(`/api/v1/actions/${action.id}`),
+      callbackEditorKey,
+    )
       .send({
+        callbackUrl: newCallbackUrl,
         callbackUrlHeaders: null,
         callbackUrlBody: { reason: '{{reason}}' },
         itemTypeIds: [],
@@ -412,6 +424,7 @@ describe('configuration write REST routes', () => {
     expect(service.updateCustomAction).toHaveBeenCalledWith(orgId, {
       actionId: action.id,
       patch: {
+        callbackUrl: newCallbackUrl,
         callbackUrlHeaders: null,
         callbackUrlBody: { reason: '{{reason}}' },
         parameters,
@@ -420,6 +433,78 @@ describe('configuration write REST routes', () => {
     });
     expect(service.getActionItemTypeIds).toHaveBeenCalledWith({ orgId });
   });
+
+  it('rejects creating a custom action with only config:write', async () => {
+    const { app } = harness();
+    await auth(request(app).post('/api/v1/actions/custom'))
+      .send({ name: 'Remove', callbackUrl: action.callbackUrl })
+      .expect(403);
+  });
+
+  it.each([
+    ['URL', { callbackUrl: newCallbackUrl, callbackUrlHeaders: null }],
+    ['headers', { callbackUrlHeaders: null }],
+    ['body', { callbackUrlBody: null }],
+  ] as const)(
+    'rejects changing callback %s with only config:write',
+    async (_, body) => {
+      const { app } = harness();
+      await auth(request(app).patch(`/api/v1/actions/${action.id}`))
+        .send(body)
+        .expect(403);
+    },
+  );
+
+  it('does not let the callback grant replace config:write', async () => {
+    const { app } = harness();
+    await auth(
+      request(app).patch(`/api/v1/actions/${action.id}`),
+      callbackOnlyKey,
+    )
+      .send({ callbackUrlHeaders: null })
+      .expect(403);
+  });
+
+  it('allows action metadata edits with only config:write', async () => {
+    const { app } = harness();
+    await auth(request(app).patch(`/api/v1/actions/${action.id}`))
+      .send({ name: 'Updated' })
+      .expect(200);
+  });
+
+  it('rejects a callback URL patch without explicit headers', async () => {
+    const { app, service } = harness();
+    const response = await auth(
+      request(app).patch(`/api/v1/actions/${action.id}`),
+      callbackEditorKey,
+    )
+      .send({ callbackUrl: newCallbackUrl })
+      .expect(400);
+    expect(response.body.errors[0].detail).toContain('callbackUrlHeaders');
+    expect(service.updateCustomAction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'post',
+      '/api/v1/actions/custom',
+      { name: 'Remove', callbackUrl: 'not a URL' },
+    ],
+    [
+      'patch',
+      `/api/v1/actions/${action.id}`,
+      { callbackUrl: 'ftp://example.com/callback', callbackUrlHeaders: null },
+    ],
+  ] as const)(
+    'rejects an invalid callback URL on %s',
+    async (method, url, body) => {
+      const { app } = harness();
+      const response = await auth(request(app)[method](url), callbackEditorKey)
+        .send(body)
+        .expect(400);
+      expect(response.body.errors[0].detail).toContain('/callbackUrl');
+    },
+  );
 
   it.each([
     [

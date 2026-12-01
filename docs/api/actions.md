@@ -38,16 +38,22 @@ PATCH /api/v1/actions/action-id
 {
   "name": "Remove post",
   "callbackUrl": "https://example.com/moderation/remove",
+  "callbackUrlHeaders": null,
   "itemTypeIds": ["item-type-id"]
 }
 ```
 
 Create requires `name` and `callbackUrl` and returns `201`. PATCH returns
 `200`, leaves omitted fields unchanged, and replaces supplied arrays and
-callback header/body objects. Nullable callback objects can be cleared with
-`null`. Responses have the same public shape as list actions and never expose
-callback URLs, headers, or bodies. `POST /api/v1/actions/` continues to execute
-an action; it does not create one.
+callback header/body objects. Both routes require `config:write`. Creating a
+custom action or supplying any callback field also requires
+`actions:configure-callbacks`. When a PATCH supplies `callbackUrl`, it must also
+supply `callbackUrlHeaders`. Send `null` to clear either callback object.
+The callback URL must use `http` or `https`. Coop rejects `localhost` and
+`127.0.0.1` by default.
+Responses have the same public shape as list actions and never expose callback
+URLs, headers, or bodies. `POST /api/v1/actions/` continues to execute an action;
+it does not create one.
 
 ## Setting up your callback endpoint
 

@@ -15,6 +15,8 @@ You can rotate individual API keys at any time from the same page.
 
 Grant `config:write` to keys that create or update [custom actions](../api/actions.md), [item types](../api/item-types.md), or [policies](../api/policies.md). This grant is not automatic for existing or new keys. It does not grant `config:read` or `actions:execute`.
 
+Also grant `actions:configure-callbacks` to keys that create custom actions or change their callback URLs, headers, or bodies.
+
 ## Verifying incoming requests from Coop
 
 To verify that an incoming request to your Action APIs (or other webhooks) was sent by Coop, you can check the request signature. Coop signs each HTTP request it sends to your endpoints and includes the signature in a header. You use a **webhook signature verification key** (public key) to verify that signature.

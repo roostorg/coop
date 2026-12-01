@@ -47,6 +47,11 @@ const submitActionInputSchema = v.object({
 
 export type SubmitActionInput = v.InferInput<typeof submitActionInputSchema>;
 
+const callbackWritePermissions = [
+  'config:write',
+  'actions:configure-callbacks',
+] as const;
+
 // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
 export default {
   pathPrefix: '/actions',
@@ -71,7 +76,7 @@ export default {
       '/custom',
       { bodySchema: createActionSchema },
       (deps) => [
-        createApiKeyMiddleware(deps, ['config:write']),
+        createApiKeyMiddleware(deps, callbackWritePermissions),
         createCustomAction(deps),
       ],
     ),
@@ -79,7 +84,13 @@ export default {
       '/:id',
       { bodySchema: patchActionSchema },
       (deps) => [
-        createApiKeyMiddleware(deps, ['config:write']),
+        createApiKeyMiddleware<ActionWrite, JsonObject>(deps, ({ body }) =>
+          body.callbackUrl !== undefined ||
+          body.callbackUrlHeaders !== undefined ||
+          body.callbackUrlBody !== undefined
+            ? callbackWritePermissions
+            : ['config:write'],
+        ),
         patchCustomAction(deps),
       ],
     ),
