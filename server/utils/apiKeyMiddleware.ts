@@ -32,9 +32,7 @@ export function createApiKeyMiddleware<
   { ApiKeyService, Tracer }: Pick<Dependencies, 'ApiKeyService' | 'Tracer'>,
   requiredPermissions:
     | readonly ApiKeyPermission[]
-    | ((
-        req: Pick<Request, 'originalUrl'> & { body: ReqBody },
-      ) => readonly ApiKeyPermission[]),
+    | ((req: Pick<Request, 'originalUrl'>) => readonly ApiKeyPermission[]),
 ): RequestHandlerWithBodies<ReqBody, ResBody> {
   return async (req, _res, next) => {
     const providedKey = req.header('x-api-key');
