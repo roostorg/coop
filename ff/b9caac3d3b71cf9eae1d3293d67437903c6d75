@@ -1,0 +1,28 @@
+server/graphql/modules/action.ts
+  s_aa6bf6175bf966::t_fb070e1f64d87c 452
+  s_aa6bf6175bf966::t_220c7e4ce5166c 469-473
+  s_aa6bf6175bf966::t_6c88eb5451f6a1 8
+server/services/hmaService/index.ts
+  s_aa6bf6175bf966::t_6c4becadcb8728 1094
+server/iocContainer/pgSsl.ts
+  s_aa6bf6175bf966::t_ef64d833a7c3be 79
+server/iocContainer/pgSsl.test.ts
+  s_aa6bf6175bf966::t_d75b11ace874be 194
+  s_aa6bf6175bf966::t_735bdf20d46c10 27,29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ffb9caac3d3b71cf9eae1d3293d67437903c6d75",
+  "prompts": {},
+  "sessions": {
+    "s_aa6bf6175bf966": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "384a756b-c187-4896-a2a3-40091081fb76",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Juan Mrad <juansmrad@gmail.com>"
+    }
+  }
+}
