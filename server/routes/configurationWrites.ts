@@ -14,6 +14,7 @@ import {
 } from '../services/moderationConfigService/index.js';
 import { hasOrgId } from '../utils/apiKeyMiddleware.js';
 import { makeBadRequestError, makeNotFoundError } from '../utils/errors.js';
+import { isValidUrl } from '../utils/url.js';
 
 const nullableString = v.nullable(v.string());
 const stringArray = v.array(v.string());
@@ -102,7 +103,10 @@ const actionProperties = {
   name: v.string(),
   description: nullableString,
   itemTypeIds: stringArray,
-  callbackUrl: v.string(),
+  callbackUrl: v.pipe(
+    v.string(),
+    v.check(isValidUrl, 'must be an allowed HTTP or HTTPS URL'),
+  ),
   callbackUrlHeaders: v.nullable(permissiveObject),
   callbackUrlBody: v.nullable(permissiveObject),
   applyUserStrikes: v.boolean(),
@@ -154,7 +158,14 @@ export const createActionSchema = v.strictObject({
   applyUserStrikes: v.optional(actionProperties.applyUserStrikes),
   parameters: v.optional(actionProperties.parameters),
 });
-export const patchActionSchema = nonemptyPatch(actionProperties);
+export const patchActionSchema = v.pipe(
+  nonemptyPatch(actionProperties),
+  v.check(
+    ({ callbackUrl, callbackUrlHeaders }) =>
+      callbackUrl === undefined || callbackUrlHeaders !== undefined,
+    'must supply callbackUrlHeaders when setting callbackUrl',
+  ),
+);
 export type CreateActionWrite = v.InferInput<typeof createActionSchema>;
 export type ActionWrite = v.InferInput<typeof patchActionSchema>;
 

@@ -16,6 +16,10 @@ export const API_KEY_PERMISSIONS = [
     description:
       'Create and update action definitions, item types, and policies.',
   },
+  {
+    value: 'actions:configure-callbacks',
+    description: 'Set custom action callback URLs, headers, and bodies.',
+  },
 ] as const;
 
 export type ApiKeyPermission = (typeof API_KEY_PERMISSIONS)[number]['value'];
