@@ -52,9 +52,9 @@ export function makeStubFetchHTTP(
       });
       return ok<T>(stream);
     }
-    // NCMEC CyberTip protocol — every XML endpoint returns responseCode=0.
-    // /submit, /upload, /fileinfo use `reportResponse`; /finish uses
-    // `reportDoneResponse`.
+    // NCMEC CyberTip protocol. /submit, /upload, and /fileinfo use
+    // `reportResponse` and return responseCode 0. /finish uses
+    // `reportDoneResponse` and defaults to 0 unless finishResponseCode is set.
     if (
       url.endsWith('/ispws/submit') ||
       url.endsWith('/ispws/upload') ||

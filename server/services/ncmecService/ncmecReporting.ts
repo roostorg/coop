@@ -2270,16 +2270,27 @@ export default class NcmecReporting {
       throw new Error('NCMEC report finish failed.');
     }
 
-    const responseJson = response.body as CyberTipFinishResponse;
+    // The cast says these fields are present. A 200 body can omit them.
+    const finishBody = response.body as {
+      reportDoneResponse?: {
+        responseCode?: { _text?: string };
+        reportId?: CyberTipFinishResponse['reportDoneResponse']['reportId'];
+      };
+    } | null;
     // /finish uses reportDoneResponse, and a 200 can still carry a non-zero
     // responseCode. That is a rejection, same as /submit and /upload.
-    const responseCode = responseJson.reportDoneResponse.responseCode._text;
+    // A missing code stays on the generic server-error path.
+    const responseCode = finishBody?.reportDoneResponse?.responseCode?._text;
+    const finishedReportId = finishBody?.reportDoneResponse?.reportId;
+    if (responseCode == null || finishedReportId == null) {
+      throw new Error('NCMEC report finish failed.');
+    }
     if (responseCode !== '0') {
       throw new Error(
         `NCMEC report finish failed: responseCode=${responseCode}`,
       );
     }
-    return responseJson.reportDoneResponse.reportId;
+    return finishedReportId;
   }
 
   /** Best-effort write of a failed-submission row. Swallows its own DB errors
