@@ -76,6 +76,7 @@ export function makePgSslOptions(opts: {
 function readCa(path: string) {
   let ca: string;
   try {
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- operator-configured DATABASE_SSL_CA, not request input
     ca = readFileSync(path, 'utf8');
   } catch (e) {
     throw new Error(`Cannot read DATABASE_SSL_CA at ${path}`, { cause: e });
