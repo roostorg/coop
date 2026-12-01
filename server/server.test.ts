@@ -201,6 +201,9 @@ describe('in development', () => {
 
         const entry = await server.request.get('/src/index.tsx').expect(200);
         expect(entry.headers['content-type']).toMatch(/javascript/);
+        // Runs the client's babel plugins (React Compiler), which must resolve
+        // from the client package rather than the working directory.
+        await server.request.get('/src/coop-ui/Label.tsx').expect(200);
 
         // Tailwind only emits utilities it finds in the client's sources.
         const css = await server.request
