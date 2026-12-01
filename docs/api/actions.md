@@ -44,12 +44,9 @@ PATCH /api/v1/actions/action-id
 ```
 
 Create requires `name` and `callbackUrl` and returns `201`. PATCH returns
-`200`, leaves omitted fields unchanged, and replaces supplied arrays and
-callback header/body objects. Both routes require `config:write`. When a PATCH
-supplies `callbackUrl`, it must also supply `callbackUrlHeaders`. Send `null` to
-clear either callback object.
-The callback URL must use `http` or `https`. Coop rejects `localhost` and
-`127.0.0.1` by default.
+`200` and leaves omitted fields unchanged. Both routes require `config:write`.
+When a PATCH supplies `callbackUrl`, it must also supply `callbackUrlHeaders`.
+Send `null` to clear either callback object.
 Responses have the same public shape as list actions and never expose callback
 URLs, headers, or bodies. `POST /api/v1/actions/` continues to execute an action;
 it does not create one.
