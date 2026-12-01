@@ -1,0 +1,164 @@
+/* eslint-disable security/detect-non-literal-fs-filename -- temp-dir fixtures */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { tmpdir } from 'os';
+import path from 'path';
+
+import {
+  makeMockedServer,
+  type MockedServer,
+} from './test/setupMockedServer.js';
+
+const SHELL = '<!doctype html><div id="root"></div>';
+
+describe('client assets', () => {
+  let buildDir: string;
+  let server: MockedServer;
+
+  beforeAll(async () => {
+    buildDir = mkdtempSync(path.join(tmpdir(), 'client-build-'));
+    mkdirSync(path.join(buildDir, 'assets'));
+    writeFileSync(path.join(buildDir, 'index.html'), SHELL);
+    writeFileSync(path.join(buildDir, 'assets', 'index-abc123.js'), 'run();');
+    writeFileSync(path.join(buildDir, 'favicon.svg'), '<svg/>');
+    server = await makeMockedServer({ clientBuildPath: buildDir });
+  });
+
+  afterAll(async () => {
+    await server.shutdown();
+    rmSync(buildDir, { recursive: true, force: true });
+  });
+
+  it('serves hashed assets as immutable with security headers', async () => {
+    const res = await server.request.get('/assets/index-abc123.js').expect(200);
+    expect(res.text).toBe('run();');
+    expect(res.headers['cache-control']).toBe(
+      'public, max-age=31536000, immutable',
+    );
+    expect(res.headers['content-security-policy']).toContain(
+      "default-src 'self'",
+    );
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+  });
+
+  it('makes browsers revalidate unhashed public files', async () => {
+    const res = await server.request.get('/favicon.svg').expect(200);
+    expect(res.headers['cache-control']).toBe('no-cache');
+  });
+
+  it.each(['/', '/dashboard/rules/123', '/index.html'])(
+    'serves the shell for a navigation to %s',
+    async (url) => {
+      const res = await server.request
+        .get(url)
+        .set('Accept', 'text/html')
+        .expect(200);
+      expect(res.text).toBe(SHELL);
+      expect(res.headers['content-type']).toMatch(/^text\/html/);
+      expect(res.headers['cache-control']).toBe('no-cache');
+      expect(res.headers['content-security-policy']).toContain(
+        "default-src 'self'",
+      );
+    },
+  );
+
+  it('returns 404 for a missing asset instead of the shell', async () => {
+    const res = await server.request
+      .get('/assets/index-old999.js')
+      .set('Accept', 'text/html')
+      .expect(404);
+    expect(res.headers['content-type']).toMatch(/^text\/plain/);
+    expect(res.headers['content-security-policy']).toContain(
+      "default-src 'self'",
+    );
+  });
+
+  it('returns 404 for requests that do not accept HTML', async () => {
+    await server.request
+      .get('/dashboard')
+      .set('Accept', 'application/json')
+      .expect(404);
+    await server.request
+      .post('/dashboard')
+      .set('Accept', 'text/html')
+      .expect(404);
+  });
+
+  it.each(['/api', '/api/v2/items'])(
+    'returns 404 for %s instead of the shell',
+    async (url) => {
+      const res = await server.request.get(url).expect(404);
+      expect(res.text).not.toBe(SHELL);
+    },
+  );
+
+  it('keeps unknown API routes as JSON 404s', async () => {
+    const res = await server.request
+      .get('/api/v1/does-not-exist')
+      .set('Accept', 'text/html')
+      .expect(404);
+    expect(res.body.errors[0].status).toBe(404);
+  });
+});
+
+describe('without a client build', () => {
+  it('serves only the API', async () => {
+    const emptyDir = mkdtempSync(path.join(tmpdir(), 'client-build-'));
+    const server = await makeMockedServer({ clientBuildPath: emptyDir });
+    try {
+      await server.request.get('/').set('Accept', 'text/html').expect(404);
+      await server.request.get('/api/v1/ready').expect(200);
+    } finally {
+      await server.shutdown();
+      rmSync(emptyDir, { recursive: true, force: true });
+    }
+  });
+});
+
+describe('content security policy outside development', () => {
+  let buildDir: string;
+
+  beforeAll(() => {
+    buildDir = mkdtempSync(path.join(tmpdir(), 'client-build-'));
+    writeFileSync(path.join(buildDir, 'index.html'), SHELL);
+  });
+
+  afterAll(() => {
+    rmSync(buildDir, { recursive: true, force: true });
+  });
+
+  function directives(header: string) {
+    return Object.fromEntries(
+      header.split(';').map((it) => {
+        const [name, ...values] = it.trim().split(/\s+/);
+        return [name, values];
+      }),
+    );
+  }
+
+  it.each(['production', undefined])(
+    'keeps scripts to our origin when NODE_ENV is %s',
+    async (nodeEnv) => {
+      vi.stubEnv('NODE_ENV', nodeEnv);
+      let server: MockedServer | undefined;
+      try {
+        server = await makeMockedServer({ clientBuildPath: buildDir });
+        const res = await server.request
+          .get('/')
+          .set('Accept', 'text/html')
+          .expect(200);
+        const csp = directives(res.headers['content-security-policy']);
+        expect(csp['script-src']).toEqual([
+          "'self'",
+          'https://maps.googleapis.com',
+        ]);
+        expect(csp['frame-src']).toContain('https:');
+        expect(csp['img-src']).toContain('blob:');
+        expect(csp['media-src']).toContain('https:');
+        expect(csp).not.toHaveProperty('upgrade-insecure-requests');
+      } finally {
+        vi.unstubAllEnvs();
+        await server?.shutdown();
+      }
+    },
+  );
+});

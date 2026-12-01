@@ -19,7 +19,6 @@ import connectPgSimple from 'connect-pg-simple';
 import cors from 'cors';
 import express, { type ErrorRequestHandler, type Request } from 'express';
 import session from 'express-session';
-import helmet from 'helmet';
 import { Passport } from 'passport';
 
 import { kyselyUserFindById } from './graphql/datasources/userKyselyPersistence.js';
@@ -51,36 +50,15 @@ import {
   type NonEmptyArray,
 } from './utils/typescript-types.js';
 
-// eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
-const env = process.env.NODE_ENV || 'development';
 const sessionStore = connectPgSimple(session);
 
-export default async function makeApiServer(deps: Dependencies) {
+export default async function createApi(deps: Dependencies) {
   const app = express();
   const passport = new Passport();
   const { KyselyPg, KyselyPgPool } = deps;
 
   app.use(cors());
 
-  app.use(
-    helmet(
-      env === 'production'
-        ? {}
-        : {
-            contentSecurityPolicy: {
-              directives: {
-                defaultSrc: ["'self'"],
-                scriptSrc: ["'self'", "'unsafe-inline'", "'unsafe-eval'"],
-                styleSrc: ["'self'", "'unsafe-inline'"],
-                imgSrc: ["'self'", 'data:', 'blob:', 'https:', 'http:'],
-                connectSrc: ["'self'", 'ws:', 'wss:', 'https:', 'http:'],
-                fontSrc: ["'self'", 'data:', 'https:'],
-                frameSrc: ["'self'"],
-              },
-            },
-          },
-    ),
-  );
   app.use(express.json({ limit: '50mb' }));
 
   app.get('/ready', async (_req, res) => {
