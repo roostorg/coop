@@ -1,11 +1,11 @@
 import { type JsonObject } from 'type-fest';
 
 import { createApiKeyMiddleware } from '../../utils/apiKeyMiddleware.js';
-import { type JSONSchemaV4 } from '../../utils/json-schema-types.js';
 import { route } from '../../utils/route-helpers.js';
 import {
   createItemTypeSchema,
   patchItemTypeSchema,
+  type CreateItemTypeWrite,
   type ItemTypeWrite,
 } from '../configurationWrites.js';
 import { type Controller, type ControllerRouteList } from '../index.js';
@@ -19,15 +19,21 @@ export default {
       createApiKeyMiddleware<never, GetItemTypesOutput>(deps, ['config:read']),
       getItemTypes(deps),
     ]),
-    route.post<ItemTypeWrite, JsonObject>(
+    route.post<CreateItemTypeWrite, JsonObject>(
       '/',
-      { bodySchema: createItemTypeSchema as JSONSchemaV4<ItemTypeWrite> },
-      (deps) => [createApiKeyMiddleware(deps), createItemType(deps)],
+      { bodySchema: createItemTypeSchema },
+      (deps) => [
+        createApiKeyMiddleware(deps, ['config:write']),
+        createItemType(deps),
+      ],
     ),
     route.patch<ItemTypeWrite, JsonObject>(
       '/:id',
-      { bodySchema: patchItemTypeSchema as JSONSchemaV4<ItemTypeWrite> },
-      (deps) => [createApiKeyMiddleware(deps), patchItemType(deps)],
+      { bodySchema: patchItemTypeSchema },
+      (deps) => [
+        createApiKeyMiddleware(deps, ['config:write']),
+        patchItemType(deps),
+      ],
     ),
   ] as ControllerRouteList,
 } satisfies Controller;

@@ -12,6 +12,7 @@ import policies from './policies/PoliciesRoutes.js';
 
 const orgId = 'org-1';
 const apiKey = 'valid-key';
+const readOnlyKey = 'read-only-key';
 const field = {
   name: 'title',
   type: 'STRING',
@@ -97,15 +98,20 @@ function harness() {
   const kysely = {
     transaction: vi.fn().mockReturnValue({ execute: executeTransaction }),
   };
+  const permissionsByKey = new Map([
+    [apiKey, ['config:write']],
+    [readOnlyKey, ['config:read']],
+    ['execute-key', ['actions:execute']],
+  ]);
   const apiKeys = {
-    validateApiKey: vi
-      .fn()
-      .mockImplementation(async (key: string) =>
-        key === apiKey ? orgId : null,
-      ),
+    validateApiKey: vi.fn().mockImplementation(async (key: string) => {
+      const permissions = permissionsByKey.get(key);
+      return permissions ? { orgId, permissions } : null;
+    }),
   };
   const deps = {
     ApiKeyService: apiKeys,
+    Tracer: { getActiveSpan: () => undefined },
     KyselyPg: kysely,
     ModerationConfigService: service,
     ManualReviewToolService: manualReviewTool,
@@ -141,11 +147,38 @@ function harness() {
 }
 
 // Supertest's chainable Test is thenable, but awaiting it would execute the request.
-// eslint-disable-next-line @typescript-eslint/promise-function-async
+
 const auth = (testRequest: request.Test) =>
   testRequest.set('x-api-key', apiKey);
 
 describe('configuration write REST routes', () => {
+  it.each([
+    [
+      'post',
+      '/actions/custom',
+      { name: 'Custom', callbackUrl: 'https://example.com' },
+    ],
+    ['patch', '/actions/action-1', { name: 'Updated' }],
+    [
+      'post',
+      '/item_types',
+      { kind: 'CONTENT', name: 'Post', schema: [field], schemaFieldRoles: {} },
+    ],
+    ['patch', '/item_types/item-type-1', { name: 'Updated' }],
+    ['post', '/policies', { name: 'Spam' }],
+    ['patch', '/policies/policy-1', { name: 'Updated' }],
+  ] as const)(
+    'rejects a read-only key for %s %s',
+    async (method, path, body) => {
+      const { app } = harness();
+      await request(app)
+        [method](`/api/v1${path}`)
+        .set('x-api-key', readOnlyKey)
+        .send(body)
+        .expect(403);
+    },
+  );
+
   it.each([
     ['CONTENT', 'createContentType'],
     ['THREAD', 'createThreadType'],
@@ -520,7 +553,9 @@ describe('configuration write REST routes', () => {
 
   it('keeps POST /actions mapped to submitAction rather than createAction', async () => {
     const { app, service } = harness();
-    const response = await auth(request(app).post('/api/v1/actions/'))
+    const response = await request(app)
+      .post('/api/v1/actions/')
+      .set('x-api-key', 'execute-key')
       .send({ actionId: action.id, itemId: 'post-1', itemTypeId: item.id })
       .expect(400);
     expect(response.body.errors[0].title).toBe('Invalid Action');
