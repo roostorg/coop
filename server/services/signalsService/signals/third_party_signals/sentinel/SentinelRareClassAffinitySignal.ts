@@ -1,6 +1,7 @@
 import { ScalarTypes } from '@roostorg/coop-types';
 
 import { makeSignalPermanentError } from '../../../../../utils/errors.js';
+import { getOwn } from '../../../../../utils/misc.js';
 import { isValidUrl } from '../../../../../utils/url.js';
 import { type ItemInvestigationService } from '../../../../itemInvestigationService/index.js';
 import { type ItemSubmission } from '../../../../itemProcessingService/index.js';
@@ -316,7 +317,7 @@ function extractTextFromSubmission(
   const data = submission.data as Record<string, unknown>;
 
   if (contentTextFieldName != null) {
-    const rawValue = data[contentTextFieldName];
+    const rawValue = getOwn(data, contentTextFieldName);
     if (typeof rawValue === 'string' && rawValue.trim()) {
       return rawValue;
     }
