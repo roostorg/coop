@@ -27,16 +27,17 @@ Before cutting a release, ensure:
 
 Then:
 
-1. Open the draft in **GitHub → Releases** and review its notes. Release Drafter's proposed version is a suggestion; choose the correct version according to SemVer.
-2. Set the tag to `x.y.z` (no `v` prefix), confirm the target commit on `main`, and title the release `Coop x.y.z`.
-3. Check **Create a discussion for this release** for at least major and minor releases.
-4. **Publish** the release.
-5. Confirm the **Publish Docker images** workflow succeeds, the version-tagged images exist, and each image has a CycloneDX SBOM attestation (see [SBOMs](vulnerability-scanning.md#sboms)). Re-running a failed build job rebuilds its image and moves `x.y.z` to the new digest, so check the attestation against the tag again afterwards.
+1. Open the draft in **GitHub → Releases** and review its notes. Release Drafter's proposed version is a suggestion; choose the correct version according to SemVer. Leave the target as `main`.
+2. In **Actions → Publish Docker Images → Run workflow**, run the workflow from `main` with **release** set to `x.y.z` (no `v` prefix). It builds the images from the head of `main`, sets the draft's tag to `x.y.z` and its title to `Coop x.y.z`, and attaches a CycloneDX SBOM for each image.
+3. Check that the draft has four `.cdx.json` assets. Merging anything to `main` removes them, because publishing would then tag a different commit; run step 2 again.
+4. Check **Create a discussion for this release** for at least major and minor releases.
+5. **Publish** the release.
+6. Confirm the **Publish Docker Images** workflow succeeds and the version-tagged images exist. It tags the images built in step 2 instead of rebuilding them, so re-running a failed job is safe.
 
 Publishing a release triggers automations:
 
-- **Docker images**: builds and pushes version-tagged Docker images for `coop-server`, `coop-worker`, `coop-client`, and `coop-migrations`, each with SBOM and provenance attestations
-- **SBOMs**: attests a linux/amd64 CycloneDX SBOM to each image
+- **Docker images**: adds the version tags to the `coop-server`, `coop-worker`, `coop-client`, and `coop-migrations` images built in step 2, each with SBOM and provenance attestations. A release published without step 2 has its images built at that point and carries no SBOMs.
+- **SBOMs**: the linux/amd64 CycloneDX SBOMs attached in step 2 (`<image>-x.y.z.cdx.json`) stay on the release; each image also carries its SBOM as a signed attestation
 - **Image scans**: scans each image with Trivy and reports findings to code scanning, which is visible only to maintainers; findings never block publishing. See [Vulnerability scanning](vulnerability-scanning.md)
 - **Docs**: adds a folder for the release to the [index](https://roostorg.github.io/coop/) with a snapshot of the docs
 

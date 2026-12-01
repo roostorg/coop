@@ -38,6 +38,22 @@ jobs:
       pull-requests: read
     steps:
       - uses: release-drafter/release-drafter@978bb0b30c5ee8cdd332ced253758157150d43f0 # v7.10.0
+        id: drafter
         with:
           commitish: main
           publish: false
+
+      # The draft's SBOMs describe images built from the previous head of
+      # main, which publishing would no longer tag. Preparing the release
+      # again attaches new ones.
+      - name: Remove outdated SBOMs from the draft
+        if: github.event_name == 'pull_request_target'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ steps.drafter.outputs.id }}
+        run: |
+          gh api "repos/$GH_REPO/releases/$RELEASE_ID/assets" --jq '.[] | select(.name | endswith(".cdx.json")) | .id' |
+            while read -r asset; do
+              gh api -X DELETE "repos/$GH_REPO/releases/assets/$asset"
+            done
