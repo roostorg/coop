@@ -19,12 +19,19 @@ services:
       target: build_server
     command: ['true']
 
+  # The server image built from this checkout serves the UI itself, so the
+  # base file's nginx client stays off.
+  client:
+    profiles: ['nginx-client']
+
   server:
     image: coop-server:codespace
     build:
       context: .
       dockerfile: Dockerfile
       target: build_server
+    ports:
+      - '3000:8080'
     environment:
       # Links the server puts in emails and invites.
       UI_URL: ${COOP_UI_URL:-http://localhost:3000}

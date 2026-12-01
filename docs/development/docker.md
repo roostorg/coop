@@ -27,7 +27,8 @@ docker compose -f docker-compose.images.yaml up -d
 
 This starts:
 
-- **Coop server**, serving the UI and the API on port 3000 (also on 8080)
+- **Coop server** on port 8080
+- **Coop client** (nginx) on port 3000
 - **Postgres**, **Redis**, **ScyllaDB**, **ClickHouse**
 - Database migrations (run automatically)
 - A seed service that creates an admin user with a randomly generated password
