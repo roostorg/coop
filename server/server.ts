@@ -71,18 +71,19 @@ export default async function createServer(
     next();
   });
 
-  app.use(helmet(helmetOptions(process.env.NODE_ENV)));
+  const clientSourcePath = opts.clientSourcePath ?? getClientSourcePath();
+  const vite =
+    process.env.NODE_ENV === 'development' && opts.httpServer
+      ? await createViteDevServer(clientSourcePath, opts.httpServer)
+      : undefined;
+
+  app.use(helmet(helmetOptions({ viteDevServer: vite !== undefined })));
 
   app.use('/api/v1', apiApp);
   // Keep other /api paths out of the SPA fallback (and out of vite's dev proxy
   // for /api, which would loop back to this server).
   app.use('/api', notFound);
 
-  const clientSourcePath = opts.clientSourcePath ?? getClientSourcePath();
-  const vite =
-    process.env.NODE_ENV === 'development' && opts.httpServer
-      ? await createViteDevServer(clientSourcePath, opts.httpServer)
-      : undefined;
   let client: { mode: 'vite' | 'build'; path: string } | undefined;
   if (vite) {
     app.use(vite.middlewares);
@@ -127,7 +128,7 @@ const notFound: RequestHandler = (_req, res) => {
   res.status(404).type('text').send('Not Found');
 };
 
-function helmetOptions(env: string | undefined): HelmetOptions {
+function helmetOptions(opts: { viteDevServer: boolean }): HelmetOptions {
   // Reviewers look at user-submitted media and pages, which load from
   // arbitrary origins, and the browser tracer posts to an operator-configured
   // OTLP endpoint. Scripts stay restricted to our own origin plus the Google
@@ -150,9 +151,10 @@ function helmetOptions(env: string | undefined): HelmetOptions {
     // their same-origin assets rewritten to https.
     upgradeInsecureRequests: null,
   };
-  // Vite's dev client needs inline/eval scripts and a websocket for HMR. Any
-  // other NODE_ENV, including unset, gets the strict policy.
-  if (env === 'development') {
+  // Vite's dev client needs inline/eval scripts and a websocket for HMR.
+  // Everything else, including a production build run with
+  // NODE_ENV=development, gets the strict policy.
+  if (opts.viteDevServer) {
     return {
       contentSecurityPolicy: {
         directives: {

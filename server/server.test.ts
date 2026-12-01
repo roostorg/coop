@@ -116,7 +116,7 @@ describe('without a client build', () => {
   });
 });
 
-describe('content security policy outside development', () => {
+describe('content security policy without the vite dev server', () => {
   let buildDir: string;
 
   beforeAll(() => {
@@ -137,8 +137,8 @@ describe('content security policy outside development', () => {
     );
   }
 
-  it.each(['production', undefined])(
-    'keeps scripts to our origin when NODE_ENV is %s',
+  it.each(['production', 'development', undefined])(
+    'keeps scripts to our origin for a client build when NODE_ENV is %s',
     async (nodeEnv) => {
       vi.stubEnv('NODE_ENV', nodeEnv);
       let server: MockedServer | undefined;
