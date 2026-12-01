@@ -2,7 +2,7 @@ import { gql } from '@apollo/client';
 import { Input, Select } from 'antd';
 import orderBy from 'lodash/orderBy';
 import { Upload } from 'lucide-react';
-import { useRef, useState, type ChangeEvent } from 'react';
+import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link, useNavigate } from 'react-router';
 import { type JsonObject } from 'type-fest';
@@ -27,6 +27,7 @@ import {
 } from '../../../graphql/generated';
 import { stripTypename } from '../../../graphql/inputHelpers';
 import { userHasPermissions } from '../../../routing/permissions';
+import { parseCsvValues } from '../../../utils/csv';
 import { splitByWhitespaceAndCommas } from '../../../utils/string';
 
 const { TextArea } = Input;
@@ -125,7 +126,9 @@ export default function BulkActioningDashboard() {
     string | undefined
   >(undefined);
   const [inputIdsText, setInputIdsText] = useState('');
-  const [idFileError, setIdFileError] = useState<string | undefined>();
+  const [idFileMessage, setIdFileMessage] = useState<
+    { kind: 'error' | 'status'; text: string } | undefined
+  >();
   const idFileInputRef = useRef<HTMLInputElement>(null);
   const [selectedActionIds, setSelectedActionIds] = useState<string[]>([]);
   const [selectedPolicyIds, setSelectedPolicyIds] = useState<string[]>([]);
@@ -154,7 +157,7 @@ export default function BulkActioningDashboard() {
   const resetPage = () => {
     setSelectedItemTypeId(undefined);
     setInputIdsText('');
-    setIdFileError(undefined);
+    setIdFileMessage(undefined);
     setSelectedActionIds([]);
     setSelectedPolicyIds([]);
     setParametersByActionId({});
@@ -162,7 +165,10 @@ export default function BulkActioningDashboard() {
     bulkActionMutationReset();
   };
 
-  const inputIds = splitByWhitespaceAndCommas(inputIdsText);
+  const inputIds = useMemo(
+    () => splitByWhitespaceAndCommas(inputIdsText),
+    [inputIdsText],
+  );
 
   const onIdFileSelected = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -172,15 +178,34 @@ export default function BulkActioningDashboard() {
       return;
     }
     if (file.size > MAX_ID_FILE_BYTES) {
-      setIdFileError(`${file.name} is larger than 1 MB.`);
+      setIdFileMessage({
+        kind: 'error',
+        text: `${file.name} is larger than 1 MB.`,
+      });
       return;
     }
+    let ids: string[];
     try {
-      setInputIdsText(await file.text());
-      setIdFileError(undefined);
+      ids = parseCsvValues(await file.text());
     } catch {
-      setIdFileError(`Could not read ${file.name}.`);
+      setIdFileMessage({ kind: 'error', text: `Could not read ${file.name}.` });
+      return;
     }
+    // The ID box splits on commas and whitespace, so loading such a value
+    // would run actions on the wrong Items.
+    const unusableId = ids.find((id) => /[\s,]/.test(id));
+    if (unusableId !== undefined) {
+      setIdFileMessage({
+        kind: 'error',
+        text: `${file.name} contains "${unusableId}". Item IDs can't contain commas or spaces.`,
+      });
+      return;
+    }
+    setInputIdsText(ids.join('\n'));
+    setIdFileMessage({
+      kind: 'status',
+      text: `Loaded ${ids.length} ${ids.length === 1 ? 'ID' : 'IDs'} from ${file.name}.`,
+    });
   };
 
   const policies = queryData?.myOrg?.policies;
@@ -277,12 +302,17 @@ export default function BulkActioningDashboard() {
         value={inputIdsText}
         onChange={(event) => {
           setInputIdsText(event.target.value);
-          setIdFileError(undefined);
+          setIdFileMessage(undefined);
         }}
       />
-      {idFileError ? (
+      {idFileMessage?.kind === 'error' ? (
         <div role="alert" className="mt-1 text-coop-alert-red">
-          {idFileError}
+          {idFileMessage.text}
+        </div>
+      ) : null}
+      {idFileMessage?.kind === 'status' ? (
+        <div role="status" className="mt-1 text-slate-500">
+          {idFileMessage.text}
         </div>
       ) : null}
     </div>

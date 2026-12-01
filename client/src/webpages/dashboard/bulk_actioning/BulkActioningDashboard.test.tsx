@@ -1,5 +1,5 @@
 import { TooltipProvider } from '@/coop-ui/Tooltip';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { HelmetProvider } from 'react-helmet-async';
 import { MemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -101,18 +101,30 @@ describe('BulkActioningDashboard', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('refuses a file whose values contain commas or spaces', async () => {
+    renderDashboard();
+
+    uploadIdFile(
+      new File(['"id-1,id-2",id-3\n'], 'ids.csv', { type: 'text/csv' }),
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      `ids.csv contains "id-1,id-2". Item IDs can't contain commas or spaces.`,
+    );
+    expect(screen.getByLabelText('Input IDs')).toHaveValue('');
+  });
+
   it('runs the selected action on Item IDs uploaded from a CSV file', async () => {
     const { container } = renderDashboard();
 
     uploadIdFile(
-      new File(['id-1,id-2\nid-3,\n'], 'ids.csv', { type: 'text/csv' }),
+      new File(['"id-1","id-2"\nid-3,\n'], 'ids.csv', { type: 'text/csv' }),
     );
 
-    await waitFor(() =>
-      expect(screen.getByLabelText('Input IDs')).toHaveValue(
-        'id-1,id-2\nid-3,\n',
-      ),
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'Loaded 3 IDs from ids.csv.',
     );
+    expect(screen.getByLabelText('Input IDs')).toHaveValue('id-1\nid-2\nid-3');
 
     const [itemTypeSelector, actionSelector] = container.querySelectorAll(
       '.ant-select-selector',
