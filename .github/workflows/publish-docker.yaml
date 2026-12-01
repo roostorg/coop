@@ -125,6 +125,8 @@ jobs:
           filters: |
             server:
               - 'server/**'
+              # coop-server includes the client build.
+              - 'client/**'
               - 'Dockerfile'
               - 'pnpm-lock.yaml'
               - 'pnpm-workspace.yaml'

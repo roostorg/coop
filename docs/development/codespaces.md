@@ -103,12 +103,12 @@ GitHub's [Codespaces billing page](https://docs.github.com/en/billing/managing-b
 
 ## For engineers
 
-The configuration lives in [`.devcontainer/`](https://github.com/roostorg/coop/tree/main/.devcontainer): Docker-in-Docker on a 4-core / 16 GB machine, running [`docker-compose.images.yaml`](https://github.com/roostorg/coop/blob/main/docker-compose.images.yaml) with the [`docker-compose.codespaces.yaml`](https://github.com/roostorg/coop/blob/main/.devcontainer/docker-compose.codespaces.yaml) override, which builds the server, client and migrations images from the checkout. The client's nginx proxies `/api/` to the server, so the browser only talks to the forwarded port 3000. [`seed-demo.mjs`](https://github.com/roostorg/coop/blob/main/.devcontainer/scripts/seed-demo.mjs) creates the demo login and adds the demo data through Coop's GraphQL and REST APIs.
+The configuration lives in [`.devcontainer/`](https://github.com/roostorg/coop/tree/main/.devcontainer): Docker-in-Docker on a 4-core / 16 GB machine, running [`docker-compose.images.yaml`](https://github.com/roostorg/coop/blob/main/docker-compose.images.yaml) with the [`docker-compose.codespaces.yaml`](https://github.com/roostorg/coop/blob/main/.devcontainer/docker-compose.codespaces.yaml) override, which builds the server and migrations images from the checkout. The server serves both the UI and `/api/`, so the browser only talks to the forwarded port 3000. [`seed-demo.mjs`](https://github.com/roostorg/coop/blob/main/.devcontainer/scripts/seed-demo.mjs) creates the demo login and adds the demo data through Coop's GraphQL and REST APIs.
 
 - `updateContentCommand` (`prepare.sh`) pulls and builds the images; a prebuild runs it ahead of time.
 - `postStartCommand` (`start.sh`) runs on every start or resume: `docker compose up`, then the demo data.
 - `docker compose` in the terminal already targets the demo stack, e.g. `docker compose ps` or `docker compose logs -f server`.
-- To try a code change, rebuild and restart the changed service, e.g. `docker compose up -d --build client`.
+- To try a code change, rebuild and restart the changed service, e.g. `docker compose up -d --build server`.
 
 The same configuration works locally with any [devcontainer](https://containers.dev/)-capable tool, such as VS Code's Dev Containers extension or the devcontainer CLI:
 
