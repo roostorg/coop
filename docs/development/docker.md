@@ -3,9 +3,9 @@
 Pre-built images are published to the GitHub Container Registry on every push to `main`:
 
 ```
-ghcr.io/roostorg/coop-server       # API server
+ghcr.io/roostorg/coop-server       # API server and UI
 ghcr.io/roostorg/coop-worker       # Background worker
-ghcr.io/roostorg/coop-client       # Frontend (nginx)
+ghcr.io/roostorg/coop-client       # Deprecated: frontend (nginx); coop-server serves the UI
 ghcr.io/roostorg/coop-migrations   # One-shot database migrations runner
 ```
 
@@ -27,8 +27,7 @@ docker compose -f docker-compose.images.yaml up -d
 
 This starts:
 
-- **Coop server** on port 8080
-- **Coop client** (nginx) on port 3000
+- **Coop server**, serving the UI and the API on port 3000 (and the API on 8080)
 - **Postgres**, **Redis**, **ScyllaDB**, **ClickHouse**
 - Database migrations (run automatically)
 - A seed service that creates an admin user with a randomly generated password
@@ -83,10 +82,10 @@ docker compose -f docker-compose.images.yaml down -v
 | ----------------- | ------------------- | --------------------- |
 | `coop-server`     | `Dockerfile`        | `build_server`        |
 | `coop-worker`     | `Dockerfile`        | `build_worker_runner` |
-| `coop-client`     | `client/Dockerfile` | `serve`               |
+| `coop-client`     | `client/Dockerfile` | `serve` (deprecated)  |
 | `coop-migrations` | `db/Dockerfile`     | _(final stage)_       |
 
-The client image serves the Vite-built SPA via nginx and proxies `/api/` requests (including `/api/v1/graphql`) to a backend service named `server` on port 8080.
+The server image includes the Vite-built client and serves it alongside the API; see [Deployment](deployment.md#optional-and-deployment-specific-configuration) for caching rules if you put a CDN in front of it. The deprecated client image serves the same build via nginx and proxies `/api/` requests (including `/api/v1/graphql`) to a backend service named `server` on port 8080.
 
 ## Running migrations
 

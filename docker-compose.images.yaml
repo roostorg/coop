@@ -107,7 +107,9 @@ services:
 
   server:
     image: ghcr.io/roostorg/coop-server:latest
+    # The server serves the UI and the API; 3000 is the UI's usual address.
     ports:
+      - '3000:8080'
       - '8080:8080'
     env_file: ./.env.docker
     environment:
@@ -118,11 +120,6 @@ services:
         condition: service_completed_successfully
       redis:
         condition: service_started
-
-  client:
-    image: ghcr.io/roostorg/coop-client:latest
-    ports:
-      - '3000:80'
 
 volumes:
   pg_data:
