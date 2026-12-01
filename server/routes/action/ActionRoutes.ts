@@ -4,9 +4,16 @@ import * as v from 'valibot';
 import { MAX_ACTOR_NOTE_LENGTH } from '../../services/moderationConfigService/index.js';
 import { createApiKeyMiddleware } from '../../utils/apiKeyMiddleware.js';
 import { route } from '../../utils/route-helpers.js';
+import {
+  createActionSchema,
+  patchActionSchema,
+  type ActionWrite,
+  type CreateActionWrite,
+} from '../configurationWrites.js';
 import { type Controller } from '../index.js';
 import getActions, { type GetActionsOutput } from './getActions.js';
 import submitAction from './submitAction.js';
+import { createCustomAction, patchCustomAction } from './writeActions.js';
 
 const itemIdentifierSchema = v.object({
   id: v.string(),
@@ -58,6 +65,22 @@ export default {
           'actions:execute',
         ]),
         submitAction(deps),
+      ],
+    ),
+    route.post<CreateActionWrite, JsonObject>(
+      '/custom',
+      { bodySchema: createActionSchema },
+      (deps) => [
+        createApiKeyMiddleware(deps, ['config:write']),
+        createCustomAction(deps),
+      ],
+    ),
+    route.patch<ActionWrite, JsonObject>(
+      '/:id',
+      { bodySchema: patchActionSchema },
+      (deps) => [
+        createApiKeyMiddleware(deps, ['config:write']),
+        patchCustomAction(deps),
       ],
     ),
   ],
