@@ -16,6 +16,8 @@ otel-collector.yaml
 coop.code-workspace
 **/README.md
 server/coverage
+client/coverage
+client/reports
 **/node_modules/
 .pnpm-store/
 server/reports

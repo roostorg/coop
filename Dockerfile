@@ -28,7 +28,9 @@ RUN pnpm run build
 
 # The client is a static vite build that the server serves (see
 # server/clientAssets.ts), so only its output goes into the server image.
-FROM node:24.22.3-trixie-slim AS build_client
+# The build output is static, so build it once on the build machine rather than
+# per target platform under emulation.
+FROM --platform=$BUILDPLATFORM node:24.22.3-trixie-slim AS build_client
 WORKDIR /app
 RUN npm install -g pnpm@11.28.2
 COPY ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", "./"]
@@ -38,7 +40,8 @@ COPY ["client/eslint/", "./client/eslint/"]
 RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --filter client --frozen-lockfile --ignore-scripts
 COPY ["client", "./client/"]
 WORKDIR /app/client
-RUN NODE_OPTIONS="--max-old-space-size=5250" pnpm run build
+ARG VITE_OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
+RUN NODE_OPTIONS="--max-old-space-size=5250" VITE_OTEL_EXPORTER_OTLP_TRACES_ENDPOINT=$VITE_OTEL_EXPORTER_OTLP_TRACES_ENDPOINT pnpm run build
 # Vite bundles the npm packages into the JS, so image scanners can't see them.
 # List the client's production dependencies in an SBOM that Trivy picks up.
 RUN pnpm --filter client sbom --sbom-format cyclonedx --prod --lockfile-only > /app/client/coop-client.cdx.json

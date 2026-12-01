@@ -210,7 +210,7 @@ Release notes are published in [GitHub Releases](https://github.com/roostorg/coo
 ## CD
 
 - Releases are cut by publishing a GitHub Release from `main`. Tags are semver with no `v` prefix (`MAJOR.MINOR.PATCH`, e.g. `1.2.0`); see `docs/development/releases.md`. Agents do not create tags or releases.
-- `.github/workflows/publish-docker.yaml` pushes `coop-server`, `coop-worker`, `coop-client`, and `coop-migrations` images to `ghcr.io/roostorg/`. Pushes to `main` touching their sources publish `edge` and SHA tags; publishing a release adds the semver tags.
+- `.github/workflows/publish-docker.yaml` pushes `coop-server` (API and UI), `coop-worker`, `coop-client` (deprecated; `coop-server` serves the UI), and `coop-migrations` images to `ghcr.io/roostorg/`. Pushes to `main` touching their sources publish `edge` and SHA tags; publishing a release adds the semver tags.
 - `.github/workflows/mdbook.yml` deploys docs to GitHub Pages (`gh-pages` branch): `latest` on push to `main` under `docs/`, and a per-version snapshot for each semver tag.
 - `.github/workflows/publish-types.yaml` and `publish-db-migrator.yaml` publish `@roostorg/coop-types` and `@roostorg/db-migrator` to npm on push to `main` when `types/` or `migrator/` change. Publishing is skipped if the `package.json` version already exists on npm, so a change there only ships with a version bump in the same PR.
 - Release/deploy workflows, production Dockerfiles, and signing/tagging are restricted — see "Human-approval-required actions" below.

@@ -91,7 +91,7 @@ wait_for() {
     ok "Ready: $what"
 }
 
-# The UI, and the API through the UI's /api proxy: the path the browser uses.
+# The UI and the API on the port the browser uses.
 ui_ready() {
     curl -fsS --max-time 5 -o /dev/null http://localhost:3000/ &&
         curl -fsS --max-time 5 -o /dev/null http://localhost:3000/api/v1/ready
