@@ -21,4 +21,7 @@ server/coverage
 server/reports
 models-service
 **/build
+# vite would bake a local client .env into the image's JavaScript.
+client/.env*
+!client/.env.example
 **/*.tsbuildinfo

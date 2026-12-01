@@ -26,6 +26,23 @@ WORKDIR /app/server
 FROM server_base AS build_backend
 RUN pnpm run build
 
+# The client is a static vite build that the server serves (see
+# server/clientAssets.ts), so only its output goes into the server image.
+FROM node:24.22.3-trixie-slim AS build_client
+WORKDIR /app
+RUN npm install -g pnpm@11.28.2
+COPY ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", "./"]
+COPY ["client/package.json", "./client/"]
+# client/eslint is a local file: dependency, so it must exist before install.
+COPY ["client/eslint/", "./client/eslint/"]
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --filter client --frozen-lockfile --ignore-scripts
+COPY ["client", "./client/"]
+WORKDIR /app/client
+RUN NODE_OPTIONS="--max-old-space-size=5250" pnpm run build
+# Vite bundles the npm packages into the JS, so image scanners can't see them.
+# List the client's production dependencies in an SBOM that Trivy picks up.
+RUN pnpm --filter client sbom --sbom-format cyclonedx --prod --lockfile-only > /app/client/coop-client.cdx.json
+
 FROM node:24.22.3-trixie-slim AS backend_prod_deps
 WORKDIR /app
 RUN npm install -g pnpm@11.28.2
@@ -63,6 +80,9 @@ ENV BUILD_ID=$BUILD_ID
 # Expose 8080 because the backend will run on this port absent a
 # process.env.PORT to the contrary.
 FROM backend_base AS build_server
+COPY --from=build_client /app/client/build ./client-build
+# Outside client-build so it isn't served.
+COPY --from=build_client /app/client/coop-client.cdx.json /usr/share/sbom/
 EXPOSE 8080
 CMD ["node", "bin/www.js"]
 
