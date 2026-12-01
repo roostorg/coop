@@ -1,5 +1,6 @@
 import { ContainerTypes, ScalarTypes } from '@roostorg/coop-types';
 
+import { getOwn } from '../../../utils/misc.js';
 import { type SnakeToCamelCase } from '../../../utils/typescript-types.js';
 import { type ModerationConfigServicePg } from '../dbTypes.js';
 import {
@@ -152,10 +153,10 @@ function assertRolesAllowedForKind(
   kind: ItemTypeKind,
   roles: ItemTypeRoleColumns,
 ): void {
-  const allowed: readonly string[] = itemTypeRoleNames[kind];
+  const allowed: readonly string[] = getOwn(itemTypeRoleNames, kind)!;
   for (const [column, { role }] of Object.entries(roleDefinitions)) {
     if (
-      roles[column as keyof ItemTypeRoleColumns] != null &&
+      getOwn(roles, column as keyof ItemTypeRoleColumns) != null &&
       !allowed.includes(role)
     ) {
       throwInvalidRole(role, `is not valid for ${kind}`);
