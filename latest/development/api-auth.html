@@ -40,7 +40,7 @@
             const path_to_root = "../";
             const default_light_theme = "roost";
             const default_dark_theme = "roost";
-            window.path_to_searchindex_js = "../searchindex-310a9589.js";
+            window.path_to_searchindex_js = "../searchindex-b82b2203.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-b6d60244.js"></script>
@@ -192,12 +192,12 @@
                     <main>
                         <h1 id="api-keys--authentication"><a class="header" href="#api-keys--authentication">API Keys &amp; Authentication</a></h1>
 <h2 id="sending-requests-to-coop"><a class="header" href="#sending-requests-to-coop">Sending requests to Coop</a></h2>
-<p>To authenticate the requests you send to Coop, add an HTTP header to every API request with your organization’s API key. You can find or manage your API key in <strong>Settings</strong> → <strong>API Keys</strong> in the Coop UI.</p>
+<p>To authenticate the requests you send to Coop, add an HTTP header to every API request with one of your organization’s API keys. Administrators can create named keys and manage them in <strong>Settings</strong> → <strong>API Keys</strong> in the Coop UI. Use a separate key for each integration.</p>
 <p>Format the header as follows:</p>
 <pre><code>X-API-KEY: &lt;&lt;apiKey&gt;&gt;
 Content-Type: application/json
 </code></pre>
-<p>You can rotate your API key at any time from the same page. After rotating, update any applications or scripts that use the previous key.</p>
+<p>You can rotate individual API keys at any time from the same page.</p>
 <h2 id="verifying-incoming-requests-from-coop"><a class="header" href="#verifying-incoming-requests-from-coop">Verifying incoming requests from Coop</a></h2>
 <p>To verify that an incoming request to your Action APIs (or other webhooks) was sent by Coop, you can check the request signature. Coop signs each HTTP request it sends to your endpoints and includes the signature in a header. You use a <strong>webhook signature verification key</strong> (public key) to verify that signature.</p>
 <ul>
