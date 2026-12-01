@@ -8,7 +8,6 @@
     "build": "pnpm -r run build",
     "check": "pnpm -r run check:prepush",
     "start": "concurrently \"pnpm run server:start\" \"pnpm run generate:watch\" --kill-others",
-    "compile": "pnpm run start",
     "client:start": "cd client && pnpm start",
     "server:start": "cd server && pnpm start",
     "create-org": "cd server && pnpm run create-org",

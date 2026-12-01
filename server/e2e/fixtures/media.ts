@@ -6,7 +6,7 @@
  * reuses the existing client logo.
  */
 
-const mediaBaseUrl = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3000';
+const mediaBaseUrl = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:8080';
 
 export const IMAGE_URL = `${mediaBaseUrl}/logo192.png`;
 

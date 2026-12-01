@@ -11,6 +11,7 @@ import {
   makeClientAssetsHandlers,
 } from './clientAssets.js';
 import { type Dependencies } from './iocContainer/index.js';
+import { getOwn } from './utils/misc.js';
 import { createViteDevServer, getClientSourcePath } from './viteDevServer.js';
 
 export default async function createServer(
@@ -77,21 +78,21 @@ export default async function createServer(
   // for /api, which would loop back to this server).
   app.use('/api', notFound);
 
+  const clientSourcePath = opts.clientSourcePath ?? getClientSourcePath();
   const vite =
     process.env.NODE_ENV === 'development' && opts.httpServer
-      ? await createViteDevServer(
-          opts.clientSourcePath ?? getClientSourcePath(),
-          opts.httpServer,
-        )
+      ? await createViteDevServer(clientSourcePath, opts.httpServer)
       : undefined;
+  let client: { mode: 'vite' | 'build'; path: string } | undefined;
   if (vite) {
     app.use(vite.middlewares);
+    client = { mode: 'vite', path: clientSourcePath };
   } else {
-    const clientAssets = makeClientAssetsHandlers(
-      opts.clientBuildPath ?? getClientBuildPath(),
-    );
+    const clientBuildPath = opts.clientBuildPath ?? getClientBuildPath();
+    const clientAssets = makeClientAssetsHandlers(clientBuildPath);
     if (clientAssets) {
       app.use(clientAssets);
+      client = { mode: 'build', path: clientBuildPath };
     }
   }
 
@@ -106,11 +107,16 @@ export default async function createServer(
       typeof err?.status === 'number' && err.status >= 400 && err.status < 500
         ? err.status
         : 500;
-    res.status(status).type('text').send(STATUS_CODES[status]);
+    res
+      .status(status)
+      .type('text')
+      .send(getOwn(STATUS_CODES, String(status)));
   }) as ErrorRequestHandler);
 
   return {
     app,
+    /** How the client is served, or `undefined` for an API-only server. */
+    client,
     async shutdown() {
       await Promise.all([vite?.close(), shutdownApi()]);
     },

@@ -133,7 +133,9 @@ Optionally, to keep GraphQL schema changes up to date, run in a second terminal:
 pnpm run generate:watch
 ```
 
-`cd client && pnpm run start` still runs vite by itself on http://localhost:3000, proxying `/api` to the server.
+A server change restarts the whole process, vite included, so the browser reloads. For client-only work without those reloads, `cd client && pnpm run start` still runs vite by itself on http://localhost:3000, proxying `/api` to the server.
+
+In development the server listens on 127.0.0.1 only, because vite can serve any file in the workspace. Set `HOST` (e.g. `HOST=0.0.0.0`) to reach it from another machine.
 
 ### Background workers
 
@@ -293,8 +295,7 @@ Ensure `CLICKHOUSE_USERNAME` and `CLICKHOUSE_PASSWORD` are set in your `.env`.
 ### Port conflicts
 
 ```sh
-lsof -i :3000    # Client
-lsof -i :8080    # Server
+lsof -i :8080    # Server (and client in development)
 lsof -i :5432    # PostgreSQL
 ```
 
