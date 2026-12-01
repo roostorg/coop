@@ -21,6 +21,7 @@
     "runWorkerOrJob": "tsc -p tsconfig.build.json && node --env-file-if-exists=.env ./build/bin/run-worker-or-job.js",
     "create-org": "tsc -p tsconfig.build.json && node --env-file-if-exists=.env ./build/bin/create-org-and-user.js",
     "get-invite": "tsc -p tsconfig.build.json && node --env-file-if-exists=.env ./build/bin/get-invite-token.js",
+    "seed-clip-bank": "tsc -p tsconfig.build.json && node --env-file-if-exists=.env ./build/bin/seed-clip-bank.js",
     "recover-mrt-queue": "tsc -p tsconfig.build.json && node --env-file-if-exists=.env ./build/bin/recover-mrt-queue.js",
     "knip": "knip"
   },
@@ -125,7 +126,7 @@
     "eslint-plugin-jsdoc": "^62.5.4",
     "eslint-plugin-node": "^11.1.0",
     "eslint-plugin-promise": "^7.2.1",
-    "eslint-plugin-security": "^1.7.1",
+    "eslint-plugin-security": "^4.2.1",
     "eslint-plugin-switch-statement": "^0.0.12",
     "js-yaml": "^5.5.0",
     "jsonpath-plus": "^10.4.0",
