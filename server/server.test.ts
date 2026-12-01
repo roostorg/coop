@@ -1,3 +1,4 @@
+/* eslint-disable security/detect-non-literal-fs-filename -- temp-dir fixtures */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';

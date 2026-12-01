@@ -8,6 +8,7 @@ import {
   makeClientAssetsHandlers,
 } from './clientAssets.js';
 import { type Dependencies } from './iocContainer/index.js';
+import { getOwn } from './utils/misc.js';
 
 export default async function createServer(
   deps: Dependencies,
@@ -81,7 +82,10 @@ export default async function createServer(
       typeof err?.status === 'number' && err.status >= 400 && err.status < 500
         ? err.status
         : 500;
-    res.status(status).type('text').send(STATUS_CODES[status]);
+    res
+      .status(status)
+      .type('text')
+      .send(getOwn(STATUS_CODES, String(status)));
   }) as ErrorRequestHandler);
 
   return { app, shutdown };

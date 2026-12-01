@@ -31,9 +31,11 @@ export function makeClientAssetsHandlers(
 ): RequestHandler[] | undefined {
   const clientBuildPath = path.resolve(buildPath);
   const indexPath = path.join(clientBuildPath, 'index.html');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- operator-configured path, not request input
   if (!existsSync(indexPath)) {
     return undefined;
   }
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- operator-configured path, not request input
   const indexHtml = readFileSync(indexPath);
   const hashedAssetsPath = path.join(clientBuildPath, 'assets') + path.sep;
 
