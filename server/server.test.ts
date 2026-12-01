@@ -1,3 +1,4 @@
+/* eslint-disable security/detect-non-literal-fs-filename -- temp-dir fixtures */
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { createServer as createHttpServer, request as httpRequest } from 'http';
 import { type AddressInfo } from 'net';

@@ -31,6 +31,7 @@ export async function createViteDevServer(
   httpServer: Server,
 ) {
   const configFile = path.join(clientRoot, 'vite.config.ts');
+  // eslint-disable-next-line security/detect-non-literal-fs-filename -- developer-configured path, not request input
   if (!existsSync(configFile)) {
     return undefined;
   }
