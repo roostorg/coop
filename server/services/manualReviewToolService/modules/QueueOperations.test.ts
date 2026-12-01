@@ -11,9 +11,13 @@ import createOrg from '../../../test/fixtureHelpers/createOrg.js';
 import createUser from '../../../test/fixtureHelpers/createUser.js';
 import makeDummyMrtJobPayload from '../../../test/fixtureHelpers/makeDummyMrtJobPayload.js';
 import { makeTransactionalTestWithFixture } from '../../../test/harness/transactionalTest.js';
+import { jsonStringify } from '../../../utils/encoding.js';
+import { CoopError } from '../../../utils/errors.js';
+import KeyedResourceRegistry from '../../../utils/keyedResourceRegistry.js';
 import { UserPermission, UserRole } from '../../userManagementService/index.js';
-import {
+import QueueOperations, {
   bullJobIdtoExternalJobId,
+  getOrCreateBullQueue,
   itemIdToBullJobId,
   parseExternalId,
 } from './QueueOperations.js';
@@ -1258,6 +1262,529 @@ describe('QueueOperations', () => {
       expect(queueOps['bullWorkers'].size).toBe(workersBefore - 1);
     },
   );
+
+  testWithQueueAndActions()(
+    'pruneOrphanedBullResources closes and drops all 4 Bull handles when queue is deleted directly in Postgres',
+    async ({ org, user, queue, kyselyPg, mrtService }) => {
+      const queueOps = mrtService['queueOps'];
+      const extraQueue = await mrtService.createManualReviewQueue({
+        name: `prune-handles-queue-${uid()}`,
+        description: null,
+        userIds: [user.id],
+        roleIds: [],
+        hiddenActionIds: [],
+        isAppealsQueue: false,
+        invokedBy: {
+          userId: user.id,
+          permissions: [UserPermission.EDIT_MRT_QUEUES],
+          orgId: org.id,
+        },
+      });
+      const liveKey = { orgId: org.id, queueId: queue.id };
+      const deletedKey = { orgId: org.id, queueId: extraQueue.id };
+
+      try {
+        const [
+          liveBullQueue,
+          liveBullWorker,
+          liveBullAppealQueue,
+          liveBullAppealWorker,
+          deletedBullQueue,
+          deletedBullWorker,
+          deletedBullAppealQueue,
+          deletedBullAppealWorker,
+        ] = await Promise.all([
+          queueOps['bullQueues'].get(liveKey),
+          queueOps['bullWorkers'].get(liveKey),
+          queueOps['bullAppealQueues'].get(liveKey),
+          queueOps['bullAppealWorkers'].get(liveKey),
+          queueOps['bullQueues'].get(deletedKey),
+          queueOps['bullWorkers'].get(deletedKey),
+          queueOps['bullAppealQueues'].get(deletedKey),
+          queueOps['bullAppealWorkers'].get(deletedKey),
+        ]);
+
+        const closeLiveQueue = vi.spyOn(liveBullQueue, 'close');
+        const closeLiveWorker = vi.spyOn(liveBullWorker, 'close');
+        const closeLiveAppealQueue = vi.spyOn(liveBullAppealQueue, 'close');
+        const closeLiveAppealWorker = vi.spyOn(liveBullAppealWorker, 'close');
+
+        const closeDeletedQueue = vi.spyOn(deletedBullQueue, 'close');
+        const closeDeletedWorker = vi.spyOn(deletedBullWorker, 'close');
+        const closeDeletedAppealQueue = vi.spyOn(
+          deletedBullAppealQueue,
+          'close',
+        );
+        const closeDeletedAppealWorker = vi.spyOn(
+          deletedBullAppealWorker,
+          'close',
+        );
+
+        const queuesBefore = queueOps['bullQueues'].size;
+        const workersBefore = queueOps['bullWorkers'].size;
+        const appealQueuesBefore = queueOps['bullAppealQueues'].size;
+        const appealWorkersBefore = queueOps['bullAppealWorkers'].size;
+
+        await kyselyPg
+          .deleteFrom('manual_review_tool.manual_review_queues')
+          .where('org_id', '=', org.id)
+          .where('id', '=', extraQueue.id)
+          .execute();
+
+        await queueOps.pruneOrphanedBullResources();
+
+        expect(closeDeletedQueue).toHaveBeenCalledTimes(1);
+        expect(closeDeletedWorker).toHaveBeenCalledTimes(1);
+        expect(closeDeletedAppealQueue).toHaveBeenCalledTimes(1);
+        expect(closeDeletedAppealWorker).toHaveBeenCalledTimes(1);
+
+        expect(closeLiveQueue).not.toHaveBeenCalled();
+        expect(closeLiveWorker).not.toHaveBeenCalled();
+        expect(closeLiveAppealQueue).not.toHaveBeenCalled();
+        expect(closeLiveAppealWorker).not.toHaveBeenCalled();
+
+        expect(queueOps['bullQueues'].size).toBe(queuesBefore - 1);
+        expect(queueOps['bullWorkers'].size).toBe(workersBefore - 1);
+        expect(queueOps['bullAppealQueues'].size).toBe(appealQueuesBefore - 1);
+        expect(queueOps['bullAppealWorkers'].size).toBe(
+          appealWorkersBefore - 1,
+        );
+      } finally {
+        const tempQueue = await getOrCreateBullQueue(
+          queueOps['redis'],
+          deletedKey,
+        );
+        try {
+          await tempQueue.obliterate({ force: true });
+        } finally {
+          await tempQueue.close();
+        }
+        await queueOps['pendingJobIndex'].clear(deletedKey);
+      }
+    },
+  );
+});
+
+describe('pruneOrphanedBullResources (unit)', () => {
+  type QueueKey = { orgId: string; queueId: string };
+  type FakeBullHandle = {
+    close: ReturnType<typeof vi.fn<() => Promise<void>>>;
+    getNextJob: ReturnType<
+      typeof vi.fn<
+        (lockToken: string, opts: { block: boolean }) => Promise<null>
+      >
+    >;
+  };
+
+  let createdQueueOps: QueueOperations[] = [];
+
+  afterEach(async () => {
+    const toClose = createdQueueOps;
+    createdQueueOps = [];
+    await Promise.all(toClose.map(async (ops) => ops.close()));
+  });
+
+  function makeFakePgQuery(opts: {
+    execute?: () => Promise<Array<{ id: string; org_id: string }>>;
+    executeTakeFirst?: () => Promise<Record<string, unknown> | undefined>;
+  }) {
+    const builder = {
+      select: vi.fn().mockReturnThis(),
+      where: vi.fn().mockReturnThis(),
+      execute: vi.fn(opts.execute ?? (async () => [])),
+      executeTakeFirst: vi.fn(opts.executeTakeFirst ?? (async () => undefined)),
+    };
+    const selectFrom = vi.fn(() => builder);
+    const pgQuery = {
+      selectFrom,
+    } as unknown as ConstructorParameters<typeof QueueOperations>[0];
+    return { pgQuery, selectFrom, builder };
+  }
+
+  function makeUnitQueueOps(opts?: {
+    execute?: () => Promise<Array<{ id: string; org_id: string }>>;
+    executeTakeFirst?: () => Promise<Record<string, unknown> | undefined>;
+    getNextJob?: (
+      lockToken: string,
+      options: { block: boolean },
+    ) => Promise<null>;
+  }) {
+    const primary = makeFakePgQuery({
+      execute: opts?.execute,
+      executeTakeFirst: opts?.executeTakeFirst,
+    });
+    const readReplica = makeFakePgQuery({});
+    const moderationConfigService = {} as unknown as ConstructorParameters<
+      typeof QueueOperations
+    >[2];
+    const redis = {
+      zremrangebyscore: vi.fn(async () => 0),
+      zrange: vi.fn(async () => []),
+    } as unknown as ConstructorParameters<typeof QueueOperations>[3];
+    const addEvent = vi.fn();
+    const logSpanFailed = vi.fn();
+    const addActiveSpan = vi.fn(
+      async (
+        _descriptor: unknown,
+        fn: (span: { addEvent: typeof addEvent }) => Promise<unknown>,
+      ) => fn({ addEvent }),
+    );
+    const tracer = {
+      logActiveSpanFailedIfAny: vi.fn(),
+      logSpanFailed,
+      addActiveSpan,
+    } as unknown as ConstructorParameters<typeof QueueOperations>[4];
+
+    const queueOps = new QueueOperations(
+      primary.pgQuery,
+      readReplica.pgQuery,
+      moderationConfigService,
+      redis,
+      tracer,
+    );
+    createdQueueOps = [...createdQueueOps, queueOps];
+
+    const makeRegistry = () =>
+      new KeyedResourceRegistry<QueueKey, FakeBullHandle>({
+        create: async () => ({
+          close: vi.fn(async () => undefined),
+          getNextJob: vi.fn(opts?.getNextJob ?? (async () => null)),
+        }),
+        keyToString: (key) => jsonStringify(key),
+      });
+
+    const bullQueues = makeRegistry();
+    const bullWorkers = makeRegistry();
+    const bullAppealQueues = makeRegistry();
+    const bullAppealWorkers = makeRegistry();
+
+    Reflect.set(queueOps, 'bullQueues', bullQueues);
+    Reflect.set(queueOps, 'bullWorkers', bullWorkers);
+    Reflect.set(queueOps, 'bullAppealQueues', bullAppealQueues);
+    Reflect.set(queueOps, 'bullAppealWorkers', bullAppealWorkers);
+
+    return {
+      queueOps,
+      primary,
+      readReplica,
+      addEvent,
+      logSpanFailed,
+      addActiveSpan,
+      bullQueues,
+      bullWorkers,
+      bullAppealQueues,
+      bullAppealWorkers,
+    };
+  }
+
+  async function seedAllRegistries(
+    registries: {
+      bullQueues: KeyedResourceRegistry<QueueKey, FakeBullHandle>;
+      bullWorkers: KeyedResourceRegistry<QueueKey, FakeBullHandle>;
+      bullAppealQueues: KeyedResourceRegistry<QueueKey, FakeBullHandle>;
+      bullAppealWorkers: KeyedResourceRegistry<QueueKey, FakeBullHandle>;
+    },
+    key: QueueKey,
+  ) {
+    return Promise.all([
+      registries.bullQueues.get(key),
+      registries.bullWorkers.get(key),
+      registries.bullAppealQueues.get(key),
+      registries.bullAppealWorkers.get(key),
+    ]);
+  }
+
+  it('prunes deleted queue handles across all 4 registries using primary pgQuery only', async () => {
+    const liveKey: QueueKey = { orgId: 'org-1', queueId: 'live-queue' };
+    const deletedKey: QueueKey = { orgId: 'org-1', queueId: 'deleted-queue' };
+
+    const {
+      queueOps,
+      primary,
+      readReplica,
+      addEvent,
+      bullQueues,
+      bullWorkers,
+      bullAppealQueues,
+      bullAppealWorkers,
+    } = makeUnitQueueOps({
+      execute: async () => [{ id: liveKey.queueId, org_id: liveKey.orgId }],
+    });
+
+    const registries = {
+      bullQueues,
+      bullWorkers,
+      bullAppealQueues,
+      bullAppealWorkers,
+    };
+    const liveHandles = await seedAllRegistries(registries, liveKey);
+    const deletedHandles = await seedAllRegistries(registries, deletedKey);
+
+    await queueOps.pruneOrphanedBullResources();
+
+    expect(primary.selectFrom).toHaveBeenCalledTimes(1);
+    expect(readReplica.selectFrom).not.toHaveBeenCalled();
+    expect(addEvent).toHaveBeenCalledWith('prunedBullResource', deletedKey);
+
+    for (const handle of deletedHandles) {
+      expect(handle.close).toHaveBeenCalledTimes(1);
+    }
+    for (const handle of liveHandles) {
+      expect(handle.close).not.toHaveBeenCalled();
+    }
+
+    expect(bullQueues.size).toBe(1);
+    expect(bullWorkers.size).toBe(1);
+    expect(bullAppealQueues.size).toBe(1);
+    expect(bullAppealWorkers.size).toBe(1);
+  });
+
+  it('preserves handles created mid-sweep while the primary query is in-flight', async () => {
+    const staleKey: QueueKey = { orgId: 'org-1', queueId: 'stale-queue' };
+    const midSweepKey: QueueKey = {
+      orgId: 'org-1',
+      queueId: 'mid-sweep-queue',
+    };
+
+    let resolveQuery:
+      ((rows: Array<{ id: string; org_id: string }>) => void) | undefined;
+
+    const {
+      queueOps,
+      bullQueues,
+      bullWorkers,
+      bullAppealQueues,
+      bullAppealWorkers,
+    } = makeUnitQueueOps({
+      execute: async () =>
+        new Promise<Array<{ id: string; org_id: string }>>((resolve) => {
+          resolveQuery = resolve;
+        }),
+    });
+
+    const registries = {
+      bullQueues,
+      bullWorkers,
+      bullAppealQueues,
+      bullAppealWorkers,
+    };
+    const staleHandles = await seedAllRegistries(registries, staleKey);
+
+    const sweepPromise = queueOps.pruneOrphanedBullResources();
+    // Allow the sweep to reach the in-flight DB query before inserting.
+    await Promise.resolve();
+
+    const midSweepHandles = await seedAllRegistries(registries, midSweepKey);
+
+    resolveQuery?.([]);
+    await sweepPromise;
+
+    for (const handle of staleHandles) {
+      expect(handle.close).toHaveBeenCalledTimes(1);
+    }
+    for (const handle of midSweepHandles) {
+      expect(handle.close).not.toHaveBeenCalled();
+    }
+
+    expect(bullQueues.size).toBe(1);
+    expect(bullWorkers.size).toBe(1);
+    expect(bullAppealQueues.size).toBe(1);
+    expect(bullAppealWorkers.size).toBe(1);
+  });
+
+  it('allows only a single sweep at a time when invoked concurrently', async () => {
+    const key: QueueKey = { orgId: 'org-1', queueId: 'q1' };
+    let resolveQuery:
+      ((rows: Array<{ id: string; org_id: string }>) => void) | undefined;
+
+    const { queueOps, primary, bullQueues } = makeUnitQueueOps({
+      execute: async () =>
+        new Promise<Array<{ id: string; org_id: string }>>((resolve) => {
+          resolveQuery = resolve;
+        }),
+    });
+
+    await bullQueues.get(key);
+
+    const firstSweep = queueOps.pruneOrphanedBullResources();
+    const secondSweep = queueOps.pruneOrphanedBullResources();
+
+    expect(primary.selectFrom).toHaveBeenCalledTimes(1);
+
+    resolveQuery?.([]);
+    await Promise.all([firstSweep, secondSweep]);
+  });
+
+  it('converts worker.getNextJob errors to QueueDoesNotExistError only when the queue row is gone', async () => {
+    const key: QueueKey = { orgId: 'org-1', queueId: 'q-dequeue' };
+    const workerError = new Error('Redis stream missing');
+
+    // Queue exists on initial check, then disappears before re-check.
+    const executeTakeFirstDeleted = vi
+      .fn<() => Promise<Record<string, unknown> | undefined>>()
+      .mockResolvedValueOnce({ id: key.queueId, org_id: key.orgId })
+      .mockResolvedValueOnce(undefined);
+
+    const { queueOps: opsDeleted } = makeUnitQueueOps({
+      executeTakeFirst: async () => executeTakeFirstDeleted(),
+      getNextJob: async () => Promise.reject(workerError),
+    });
+
+    const deletedErr = await opsDeleted
+      .dequeueNextJobWithLock({ ...key, lockToken: 'reviewer-1' })
+      .catch((err: unknown) => err);
+    expect(deletedErr).toBeInstanceOf(CoopError);
+    expect((deletedErr as CoopError).name).toBe('QueueDoesNotExistError');
+
+    // Appeal path when queue row is gone.
+    const executeTakeFirstAppealDeleted = vi
+      .fn<() => Promise<Record<string, unknown> | undefined>>()
+      .mockResolvedValueOnce({ id: key.queueId, org_id: key.orgId })
+      .mockResolvedValueOnce(undefined);
+
+    const { queueOps: opsAppealDeleted } = makeUnitQueueOps({
+      executeTakeFirst: async () => executeTakeFirstAppealDeleted(),
+      getNextJob: async () => Promise.reject(workerError),
+    });
+
+    const appealDeletedErr = await opsAppealDeleted
+      .dequeueNextAppealJobWithLock({ ...key, lockToken: 'reviewer-1' })
+      .catch((err: unknown) => err);
+    expect(appealDeletedErr).toBeInstanceOf(CoopError);
+    expect((appealDeletedErr as CoopError).name).toBe('QueueDoesNotExistError');
+
+    // Queue still exists on re-check: original error must be rethrown.
+    const { queueOps: opsStillExists } = makeUnitQueueOps({
+      executeTakeFirst: async () => ({ id: key.queueId, org_id: key.orgId }),
+      getNextJob: async () => Promise.reject(workerError),
+    });
+
+    await expect(
+      opsStillExists.dequeueNextJobWithLock({
+        ...key,
+        lockToken: 'reviewer-1',
+      }),
+    ).rejects.toBe(workerError);
+    await expect(
+      opsStillExists.dequeueNextAppealJobWithLock({
+        ...key,
+        lockToken: 'reviewer-1',
+      }),
+    ).rejects.toBe(workerError);
+  });
+
+  it('skips querying Postgres and opening a tracer span when all registries are empty', async () => {
+    const { queueOps, primary, addActiveSpan } = makeUnitQueueOps();
+
+    await queueOps.pruneOrphanedBullResources();
+
+    expect(primary.selectFrom).not.toHaveBeenCalled();
+    expect(addActiveSpan).not.toHaveBeenCalled();
+  });
+
+  it('aborts an in-flight sweep on close() without double-closing handles', async () => {
+    const key: QueueKey = { orgId: 'org-1', queueId: 'q-close-race' };
+    let resolveQuery:
+      ((rows: Array<{ id: string; org_id: string }>) => void) | undefined;
+
+    const {
+      queueOps,
+      bullQueues,
+      bullWorkers,
+      bullAppealQueues,
+      bullAppealWorkers,
+    } = makeUnitQueueOps({
+      execute: async () =>
+        new Promise<Array<{ id: string; org_id: string }>>((resolve) => {
+          resolveQuery = resolve;
+        }),
+    });
+
+    const handles = await seedAllRegistries(
+      { bullQueues, bullWorkers, bullAppealQueues, bullAppealWorkers },
+      key,
+    );
+
+    const sweepPromise = queueOps.pruneOrphanedBullResources();
+    await Promise.resolve();
+
+    const closePromise = queueOps.close();
+    resolveQuery?.([]);
+
+    await Promise.all([sweepPromise, closePromise]);
+
+    for (const handle of handles) {
+      expect(handle.close).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it('logs close() failures via tracer.logSpanFailed and still prunes other orphaned queues', async () => {
+    const badKey: QueueKey = { orgId: 'org-1', queueId: 'bad-queue' };
+    const goodKey: QueueKey = { orgId: 'org-1', queueId: 'good-queue' };
+
+    const {
+      queueOps,
+      logSpanFailed,
+      bullQueues,
+      bullWorkers,
+      bullAppealQueues,
+      bullAppealWorkers,
+    } = makeUnitQueueOps({
+      execute: async () => [],
+    });
+
+    const registries = {
+      bullQueues,
+      bullWorkers,
+      bullAppealQueues,
+      bullAppealWorkers,
+    };
+    const badHandles = await seedAllRegistries(registries, badKey);
+    const goodHandles = await seedAllRegistries(registries, goodKey);
+
+    const closeError = new Error('close failed');
+    badHandles[0].close.mockRejectedValueOnce(closeError);
+
+    await queueOps.pruneOrphanedBullResources();
+
+    expect(logSpanFailed).toHaveBeenCalledTimes(1);
+    expect(logSpanFailed).toHaveBeenCalledWith(
+      expect.objectContaining({ addEvent: expect.any(Function) }),
+      closeError,
+    );
+    for (const handle of goodHandles) {
+      expect(handle.close).toHaveBeenCalledTimes(1);
+    }
+    expect(bullQueues.size).toBe(0);
+    expect(bullWorkers.size).toBe(0);
+    expect(bullAppealQueues.size).toBe(0);
+    expect(bullAppealWorkers.size).toBe(0);
+  });
+
+  it('clears #activeSweep on pgQuery failure so subsequent sweeps still run', async () => {
+    const key: QueueKey = { orgId: 'org-1', queueId: 'q-retry' };
+    const dbError = new Error('connection reset');
+
+    const execute = vi
+      .fn<() => Promise<Array<{ id: string; org_id: string }>>>()
+      .mockRejectedValueOnce(dbError)
+      .mockResolvedValueOnce([]);
+
+    const { queueOps, primary, bullQueues } = makeUnitQueueOps({
+      execute: async () => execute(),
+    });
+
+    const handle = await bullQueues.get(key);
+
+    await expect(queueOps.pruneOrphanedBullResources()).rejects.toBe(dbError);
+    expect(bullQueues.size).toBe(1);
+
+    await queueOps.pruneOrphanedBullResources();
+
+    expect(primary.selectFrom).toHaveBeenCalledTimes(2);
+    expect(handle.close).toHaveBeenCalledTimes(1);
+    expect(bullQueues.size).toBe(0);
+  });
 });
 
 // Helpers

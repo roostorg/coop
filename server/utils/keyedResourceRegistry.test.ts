@@ -155,4 +155,64 @@ describe('KeyedResourceRegistry', () => {
     await expect(registry.get(key)).resolves.toBe(resource);
     expect(create).toHaveBeenCalledTimes(2);
   });
+
+  describe('keys()', () => {
+    it('returns [] when empty', () => {
+      const { registry } = makeRegistry();
+      expect(registry.keys()).toEqual([]);
+    });
+
+    it('returns original K objects for all registered entries', async () => {
+      const { registry } = makeRegistry();
+      const k1 = { orgId: 'org-1', queueId: 'q1' };
+      const k2 = { orgId: 'org-2', queueId: 'q2' };
+
+      await registry.get(k1);
+      await registry.get(k2);
+
+      const keys = registry.keys();
+      expect(keys).toEqual([k1, k2]);
+      expect(keys[0]).toBe(k1);
+      expect(keys[1]).toBe(k2);
+    });
+
+    it('includes a key whose creation promise is still in-flight', async () => {
+      let resolveCreate:
+        ((value: ReturnType<typeof makeFakeResource>) => void) | undefined;
+      const create = vi.fn(
+        async (_key: Key) =>
+          new Promise<ReturnType<typeof makeFakeResource>>((resolve) => {
+            resolveCreate = resolve;
+          }),
+      );
+      const { registry } = makeRegistry(create);
+      const key = { orgId: 'org-1', queueId: 'q-inflight' };
+
+      const pending = registry.get(key);
+      expect(registry.keys()).toEqual([key]);
+
+      resolveCreate?.(makeFakeResource());
+      await pending;
+    });
+
+    it('excludes a key after remove(key)', async () => {
+      const { registry } = makeRegistry();
+      const k1 = { orgId: 'org-1', queueId: 'q1' };
+      const k2 = { orgId: 'org-1', queueId: 'q2' };
+
+      await registry.get(k1);
+      await registry.get(k2);
+      await registry.remove(k1);
+
+      expect(registry.keys()).toEqual([k2]);
+    });
+
+    it('returns [] after close()', async () => {
+      const { registry } = makeRegistry();
+      await registry.get({ orgId: 'org-1', queueId: 'q1' });
+      await registry.close();
+
+      expect(registry.keys()).toEqual([]);
+    });
+  });
 });
