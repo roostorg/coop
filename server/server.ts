@@ -77,21 +77,21 @@ export default async function createServer(
   // for /api, which would loop back to this server).
   app.use('/api', notFound);
 
+  const clientSourcePath = opts.clientSourcePath ?? getClientSourcePath();
   const vite =
     process.env.NODE_ENV === 'development' && opts.httpServer
-      ? await createViteDevServer(
-          opts.clientSourcePath ?? getClientSourcePath(),
-          opts.httpServer,
-        )
+      ? await createViteDevServer(clientSourcePath, opts.httpServer)
       : undefined;
+  let client: { mode: 'vite' | 'build'; path: string } | undefined;
   if (vite) {
     app.use(vite.middlewares);
+    client = { mode: 'vite', path: clientSourcePath };
   } else {
-    const clientAssets = makeClientAssetsHandlers(
-      opts.clientBuildPath ?? getClientBuildPath(),
-    );
+    const clientBuildPath = opts.clientBuildPath ?? getClientBuildPath();
+    const clientAssets = makeClientAssetsHandlers(clientBuildPath);
     if (clientAssets) {
       app.use(clientAssets);
+      client = { mode: 'build', path: clientBuildPath };
     }
   }
 
@@ -111,6 +111,8 @@ export default async function createServer(
 
   return {
     app,
+    /** How the client is served, or `undefined` for an API-only server. */
+    client,
     async shutdown() {
       await Promise.all([vite?.close(), shutdownApi()]);
     },

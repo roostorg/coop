@@ -34,9 +34,17 @@ export async function createViteDevServer(
   if (!existsSync(configFile)) {
     return undefined;
   }
-  const vitePath = createRequire(path.join(clientRoot, 'package.json')).resolve(
-    'vite',
-  );
+  let vitePath: string;
+  try {
+    vitePath = createRequire(path.join(clientRoot, 'package.json')).resolve(
+      'vite',
+    );
+  } catch (cause) {
+    throw new Error(
+      `Can't load vite from ${clientRoot}. Run \`pnpm install\` from the repo root.`,
+      { cause },
+    );
+  }
   const vite = (await import(pathToFileURL(vitePath).href)) as typeof Vite;
   const server = await vite.createServer({
     root: clientRoot,

@@ -55,7 +55,7 @@ Created At:    2025-12-10T20:15:30.000Z
 🔗 Signup URL:
 ════════════════════════════════════════════════════════════
 
-http://localhost:3000/signup/a1b2c3d4e5f6...
+http://localhost:8080/signup/a1b2c3d4e5f6...
 
 Copy this URL and paste it in your browser to sign up.
 ════════════════════════════════════════════════════════════

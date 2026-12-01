@@ -14,7 +14,7 @@ import { sleep } from '../utils/misc.js';
 import { printStartupBanner } from '../utils/startupBanner.js';
 
 const server = http.createServer();
-const { app, shutdown } = await getBottle().then(async (bottle) =>
+const { app, client, shutdown } = await getBottle().then(async (bottle) =>
   makeServer(bottle.container, { httpServer: server }),
 );
 
@@ -38,13 +38,24 @@ try {
 
 const port = parsePort(process.env.PORT) ?? 8080;
 app.set('port', port);
+// vite's dev server can read source files anywhere in the workspace, so keep
+// it off the network unless HOST says otherwise.
+const host =
+  // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing -- treat an empty value as unset
+  process.env.HOST || (client?.mode === 'vite' ? '127.0.0.1' : undefined);
 
 server
   .on('request', app)
-  .listen(port, () => {
+  .listen(port, host, () => {
     printStartupBanner();
     // eslint-disable-next-line no-restricted-syntax
-    logJson(`Server is running at http://localhost:${port}`);
+    logJson(`Server is running at http://${host ?? 'localhost'}:${port}`);
+    // eslint-disable-next-line no-restricted-syntax
+    logJson(
+      client
+        ? `Serving the client ${client.mode === 'vite' ? 'sources through vite' : 'build'} from ${client.path}`
+        : 'No client to serve (API only)',
+    );
   })
   .on('error', function (error: NodeJS.ErrnoException) {
     // eslint-disable-next-line no-restricted-syntax
