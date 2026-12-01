@@ -109,7 +109,7 @@
     "@types/latlon-geohash": "^2.0.4",
     "@types/lodash": "^4.17.27",
     "@types/morgan": "^1.9.3",
-    "@types/node": "^24.19.2",
+    "@types/node": "^26.6.11",
     "@types/passport": "^1.0.7",
     "@types/pg": "^8.23.1",
     "@types/pg-cursor": "^2.7.0",

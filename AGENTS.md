@@ -19,7 +19,7 @@ Six packages in a **pnpm workspace** (listed in `pnpm-workspace.yaml`), plus roo
 - `/types` — shared TypeScript types, published to npm as `@roostorg/coop-types`
 - `/nodejs-instrumentation` — OpenTelemetry auto-instrumentation image
 
-Node **24** (`.nvmrc`). Running on Node 20 produces `EBADENGINE` warnings and can fail native builds.
+Node **26** (`.nvmrc`). Running on Node 20 produces `EBADENGINE` warnings and can fail native builds.
 
 Reference files: `README.md` (getting started), `server/bin/README.md` (utility scripts), `docs/` (architecture, ADRs).
 
@@ -41,7 +41,7 @@ Reference files: `README.md` (getting started), `server/bin/README.md` (utility 
 
 ## Build and run
 
-Prerequisites: Node 24 (`.nvmrc`), Docker + Docker Compose v2, 8 GiB RAM recommended (running an instance requires 4 GiB, the rest will be used by development tools).
+Prerequisites: Node 26 (`.nvmrc`), Docker + Docker Compose v2, 8 GiB RAM recommended (running an instance requires 4 GiB, the rest will be used by development tools).
 
 ```bash
 # Start backing services (Postgres, ClickHouse, Scylla, Redis, HMA, otel-collector)
