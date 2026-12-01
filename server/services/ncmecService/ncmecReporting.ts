@@ -2271,6 +2271,14 @@ export default class NcmecReporting {
     }
 
     const responseJson = response.body as CyberTipFinishResponse;
+    // /finish uses reportDoneResponse, and a 200 can still carry a non-zero
+    // responseCode. That is a rejection, same as /submit and /upload.
+    const responseCode = responseJson.reportDoneResponse.responseCode._text;
+    if (responseCode !== '0') {
+      throw new Error(
+        `NCMEC report finish failed: responseCode=${responseCode}`,
+      );
+    }
     return responseJson.reportDoneResponse.reportId;
   }
 

@@ -150,4 +150,84 @@ describe('NCMEC submitReport (integration)', () => {
     },
     60_000,
   );
+
+  testWithFixture(
+    'submitReport returns FAILURE and stores no report when /finish responseCode is non-zero',
+    async ({ deps, orgId, userItemTypeId }) => {
+      const reportedUserId = uid();
+      const reportId = uid();
+      const stub = makeStubFetchHTTP(reportId, 'f1', {
+        preservationUrl: PRESERVATION_URL,
+        finishResponseCode: '5102',
+      });
+      const ncmecReporting = new NcmecReporting(
+        deps.KyselyPg,
+        deps.KyselyPgReadReplica,
+        stub.fetchHTTP,
+        deps.SigningKeyPairService,
+        deps.Tracer,
+      );
+
+      const reportParams: NCMECReportParams = {
+        orgId,
+        reviewerId: 'reviewer-1',
+        reportedUser: {
+          id: reportedUserId,
+          typeId: userItemTypeId,
+          displayName: 'Jane Doe',
+          profilePicture: 'https://cdn.example/jane.png',
+          ipAddress: '203.0.113.7',
+          email: 'jane@example.com',
+        },
+        media: [
+          {
+            id: 'media-1',
+            typeId: userItemTypeId,
+            url: MEDIA_URL,
+            createdAt: '2026-06-30T12:00:00.000Z',
+            industryClassification: NCMECIndustryClassification.A1,
+            fileAnnotations: [NCMECFileAnnotation.GENERATIVE_AI],
+            hashes: {
+              md5: 'd41d8cd98f00b204e9800998ecf8427e',
+              pdq: 'pdqhash',
+            },
+          },
+        ],
+        threads: [],
+        incidentType:
+          NCMECIncidentType[
+            'Child Pornography (possession, manufacture, and distribution)'
+          ],
+        jobId: `job-${reportId}`,
+      };
+
+      const result = await ncmecReporting.submitReport(reportParams, false);
+      expect(result).toBe('FAILURE');
+
+      const routes = stub.calls
+        .filter((c) => c.url.includes('cybertip.org'))
+        .map((c) => c.url.replace(/^.*\/ispws/, ''));
+      expect(routes).toEqual(['/submit', '/upload', '/fileinfo', '/finish']);
+      expect(stub.calls.some((c) => c.url === PRESERVATION_URL)).toBe(false);
+
+      const row = await deps.KyselyPg.selectFrom(
+        'ncmec_reporting.ncmec_reports',
+      )
+        .select(['report_id'])
+        .where('org_id', '=', orgId)
+        .where('report_id', '=', reportId)
+        .executeTakeFirst();
+      expect(row).toBeUndefined();
+
+      const errorRow = await deps.KyselyPg.selectFrom(
+        'ncmec_reporting.ncmec_reports_errors',
+      )
+        .select(['last_error', 'status'])
+        .where('job_id', '=', `job-${reportId}`)
+        .executeTakeFirst();
+      expect(errorRow?.status).toBe('RETRYABLE_ERROR');
+      expect(errorRow?.last_error).toMatch(/rejected/i);
+    },
+    60_000,
+  );
 });

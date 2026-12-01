@@ -20,7 +20,7 @@ export type RecordedFetchHTTPCall = {
 export function makeStubFetchHTTP(
   reportId: string,
   fileId: string,
-  opts: { preservationUrl?: string } = {},
+  opts: { preservationUrl?: string; finishResponseCode?: string } = {},
 ): {
   fetchHTTP: FetchHTTP;
   calls: RecordedFetchHTTPCall[];
@@ -73,7 +73,7 @@ export function makeStubFetchHTTP(
     if (url.endsWith('/ispws/finish')) {
       return ok<T>({
         reportDoneResponse: {
-          responseCode: { _text: '0' },
+          responseCode: { _text: opts.finishResponseCode ?? '0' },
           reportId: { _text: reportId },
           files: [{ fileId: { _text: fileId } }],
         },
