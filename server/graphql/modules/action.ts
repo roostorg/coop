@@ -5,7 +5,7 @@ import { type JsonObject } from 'type-fest';
 import { parseStoredParameters } from '../../services/moderationConfigService/index.js';
 import { UserPermission } from '../../services/userManagementService/index.js';
 import { isCoopErrorOfType } from '../../utils/errors.js';
-import { assertUnreachable } from '../../utils/misc.js';
+import { assertUnreachable, getOwn } from '../../utils/misc.js';
 import {
   type GQLActionParameter,
   type GQLActionResolvers,
@@ -449,7 +449,7 @@ async function changesCallback(
   const changing = [
     ...(input.callbackUrl != null ? (['callbackUrl'] as const) : []),
     ...(['callbackUrlHeaders', 'callbackUrlBody'] as const).filter(
-      (field) => input[field] !== undefined,
+      (field) => getOwn(input, field) !== undefined,
     ),
   ];
   if (changing.length === 0) {
@@ -466,7 +466,11 @@ async function changesCallback(
     return true;
   }
   return changing.some(
-    (field) => !isDeepStrictEqual(input[field] ?? null, stored[field] ?? null),
+    (field) =>
+      !isDeepStrictEqual(
+        getOwn(input, field) ?? null,
+        getOwn(stored, field) ?? null,
+      ),
   );
 }
 
