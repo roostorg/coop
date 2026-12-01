@@ -8,6 +8,7 @@ import {
   createActionSchema,
   patchActionSchema,
   type ActionWrite,
+  type CreateActionWrite,
 } from '../configurationWrites.js';
 import { type Controller } from '../index.js';
 import getActions, { type GetActionsOutput } from './getActions.js';
@@ -66,15 +67,21 @@ export default {
         submitAction(deps),
       ],
     ),
-    route.post<ActionWrite, JsonObject>(
+    route.post<CreateActionWrite, JsonObject>(
       '/custom',
-      { bodySchema: createActionSchema as JSONSchemaV4<ActionWrite> },
-      (deps) => [createApiKeyMiddleware(deps), createCustomAction(deps)],
+      { bodySchema: createActionSchema },
+      (deps) => [
+        createApiKeyMiddleware(deps, ['config:write']),
+        createCustomAction(deps),
+      ],
     ),
     route.patch<ActionWrite, JsonObject>(
       '/:id',
-      { bodySchema: patchActionSchema as JSONSchemaV4<ActionWrite> },
-      (deps) => [createApiKeyMiddleware(deps), patchCustomAction(deps)],
+      { bodySchema: patchActionSchema },
+      (deps) => [
+        createApiKeyMiddleware(deps, ['config:write']),
+        patchCustomAction(deps),
+      ],
     ),
   ],
 } as Controller;

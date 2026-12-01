@@ -2,41 +2,51 @@ import { type Dependencies } from '../../iocContainer/index.js';
 import { type ItemTypeKind } from '../../services/moderationConfigService/index.js';
 import { makeBadRequestError, makeNotFoundError } from '../../utils/errors.js';
 import { makeKyselyTransactionWithRetry } from '../../utils/kyselyTransactionWithRetry.js';
-import { assertUnreachable } from '../../utils/misc.js';
+import { assertUnreachable, getOwn } from '../../utils/misc.js';
 import { type RequestHandlerWithBodies } from '../../utils/route-helpers.js';
 import {
   requireId,
   requireOrgId,
   serializeItemType,
+  type CreateItemTypeWrite,
   type ItemTypeWrite,
 } from '../configurationWrites.js';
 
 function roles(
   kind: ItemTypeKind,
-  supplied: Record<string, string | null>,
+  supplied: Record<string, string | null | undefined>,
   complete: boolean,
 ) {
-  const valid = {
-    CONTENT: [
-      'displayName',
-      'createdAt',
-      'creatorId',
-      'isDeleted',
-      'ipAddress',
-      'parentId',
-      'threadId',
-    ],
-    THREAD: ['displayName', 'createdAt', 'creatorId', 'isDeleted', 'ipAddress'],
-    USER: [
-      'displayName',
-      'profileIcon',
-      'backgroundImage',
-      'createdAt',
-      'isDeleted',
-      'ipAddress',
-      'email',
-    ],
-  }[kind];
+  const valid = getOwn(
+    {
+      CONTENT: [
+        'displayName',
+        'createdAt',
+        'creatorId',
+        'isDeleted',
+        'ipAddress',
+        'parentId',
+        'threadId',
+      ],
+      THREAD: [
+        'displayName',
+        'createdAt',
+        'creatorId',
+        'isDeleted',
+        'ipAddress',
+      ],
+      USER: [
+        'displayName',
+        'profileIcon',
+        'backgroundImage',
+        'createdAt',
+        'isDeleted',
+        'ipAddress',
+        'email',
+      ],
+    },
+    kind,
+  )!;
   if (Object.keys(supplied).some((role) => !valid.includes(role))) {
     throw makeBadRequestError(
       `Invalid schema field role for ${kind} item type`,
@@ -44,19 +54,18 @@ function roles(
     );
   }
   return complete
-    ? Object.fromEntries(valid.map((role) => [role, supplied[role] ?? null]))
-    : supplied;
+    ? Object.fromEntries(
+        valid.map((role) => [role, getOwn(supplied, role) ?? null]),
+      )
+    : Object.fromEntries(
+        Object.entries(supplied).filter((entry) => entry[1] !== undefined),
+      );
 }
 
 async function createForKind(
   service: Dependencies['ModerationConfigService'],
   orgId: string,
-  body: ItemTypeWrite & {
-    kind: ItemTypeKind;
-    name: string;
-    schema: NonNullable<ItemTypeWrite['schema']>;
-    schemaFieldRoles: Record<string, string | null>;
-  },
+  body: CreateItemTypeWrite,
 ) {
   const { kind, hiddenFields: _hiddenFields, ...input } = body;
   const normalized = {
@@ -81,17 +90,12 @@ export function createItemType({
   ModerationConfigService,
   ManualReviewToolService,
 }: Dependencies): RequestHandlerWithBodies<
-  ItemTypeWrite,
+  CreateItemTypeWrite,
   ReturnType<typeof serializeItemType>
 > {
   return async (req, res) => {
     const orgId = requireOrgId(req);
-    const body = req.body as ItemTypeWrite & {
-      kind: ItemTypeKind;
-      name: string;
-      schema: NonNullable<ItemTypeWrite['schema']>;
-      schemaFieldRoles: Record<string, string | null>;
-    };
+    const body = req.body;
     const item = await makeKyselyTransactionWithRetry(KyselyPg)(async (trx) => {
       const config = ModerationConfigService.forTransaction(trx);
       const review = ManualReviewToolService.forTransaction(trx);

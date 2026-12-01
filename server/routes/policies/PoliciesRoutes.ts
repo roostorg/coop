@@ -2,11 +2,11 @@ import { type JsonObject } from 'type-fest';
 
 import { type Policy } from '../../services/moderationConfigService/index.js';
 import { createApiKeyMiddleware } from '../../utils/apiKeyMiddleware.js';
-import { type JSONSchemaV4 } from '../../utils/json-schema-types.js';
 import { route } from '../../utils/route-helpers.js';
 import {
   createPolicySchema,
   patchPolicySchema,
+  type PolicyPatch,
   type PolicyWrite,
 } from '../configurationWrites.js';
 import { type Controller, type ControllerRouteList } from '../index.js';
@@ -26,13 +26,19 @@ export default {
     ]),
     route.post<PolicyWrite, JsonObject>(
       '/',
-      { bodySchema: createPolicySchema as JSONSchemaV4<PolicyWrite> },
-      (deps) => [createApiKeyMiddleware(deps), createPolicy(deps)],
+      { bodySchema: createPolicySchema },
+      (deps) => [
+        createApiKeyMiddleware(deps, ['config:write']),
+        createPolicy(deps),
+      ],
     ),
-    route.patch<Partial<PolicyWrite>, JsonObject>(
+    route.patch<PolicyPatch, JsonObject>(
       '/:id',
-      { bodySchema: patchPolicySchema as JSONSchemaV4<Partial<PolicyWrite>> },
-      (deps) => [createApiKeyMiddleware(deps), patchPolicy(deps)],
+      { bodySchema: patchPolicySchema },
+      (deps) => [
+        createApiKeyMiddleware(deps, ['config:write']),
+        patchPolicy(deps),
+      ],
     ),
   ] as ControllerRouteList,
 } satisfies Controller;
