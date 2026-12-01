@@ -1,5 +1,7 @@
 /* eslint-disable security/detect-non-literal-fs-filename -- temp-dir fixtures */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { createServer as createHttpServer, request as httpRequest } from 'http';
+import { type AddressInfo } from 'net';
 import { tmpdir } from 'os';
 import path from 'path';
 
@@ -114,7 +116,7 @@ describe('without a client build', () => {
   });
 });
 
-describe('content security policy outside development', () => {
+describe('content security policy without the vite dev server', () => {
   let buildDir: string;
 
   beforeAll(() => {
@@ -135,8 +137,8 @@ describe('content security policy outside development', () => {
     );
   }
 
-  it.each(['production', undefined])(
-    'keeps scripts to our origin when NODE_ENV is %s',
+  it.each(['production', 'development', undefined])(
+    'keeps scripts to our origin for a client build when NODE_ENV is %s',
     async (nodeEnv) => {
       vi.stubEnv('NODE_ENV', nodeEnv);
       let server: MockedServer | undefined;
@@ -161,4 +163,108 @@ describe('content security policy outside development', () => {
       }
     },
   );
+});
+
+const clientSourcePath = path.resolve(import.meta.dirname, '../client');
+
+describe('in development', () => {
+  beforeEach(() => {
+    vi.stubEnv('NODE_ENV', 'development');
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  // CI's server test image only contains the server package; the e2e suite
+  // covers the dev server there.
+  it.skipIf(!existsSync(path.join(clientSourcePath, 'vite.config.ts')))(
+    'serves the client through vite on the same server',
+    async () => {
+      const httpServer = createHttpServer();
+      let server: MockedServer | undefined;
+      try {
+        server = await makeMockedServer({ httpServer, clientSourcePath });
+        httpServer.on('request', server.server);
+        await new Promise<void>((resolve) => {
+          httpServer.listen(0, '127.0.0.1', resolve);
+        });
+
+        const shell = await server.request
+          .get('/dashboard/rules')
+          .set('Accept', 'text/html')
+          .expect(200);
+        expect(shell.text).toContain('/@vite/client');
+        expect(shell.text).toContain('<div id="root"></div>');
+        const csp = shell.headers['content-security-policy'];
+        expect(csp).toContain("'unsafe-eval'");
+        expect(csp).toMatch(/connect-src [^;]*ws:/);
+
+        const entry = await server.request.get('/src/index.tsx').expect(200);
+        expect(entry.headers['content-type']).toMatch(/javascript/);
+        // Runs the client's babel plugins (React Compiler), which must resolve
+        // from the client package rather than the working directory.
+        await server.request.get('/src/coop-ui/Label.tsx').expect(200);
+
+        // Tailwind only emits utilities it finds in the client's sources.
+        const css = await server.request
+          .get('/src/styles/globals.css')
+          .set('Accept', 'text/css')
+          .expect(200);
+        expect(css.text).toMatch(/\.flex\s*{/);
+
+        // HMR runs over the same server.
+        const { port } = httpServer.address() as AddressInfo;
+        const upgradeStatus = await new Promise<number | undefined>(
+          (resolve, reject) => {
+            httpRequest({
+              host: '127.0.0.1',
+              port,
+              headers: {
+                Connection: 'Upgrade',
+                Upgrade: 'websocket',
+                'Sec-WebSocket-Version': '13',
+                'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==',
+                'Sec-WebSocket-Protocol': 'vite-hmr',
+              },
+            })
+              .on('upgrade', (res, socket) => {
+                socket.destroy();
+                resolve(res.statusCode);
+              })
+              .on('response', (res) => resolve(res.statusCode))
+              .on('error', reject)
+              .end();
+          },
+        );
+        expect(upgradeStatus).toBe(101);
+
+        const apiMiss = await server.request.get('/api/v2/items').expect(404);
+        expect(apiMiss.text).toBe('Not Found');
+        const apiV1Miss = await server.request
+          .get('/api/v1/does-not-exist')
+          .expect(404);
+        expect(apiV1Miss.body.errors[0].status).toBe(404);
+      } finally {
+        await server?.shutdown();
+        httpServer.close();
+      }
+    },
+    60_000,
+  );
+
+  it('falls back to the client build when there are no client sources', async () => {
+    const emptyDir = mkdtempSync(path.join(tmpdir(), 'client-src-'));
+    const server = await makeMockedServer({
+      httpServer: createHttpServer(),
+      clientSourcePath: emptyDir,
+      clientBuildPath: emptyDir,
+    });
+    try {
+      await server.request.get('/').set('Accept', 'text/html').expect(404);
+      await server.request.get('/api/v1/ready').expect(200);
+    } finally {
+      await server.shutdown();
+      rmSync(emptyDir, { recursive: true, force: true });
+    }
+  });
 });

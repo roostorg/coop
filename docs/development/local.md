@@ -113,41 +113,29 @@ db/src/scripts/
 
 ## Running the application
 
-For convenience, the `start` script in the root of the repository will start each of the client, server, and GraphQL codegen, plus open a web browser. The `compile` script does the same without opening the browser.
+In development (`NODE_ENV=development`, the default in `server/.env.example`), the server serves the client through vite with hot reloading, so one process runs the whole app at http://localhost:8080. The `start` script in the root of the repository runs it together with GraphQL codegen in watch mode:
 
 ```sh
 pnpm run start
 ```
 
-or
-
-```sh
-pnpm run compile
-```
-
 ### Individual services
 
-To start services individually (i.e. to aid in debugging), run the `start` script for the `server` and `client` packages in individual terminal windows/tabs.
-
-<!-- TODO: confirm and standardize https://github.com/roostorg/coop/issues/476 -->
-
-Start the server your first terminal:
+To run the server on its own (i.e. to aid in debugging):
 
 ```sh
 cd server && pnpm run start
 ```
 
-Start the client in your second terminal:
-
-```sh
-cd client && pnpm run start
-```
-
-Optionally, to keep GraphQL schema changes up to date, run in a third terminal:
+Optionally, to keep GraphQL schema changes up to date, run in a second terminal:
 
 ```sh
 pnpm run generate:watch
 ```
+
+A server change restarts the whole process, vite included, so the browser reloads. For client-only work without those reloads, `cd client && pnpm run start` still runs vite by itself on http://localhost:3000, proxying `/api` to the server.
+
+In development the server listens on 127.0.0.1 only, because vite can serve any file in the workspace. Set `HOST` (e.g. `HOST=0.0.0.0`) to reach it from another machine.
 
 ### Background workers
 
@@ -181,12 +169,11 @@ View traces at [localhost:16686](http://localhost:16686). See [Observability](ob
 
 ### Access points
 
-| Service    | URL                                  |
-| ---------- | ------------------------------------ |
-| Client     | http://localhost:3000                |
-| API Server | http://localhost:8080                |
-| GraphQL    | http://localhost:8080/api/v1/graphql |
-| Jaeger UI  | http://localhost:16686               |
+| Service   | URL                                  |
+| --------- | ------------------------------------ |
+| App       | http://localhost:8080                |
+| GraphQL   | http://localhost:8080/api/v1/graphql |
+| Jaeger UI | http://localhost:16686               |
 
 ## Testing
 
@@ -308,8 +295,7 @@ Ensure `CLICKHOUSE_USERNAME` and `CLICKHOUSE_PASSWORD` are set in your `.env`.
 ### Port conflicts
 
 ```sh
-lsof -i :3000    # Client
-lsof -i :8080    # Server
+lsof -i :8080    # Server (and client in development)
 lsof -i :5432    # PostgreSQL
 ```
 

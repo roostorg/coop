@@ -54,10 +54,9 @@ export function makeClientAssetsHandlers(
 
   const serveShell: RequestHandler = (req, res, next) => {
     // Only browser navigations get the shell. A missing asset (anything with a
-    // file extension), an API path or a non-HTML request falls through to a 404.
+    // file extension) or a non-HTML request falls through to a 404.
     if (
       (req.method !== 'GET' && req.method !== 'HEAD') ||
-      /^\/api(\/|$)/.test(req.path) ||
       path.posix.extname(req.path) !== '' ||
       !req.accepts('html')
     ) {

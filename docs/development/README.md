@@ -104,7 +104,7 @@ To get Coop running:
    pnpm run start
    ```
 
-   Log in at [localhost:3000](http://localhost:3000) using the credentials you provided when running `create-org`. The initial page load may take a moment.
+   Log in at [localhost:8080](http://localhost:8080) using the credentials you provided when running `create-org`. The initial page load may take a moment.
 
 ## Pull requests and commit messages
 
