@@ -8,6 +8,7 @@ import { jsonStringify } from '../../utils/encoding.js';
 import { isUniqueViolationError } from '../../utils/kysely.js';
 import { getOwn } from '../../utils/misc.js';
 import { makeMatchingBankNameExistsError } from '../moderationConfigService/modules/MatchingBankOperations.js';
+import { CLIP_MAX_DISTANCE, parseDistance } from './clip.js';
 import type { HashBank } from './dbTypes.js';
 import { HashBankUserError, HmaRequestError } from './errors.js';
 import { HashBankService } from './hashBankService.js';
@@ -16,6 +17,7 @@ import { HashBankService } from './hashBankService.js';
 export type { HashBank } from './dbTypes.js';
 export { HashBankUserError } from './errors.js';
 export { HashBankService } from './hashBankService.js';
+export { isClipEmbedding } from './clip.js';
 
 export type ContentType = 'photo' | 'video';
 
@@ -35,33 +37,6 @@ export interface BankMatches {
 
 export interface LookupResponse {
   [bankName: string]: BankMatch[] | undefined;
-}
-
-// A clip_float embedding is always 4096 hex characters.
-const CLIP_EMBEDDING_LENGTH = 4096;
-
-/** Whether a value has the shape of a CLIP embedding: a hex string of the fixed length. */
-export function isClipEmbedding(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.length === CLIP_EMBEDDING_LENGTH &&
-    /^[0-9a-f]+$/i.test(value)
-  );
-}
-
-// Cosine distance at which HMA stops reporting a CLIP match. It is also
-// enforced locally so that scores below 0.90 never depend on how HMA is
-// configured.
-const CLIP_MAX_DISTANCE = 0.1;
-
-// HMA reports distances as strings. Blank or non-numeric ones are not
-// distances at all, which a bare Number() would hide ('' and null both become 0).
-function parseDistance(distance: unknown): number | undefined {
-  if (typeof distance !== 'string' || distance.trim() === '') {
-    return undefined;
-  }
-  const value = Number(distance);
-  return Number.isFinite(value) ? value : undefined;
 }
 
 export interface ExchangeFieldDescriptor {
