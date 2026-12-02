@@ -45,11 +45,20 @@ const otherBank = makeBank({
 
 const VIDEO_MATCH: VideoMatch = {
   bank: 'ORG_VIDEO_BANK',
-  item: { type: 'video', contentId: 'sha-of-banked-video' },
+  item: {
+    type: 'video',
+    contentId: 'sha-of-banked-video',
+    fileName: 'known.mp4',
+  },
   score: 1.4,
   frames: [
-    { querySeconds: 3.25, bankedSeconds: 72.04, distance: 0.0312 },
-    { querySeconds: 5, bankedSeconds: 74, distance: 0.03 },
+    {
+      querySeconds: 3.25,
+      bankContentId: 41,
+      bankedSeconds: 72.04,
+      distance: 0.0312,
+    },
+    { querySeconds: 5, bankContentId: 42, bankedSeconds: 74, distance: 0.03 },
   ],
   closestDistance: 0.03,
 };
@@ -100,7 +109,8 @@ describe('VideoClipMatchSignal', () => {
         matchedBanks: ['Video Bank'],
         bestMatch: {
           bank: 'Video Bank',
-          item: { type: 'video' },
+          // Named by its file name and the item of its closest frame, not its SHA-256.
+          item: { type: 'video', fileName: 'known.mp4', bankItemId: 42 },
           matchedFrames: 2,
           frames: [
             { at: 3.3, bankedAt: 72, distance: 0.031 },
@@ -122,7 +132,7 @@ describe('VideoClipMatchSignal', () => {
             bank: 'ORG_VIDEO_BANK',
             item: { type: 'image', bankContentId: 9 },
             score: 0.6,
-            frames: [{ querySeconds: 2, distance: 0.04 }],
+            frames: [{ querySeconds: 2, bankContentId: 9, distance: 0.04 }],
             closestDistance: 0.04,
           },
         ]),
@@ -130,7 +140,7 @@ describe('VideoClipMatchSignal', () => {
       const result = await signal.run(makeInput({ url: URL }, [videoBank]));
       expect(details(result.matchedValue).bestMatch).toEqual({
         bank: 'Video Bank',
-        item: { type: 'image' },
+        item: { type: 'image', bankItemId: 9 },
         matchedFrames: 1,
         frames: [{ at: 2, distance: 0.04 }],
       });
@@ -139,6 +149,7 @@ describe('VideoClipMatchSignal', () => {
     it('reports the 10 closest frames of a long match, in video order', async () => {
       const frames = Array.from({ length: 15 }, (_, i) => ({
         querySeconds: i,
+        bankContentId: 100 + i,
         bankedSeconds: i,
         // frames 0-4 are the farthest
         distance: i < 5 ? 0.09 : 0.01,

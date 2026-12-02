@@ -67,7 +67,7 @@ describe('rankVideoMatches', () => {
       match(0, 3, 0.05),
     ]);
     expect(v1.frames).toEqual([
-      { querySeconds: 0, bankedSeconds: 20, distance: 0.01 },
+      { querySeconds: 0, bankContentId: 2, bankedSeconds: 20, distance: 0.01 },
     ]);
     expect(v1.score).toBeCloseTo(0.9);
   });
@@ -75,8 +75,8 @@ describe('rankVideoMatches', () => {
   it('records where each query frame matched, in query video order', () => {
     const [v1] = rank([match(2, 1, 0.04), match(0, 3, 0.02)]);
     expect(v1.frames).toEqual([
-      { querySeconds: 0, bankedSeconds: 30, distance: 0.02 },
-      { querySeconds: 4, bankedSeconds: 10, distance: 0.04 },
+      { querySeconds: 0, bankContentId: 3, bankedSeconds: 30, distance: 0.02 },
+      { querySeconds: 4, bankContentId: 1, bankedSeconds: 10, distance: 0.04 },
     ]);
   });
 
@@ -89,8 +89,8 @@ describe('rankVideoMatches', () => {
     const [image] = rank([match(0, 5, 0.04), match(1, 5, 0.06)]);
     expect(image.item).toEqual({ type: 'image', bankContentId: 5 });
     expect(image.frames).toEqual([
-      { querySeconds: 0, distance: 0.04 },
-      { querySeconds: 2, distance: 0.06 },
+      { querySeconds: 0, bankContentId: 5, distance: 0.04 },
+      { querySeconds: 2, bankContentId: 5, distance: 0.06 },
     ]);
     expect(image.score).toBeCloseTo(0.6 + 0.4);
   });
@@ -157,6 +157,21 @@ describe('bankItemFromMetadata', () => {
         json: { frame_index: 12, seconds: 2.4 },
       }),
     ).toEqual({ item: { type: 'video', contentId: 'abc' }, seconds: 2.4 });
+  });
+
+  it('reads the file name a video or image was banked under', () => {
+    expect(
+      bankItemFromMetadata(7, {
+        content_id: 'abc',
+        json: { frame_index: 12, seconds: 2.4, file_name: 'known.mp4' },
+      }).item,
+    ).toEqual({ type: 'video', contentId: 'abc', fileName: 'known.mp4' });
+    expect(
+      bankItemFromMetadata(7, {
+        content_id: 'def',
+        json: { file_name: 'known.jpg' },
+      }).item,
+    ).toEqual({ type: 'image', bankContentId: 7, fileName: 'known.jpg' });
   });
 
   it('reads a frame without a usable position as a frame of its video', () => {

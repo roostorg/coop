@@ -1,8 +1,8 @@
 import {
-  describeMatchedFrames,
+  bankedName,
   formatVideoTime,
+  matchedFrameRows,
   parseVideoMatchDetails,
-  summarizeVideoMatch,
   type VideoMatchDetails,
 } from './videoMatchDetails';
 
@@ -10,7 +10,7 @@ const VIDEO_DETAILS: VideoMatchDetails = {
   matchedBanks: ['Video Bank'],
   bestMatch: {
     bank: 'Video Bank',
-    item: { type: 'video' },
+    item: { type: 'video', fileName: 'known.mp4', bankItemId: 42 },
     matchedFrames: 2,
     frames: [
       { at: 3.3, bankedAt: 72, distance: 0.031 },
@@ -23,7 +23,7 @@ const IMAGE_DETAILS: VideoMatchDetails = {
   matchedBanks: ['Image Bank'],
   bestMatch: {
     bank: 'Image Bank',
-    item: { type: 'image' },
+    item: { type: 'image', bankItemId: 9 },
     matchedFrames: 1,
     frames: [{ at: 2, distance: 0.04 }],
   },
@@ -60,6 +60,23 @@ describe('parseVideoMatchDetails', () => {
       }),
     ],
     [
+      'a file name that is not text',
+      JSON.stringify({
+        ...VIDEO_DETAILS,
+        bestMatch: {
+          ...VIDEO_DETAILS.bestMatch,
+          item: { type: 'video', fileName: 3 },
+        },
+      }),
+    ],
+    [
+      'no bank item',
+      JSON.stringify({
+        ...VIDEO_DETAILS,
+        bestMatch: { ...VIDEO_DETAILS.bestMatch, item: { type: 'video' } },
+      }),
+    ],
+    [
       'an unknown item type',
       JSON.stringify({
         ...VIDEO_DETAILS,
@@ -84,20 +101,16 @@ describe('formatVideoTime', () => {
 });
 
 describe('describing a match', () => {
-  it('says where each frame matched in both videos', () => {
-    expect(summarizeVideoMatch(VIDEO_DETAILS)).toBe(
-      '2 frames matched a video in Video Bank',
-    );
-    expect(describeMatchedFrames(VIDEO_DETAILS)).toEqual([
-      '0:03 matches 1:12 of the banked video',
-      '1:05 matches 1:02:05 of the banked video',
-    ]);
+  it('names the banked video by its file name, else by its bank item', () => {
+    expect(bankedName(VIDEO_DETAILS.bestMatch.item)).toBe('known.mp4');
+    expect(bankedName(IMAGE_DETAILS.bestMatch.item)).toBe('item 9');
   });
 
-  it('says where a banked image matched in the video', () => {
-    expect(summarizeVideoMatch(IMAGE_DETAILS)).toBe(
-      '1 frame matched an image in Image Bank',
-    );
-    expect(describeMatchedFrames(IMAGE_DETAILS)).toEqual(['0:02']);
+  it('gives each frame its time in both videos, or only the submitted one for an image', () => {
+    expect(matchedFrameRows(VIDEO_DETAILS)).toEqual([
+      { submitted: '0:03', banked: '1:12' },
+      { submitted: '1:05', banked: '1:02:05' },
+    ]);
+    expect(matchedFrameRows(IMAGE_DETAILS)).toEqual([{ submitted: '0:02' }]);
   });
 });

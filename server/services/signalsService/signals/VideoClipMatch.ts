@@ -26,8 +26,12 @@ export interface VideoClipMatchDetails {
   matchedBanks: string[];
   bestMatch: {
     bank: string;
-    /** A banked video or image; not which one, to keep identifiers of banked content out of logs. */
-    item: { type: 'video' | 'image' };
+    /**
+     * The banked video or image, by the file name it was banked under and the
+     * HMA bank item id (for a video, that of its closest matched frame). Not
+     * its SHA-256, which would identify banked content beyond this deployment.
+     */
+    item: { type: 'video' | 'image'; fileName?: string; bankItemId: number };
     matchedFrames: number;
     /** Seconds into the submitted (`at`) and banked (`bankedAt`) video. */
     frames: { at: number; bankedAt?: number; distance: number }[];
@@ -41,13 +45,19 @@ function describeBestMatch(
   best: VideoMatch,
   bankName: (hmaName: string) => string,
 ): VideoClipMatchDetails['bestMatch'] {
-  const closest = [...best.frames]
-    .sort((a, b) => a.distance - b.distance)
+  const byDistance = [...best.frames].sort((a, b) => a.distance - b.distance);
+  const closest = byDistance
     .slice(0, MAX_REPORTED_FRAMES)
     .sort((a, b) => a.querySeconds - b.querySeconds);
   return {
     bank: bankName(best.bank),
-    item: { type: best.item.type },
+    item: {
+      type: best.item.type,
+      ...(best.item.fileName !== undefined
+        ? { fileName: best.item.fileName }
+        : {}),
+      bankItemId: byDistance[0].bankContentId,
+    },
     matchedFrames: best.frames.length,
     frames: closest.map((frame) => ({
       at: _.round(frame.querySeconds, 1),

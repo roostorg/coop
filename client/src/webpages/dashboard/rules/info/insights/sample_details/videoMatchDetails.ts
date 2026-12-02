@@ -4,7 +4,8 @@ export interface VideoMatchDetails {
   matchedBanks: string[];
   bestMatch: {
     bank: string;
-    item: { type: 'video' | 'image' };
+    /** Named by its file name if it was banked with one, else by its bank item. */
+    item: { type: 'video' | 'image'; fileName?: string; bankItemId: number };
     matchedFrames: number;
     /** Positions in seconds: `at` in the submitted video, `bankedAt` in the banked one. */
     frames: { at: number; bankedAt?: number; distance: number }[];
@@ -36,6 +37,9 @@ export function parseVideoMatchDetails(
     !matchedBanks.every((bank) => typeof bank === 'string') ||
     typeof best?.bank !== 'string' ||
     (best.item?.type !== 'video' && best.item?.type !== 'image') ||
+    (best.item.fileName !== undefined &&
+      typeof best.item.fileName !== 'string') ||
+    !isFiniteNumber(best.item.bankItemId) ||
     !isFiniteNumber(best.matchedFrames) ||
     !Array.isArray(best.frames) ||
     !(best.frames as unknown[]).every((entry) => {
@@ -65,20 +69,22 @@ export function formatVideoTime(seconds: number): string {
     : `${minutes}:${secs}`;
 }
 
-/** One line per reported frame, with its time in both videos. */
-export function describeMatchedFrames(details: VideoMatchDetails): string[] {
-  return details.bestMatch.frames.map((frame) =>
-    frame.bankedAt === undefined
-      ? formatVideoTime(frame.at)
-      : `${formatVideoTime(frame.at)} matches ${formatVideoTime(frame.bankedAt)} of the banked video`,
-  );
+/** The banked video or image: its file name, else its bank item. */
+export function bankedName({
+  fileName,
+  bankItemId,
+}: VideoMatchDetails['bestMatch']['item']) {
+  return fileName ?? `item ${bankItemId}`;
 }
 
-/** A one-line summary of the best match. */
-export function summarizeVideoMatch(details: VideoMatchDetails): string {
-  const { bank, item, matchedFrames } = details.bestMatch;
-  const frames = `${matchedFrames} frame${matchedFrames === 1 ? '' : 's'}`;
-  return item.type === 'video'
-    ? `${frames} matched a video in ${bank}`
-    : `${frames} matched an image in ${bank}`;
+/** One row per reported frame: its time in the submitted and the banked video. */
+export function matchedFrameRows(
+  details: VideoMatchDetails,
+): { submitted: string; banked?: string }[] {
+  return details.bestMatch.frames.map((frame) => ({
+    submitted: formatVideoTime(frame.at),
+    ...(frame.bankedAt !== undefined
+      ? { banked: formatVideoTime(frame.bankedAt) }
+      : {}),
+  }));
 }

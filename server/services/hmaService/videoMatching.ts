@@ -32,10 +32,10 @@ export interface FrameMatch {
   distance: number;
 }
 
-/** What a matched bank item belongs to. */
+/** What a matched bank item belongs to, with the file name it was banked under if any. */
 type MatchedItem =
-  | { type: 'video'; contentId: string }
-  | { type: 'image'; bankContentId: number };
+  | { type: 'video'; contentId: string; fileName?: string }
+  | { type: 'image'; bankContentId: number; fileName?: string };
 
 /** A bank item: what it belongs to and, for a video frame, where it is. */
 export interface BankItem {
@@ -47,6 +47,8 @@ export interface BankItem {
 /** A query frame that matched an item, at its closest match. */
 interface MatchedFrame {
   querySeconds: number;
+  /** The bank item (the banked frame or image) it matched. */
+  bankContentId: number;
   /** Where in the banked video it matched; absent for an image. */
   bankedSeconds?: number;
   distance: number;
@@ -73,20 +75,29 @@ export function bankItemFromMetadata(
     };
     const frame =
       typeof json === 'object' && json !== null
-        ? (json as { frame_index?: unknown; seconds?: unknown })
+        ? (json as {
+            frame_index?: unknown;
+            seconds?: unknown;
+            file_name?: unknown;
+          })
         : undefined;
+    const fileName =
+      typeof frame?.file_name === 'string' && frame.file_name !== ''
+        ? { fileName: frame.file_name }
+        : {};
     if (
       typeof frame?.frame_index === 'number' &&
       typeof contentId === 'string' &&
       contentId !== ''
     ) {
       return {
-        item: { type: 'video', contentId },
+        item: { type: 'video', contentId, ...fileName },
         ...(typeof frame.seconds === 'number' && Number.isFinite(frame.seconds)
           ? { seconds: frame.seconds }
           : {}),
       };
     }
+    return { item: { type: 'image', bankContentId, ...fileName } };
   }
   return { item: { type: 'image', bankContentId } };
 }
@@ -133,6 +144,7 @@ export function rankVideoMatches(
     if (previous === undefined || match.distance < previous.distance) {
       group.closestByFrame.set(match.queryFrame, {
         querySeconds: match.querySeconds,
+        bankContentId: match.bankContentId,
         ...(seconds !== undefined ? { bankedSeconds: seconds } : {}),
         distance: match.distance,
       });
