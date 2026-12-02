@@ -4,6 +4,7 @@ import ComponentLoading from '../../../../../../components/common/ComponentLoadi
 
 import {
   GQLConditionOutcome,
+  GQLSignalType,
   useGQLMatchingBankNamesQuery,
 } from '../../../../../../graphql/generated';
 import { getLocationDisplayName } from '../../../../../../models/locationBank';
@@ -15,6 +16,34 @@ import {
 } from '../../../types';
 import RuleInsightsSampleDisabledTextTokenInput from '../RuleInsightsSampleDisabledTextTokenInput';
 import { coloredText, staticValue } from './RuleInsightsSampleDetailView';
+import {
+  describeMatchedFrames,
+  parseVideoMatchDetails,
+  summarizeVideoMatch,
+} from './videoMatchDetails';
+
+/** The selected banks, then where in the video the best match was found. */
+function videoMatchValue(
+  bankNames: string,
+  outcome: GQLConditionOutcome,
+  details: NonNullable<ReturnType<typeof parseVideoMatchDetails>>,
+) {
+  return (
+    <div className="flex flex-col items-center px-2 text-center">
+      <div className="p-2 mx-2 mb-1 bg-white rounded-lg whitespace-nowrap">
+        {bankNames}
+      </div>
+      <span className="font-bold">
+        {coloredText(outcome, summarizeVideoMatch(details))}
+      </span>
+      <ul className="m-0 p-0 list-none text-sm text-zinc-600">
+        {describeMatchedFrames(details).map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 export default function RuleInsightsSampleDetailMatchingValues(props: {
   condition: LeafConditionWithResult;
@@ -131,15 +160,26 @@ export default function RuleInsightsSampleDetailMatchingValues(props: {
         outcome: condition.result?.outcome,
         matchedValue: condition.result?.matchedValue,
       });
-    case MatchingValueType.IMAGE_BANK:
+    case MatchingValueType.IMAGE_BANK: {
+      const bankNames = matchingValues
+        .imageBankIds!.map((id) => hashBanks?.find((it) => it.id === id)?.name)
+        .join(', ');
+      const videoDetails =
+        condition.signal?.type === GQLSignalType.VideoClipMatch
+          ? parseVideoMatchDetails(condition.result?.matchedValue)
+          : undefined;
+      if (videoDetails && condition.result?.outcome) {
+        return videoMatchValue(
+          bankNames,
+          condition.result.outcome,
+          videoDetails,
+        );
+      }
       return staticValue({
-        text: matchingValues
-          .imageBankIds!.map(
-            (id) => hashBanks?.find((it) => it.id === id)?.name,
-          )
-          .join(', '),
+        text: bankNames,
         outcome: condition.result?.outcome,
         matchedValue: condition.result?.matchedValue,
       });
+    }
   }
 }
