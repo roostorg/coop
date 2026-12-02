@@ -120,9 +120,13 @@ def select_video_frames(
             kept.append(KeptFrame(index, seconds, vector, quality))
         pending.clear()
 
-    groups = sample_frame_groups(Path(path), config.sampling)  # detects scenes now
+    def checked(groups):
+        for group in groups:  # junk groups too, which yield no selected frame
+            check_deadline()
+            yield group
+
+    groups = checked(sample_frame_groups(Path(path), config.sampling))  # detects scenes now
     for selected in iter_selected_frames(groups, config.quality, report.quality):
-        check_deadline()
         if deduper.pixel_duplicate(thumbnail(selected.frame.image, config.dedupe.thumbnail_size)):
             report.pixel_duplicates += 1
             continue

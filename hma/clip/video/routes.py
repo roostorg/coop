@@ -5,6 +5,7 @@ GET|POST /v/frames returns a video's key frames with their clip_float embeddings
 """
 import contextlib
 import hashlib
+import os
 import tempfile
 import time
 import typing as t
@@ -142,7 +143,8 @@ def download(url: str, out: t.BinaryIO, max_bytes: int, deadline: float) -> None
                 return
         except requests.Timeout as e:
             abort(504, f"Failed to fetch URL: {e}")
-        except requests.ConnectionError as e:
+        except (requests.ConnectionError, requests.exceptions.ChunkedEncodingError) as e:
+            # Refused, reset or cut off mid-body: it may work next time.
             abort(502, f"Failed to fetch URL: {e}")
         except requests.RequestException as e:
             abort(400, f"Failed to fetch URL: {e}")
@@ -164,6 +166,8 @@ def received_video(deadline: float) -> t.Iterator[str]:
                 abort(400, 'Give the video as the url parameter or the form field "video"')
             upload.save(tmp)
             tmp.flush()
+            if os.path.getsize(tmp.name) > max_video_bytes():
+                abort(413, "Video too large")
         yield tmp.name
 
 

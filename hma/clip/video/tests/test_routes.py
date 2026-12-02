@@ -149,6 +149,12 @@ class TestUpload:
         assert response.status_code == 413
         assert "message" in response.get_json()
 
+    def test_the_size_limit_is_exact(self, client, three_scenes, monkeypatch):
+        monkeypatch.setenv("HMA_VIDEO_MAX_BYTES", str(len(three_scenes) - 1))
+        assert upload(client, three_scenes).status_code == 413
+        monkeypatch.setenv("HMA_VIDEO_MAX_BYTES", str(len(three_scenes)))
+        assert upload(client, three_scenes).status_code == 200
+
     def test_a_video_of_only_junk_says_so(self, client, tmp_path):
         flat = np.full((360, 640, 3), 0, np.uint8)
         with open(write_video(tmp_path / "black.avi", [flat] * 30), "rb") as f:
@@ -221,6 +227,7 @@ class TestUrl:
             (FakeResponse(status=404), 400),  # the video is not there: retrying cannot help
             (FakeResponse(status=503), 502),  # the rest may pass, so the caller can retry
             (requests.ConnectionError("refused"), 502),
+            (requests.exceptions.ChunkedEncodingError("cut off"), 502),
             (requests.Timeout("slow"), 504),
         ],
     )
@@ -249,7 +256,8 @@ def test_to_clip_float_is_little_endian_float32_hex():
 
 def test_a_frame_embeds_as_the_same_frame_hashed_as_an_image():
     """Runs the real CLIP model, so it needs the HMA CLIP image (it loads in a few seconds)."""
-    signal = pytest.importorskip("tx_extension_clip").CLIPFloatSignal
+    # Imported here, not skipped when missing: these tests run in the CLIP image.
+    from tx_extension_clip import CLIPFloatSignal as signal
     frame = detailed(7)
     ok, png = cv2.imencode(".png", frame)  # lossless, so both paths see the same pixels
     assert ok
@@ -376,7 +384,8 @@ class TestBank:
 def test_the_hma_internals_used_for_banking_have_the_expected_shape():
     """add_frame, get_bank and remove_frame call HMA internals, which a new HMA release
     could change; this fails first if it does."""
-    curation = pytest.importorskip("OpenMediaMatch.blueprints.curation")
+    # A direct import, so a change in HMA fails here instead of being skipped.
+    from OpenMediaMatch.blueprints import curation
     from OpenMediaMatch.schemas.curation import BankedContentMetadata
     from OpenMediaMatch.storage.postgres.impl import DefaultOMMStore
 

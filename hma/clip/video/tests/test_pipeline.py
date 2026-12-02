@@ -148,6 +148,12 @@ class TestSelectVideoFrames:
         with pytest.raises(DeadlineExceeded):
             select_video_frames(video, Embedder(), config(), deadline=0.0)
 
+    def test_a_video_of_only_junk_also_stops_at_the_deadline(self, tmp_path):
+        flat = np.full((360, 640, 3), 0, np.uint8)
+        video = write_video(tmp_path / "black.avi", [flat] * 30)
+        with pytest.raises(DeadlineExceeded):
+            select_video_frames(video, Embedder(), config(), deadline=0.0)
+
     def test_an_unreadable_file(self, tmp_path):
         with pytest.raises(ValueError):
             select_video_frames(tmp_path / "missing.avi", Embedder(), config())
