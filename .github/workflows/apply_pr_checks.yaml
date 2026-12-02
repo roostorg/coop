@@ -23,6 +23,7 @@ jobs:
       client: ${{ steps.filter.outputs.client }}
       db: ${{ steps.filter.outputs.db }}
       migrator: ${{ steps.filter.outputs.migrator }}
+      security_backport: ${{ steps.filter.outputs.security_backport }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,6 +62,11 @@ jobs:
             migrator:
               - 'migrator/**'
               - *deps
+            # The tests read the Release Drafter replacers from release-drafter.yml.
+            security_backport:
+              - 'scripts/security-backport*.mjs'
+              - '.github/release-drafter.yml'
+              - '.github/workflows/apply_pr_checks.yaml'
 
   check_formatting:
     runs-on: ubuntu-latest
@@ -443,3 +449,23 @@ jobs:
 
       - name: Typecheck migrator
         run: cd migrator && pnpm run typecheck
+
+  test_security_backport:
+    needs: changes
+    if: needs.changes.outputs.security_backport == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup pnpm and Node.js, install dependencies
+        uses: pnpm/setup@fa36a5ef7dcdefc3a7cb25655c122e00cf6e636e # v3.1.2
+        with:
+          cache: true
+          require-lockfile: true
+
+      - name: Test the security backport script
+        run: node --test scripts/security-backport.test.mjs
