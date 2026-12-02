@@ -26,8 +26,8 @@ export interface VideoClipMatchDetails {
   matchedBanks: string[];
   bestMatch: {
     bank: string;
-    /** A banked video (by its SHA-256) or an image. */
-    item: { type: 'video'; contentId: string } | { type: 'image' };
+    /** A banked video or image; not which one, to keep identifiers of banked content out of logs. */
+    item: { type: 'video' | 'image' };
     matchedFrames: number;
     /** Seconds into the submitted (`at`) and banked (`bankedAt`) video. */
     frames: { at: number; bankedAt?: number; distance: number }[];
@@ -47,10 +47,7 @@ function describeBestMatch(
     .sort((a, b) => a.querySeconds - b.querySeconds);
   return {
     bank: bankName(best.bank),
-    item:
-      best.item.type === 'video'
-        ? { type: 'video', contentId: best.item.contentId }
-        : { type: 'image' },
+    item: { type: best.item.type },
     matchedFrames: best.frames.length,
     frames: closest.map((frame) => ({
       at: _.round(frame.querySeconds, 1),

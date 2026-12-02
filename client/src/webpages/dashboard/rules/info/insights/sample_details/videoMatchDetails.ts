@@ -4,7 +4,7 @@ export interface VideoMatchDetails {
   matchedBanks: string[];
   bestMatch: {
     bank: string;
-    item: { type: 'video'; contentId: string } | { type: 'image' };
+    item: { type: 'video' | 'image' };
     matchedFrames: number;
     /** Positions in seconds: `at` in the submitted video, `bankedAt` in the banked one. */
     frames: { at: number; bankedAt?: number; distance: number }[];

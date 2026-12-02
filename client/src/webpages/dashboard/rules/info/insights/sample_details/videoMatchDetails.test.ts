@@ -10,7 +10,7 @@ const VIDEO_DETAILS: VideoMatchDetails = {
   matchedBanks: ['Video Bank'],
   bestMatch: {
     bank: 'Video Bank',
-    item: { type: 'video', contentId: 'abc' },
+    item: { type: 'video' },
     matchedFrames: 2,
     frames: [
       { at: 3.3, bankedAt: 72, distance: 0.031 },
