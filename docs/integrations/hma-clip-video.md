@@ -17,6 +17,7 @@ Banking works the same way in reverse: each key frame of a banked video is its o
 
 - HMA built from `hma/clip/Dockerfile` and `HMA_CLIP_ENABLED=true` in `server/.env`, as in [HMA with CLIP](hma-clip.md). The image is about 4.0 GB.
 - **Processing is slow and runs on HMA's CPU.** HMA reads the whole video to find scene cuts and runs CLIP on every candidate frame, so time grows with the video's length; expect seconds for a short clip and minutes for a long video. It runs while the rule is evaluated, after Coop has answered the submission, and again whenever rules are evaluated again for the item.
+- **Production:** the [production notes](hma-clip.md#before-using-it-in-production) for HMA with CLIP apply, and matter more for videos, which are larger and take longer: keep HMA on a private network and set `HMA_ALLOWED_HOSTNAMES` to the hosts your videos come from. HMA decodes untrusted video files with OpenCV's bundled FFmpeg, so keep the image rebuilt with current pins.
 - **Bank size:** a banked video adds about one item per second of distinct content (a 3 second clip gave about 3 frames, a 15 second one about 15), each with a 4 KB embedding.
 
 ## Settings
