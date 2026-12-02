@@ -12,12 +12,14 @@ import { CLIP_MAX_DISTANCE, parseDistance } from './clip.js';
 import type { HashBank } from './dbTypes.js';
 import { HashBankUserError, HmaRequestError } from './errors.js';
 import { HashBankService } from './hashBankService.js';
+import * as videoMatching from './videoMatching.js';
 
 // Export types for external use
 export type { HashBank } from './dbTypes.js';
 export { HashBankUserError } from './errors.js';
 export { HashBankService } from './hashBankService.js';
 export { isClipEmbedding } from './clip.js';
+export type { VideoFrame, VideoFrames, VideoMatch } from './videoMatching.js';
 
 export type ContentType = 'photo' | 'video';
 
@@ -1082,6 +1084,31 @@ export class HmaService {
     }
 
     return { matchedBanks, closestDistance };
+  }
+
+  /** The key frames of the video at `url`; see videoMatching.ts. */
+  async selectVideoFrames(url: string): Promise<videoMatching.VideoFrames> {
+    return videoMatching.selectVideoFrames(this.videoClient(), url);
+  }
+
+  /** The banked videos and images that `frames` match, best first; see videoMatching.ts. */
+  async findVideoMatches(
+    hmaBankIds: string[],
+    frames: readonly videoMatching.VideoFrame[],
+  ): Promise<videoMatching.VideoMatch[]> {
+    return videoMatching.findVideoMatches(
+      this.videoClient(),
+      hmaBankIds,
+      frames,
+    );
+  }
+
+  private videoClient(): videoMatching.HmaVideoClient {
+    return {
+      fetchHTTP: this.fetchHTTP,
+      hmaServiceUrl: this.hmaServiceUrl,
+      lookupContent: async (options) => this.lookupContent(options),
+    };
   }
 
   async hashContentFromUrl(url: string): Promise<Record<string, string>> {
