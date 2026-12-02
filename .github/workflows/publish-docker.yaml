@@ -22,6 +22,10 @@ on:
         description: 'Optional semver version tag to publish (e.g. 1.0.0 or 1.1.0-alpha), for backfilling a release. Leave blank for an SHA-only build. Moves :latest only when run from the highest release tag.'
         required: false
         type: string
+      release:
+        description: 'Version of the draft release to prepare (x.y.z, e.g. 1.4.0): builds the images from this commit and attaches their SBOMs to the draft. Publish the draft afterwards to tag these images. Leave blank otherwise.'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -31,10 +35,11 @@ permissions:
 # share one group and never cancel, so they run one at a time and the
 # highest-tag check for `latest` can't be overtaken by an older tag's push.
 # A group holds one pending run, so a third tag build cancels the queued one;
-# re-run it once the others finish.
+# re-run it once the others finish. Preparing a release has its own group so a
+# push to main doesn't cancel it.
 concurrency:
-  group: publish-docker-${{ startsWith(github.ref, 'refs/tags/') && 'tags' || github.ref }}
-  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+  group: publish-docker-${{ startsWith(github.ref, 'refs/tags/') && 'tags' || github.event.inputs.release != '' && 'prepare' || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') && github.event.inputs.release == '' }}
 
 env:
   REGISTRY: ghcr.io
@@ -42,6 +47,8 @@ env:
   # release is the highest stable semver tag (see the `latest` step); main ->
   # `edge` + sha; manual dispatch -> sha (+ optional `version`), and from a
   # tag also its version tags and, if it's the highest release, `latest`.
+  # Preparing a release (`release` input) adds only sha; publishing it adds the
+  # version tags to those images.
   # Use `github.event.inputs` since `inputs` is unset on push/release.
   TAGS: |
     type=sha,prefix=
@@ -61,6 +68,15 @@ jobs:
       latest: ${{ steps.latest.outputs.latest }}
       scan-channel: ${{ steps.scan-target.outputs.channel }}
       scan-ref: ${{ steps.scan-target.outputs.ref }}
+      # Releases, version backfills and release preparation fail on an SBOM
+      # failure; other builds don't.
+      strict: ${{ github.event_name == 'release' || github.event.inputs.version != '' || github.event.inputs.release != '' }}
+      prepare: ${{ github.event.inputs.release }}
+      prepared: ${{ steps.prepared.outputs.prepared }}
+      digests: ${{ steps.prepared.outputs.digests }}
+    permissions:
+      contents: read
+      packages: read
     steps:
       # Reject arbitrary dispatch input so it can't become an image tag like
       # `coop-server:squirtle`. Passed via env to avoid shell injection.
@@ -71,6 +87,27 @@ jobs:
         run: |
           if ! printf '%s' "$VERSION" | grep -Eq '^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
             echo "::error::Invalid version input. Expected semver like 1.2.3, v1.2.3, or 1.2.3-alpha."
+            exit 1
+          fi
+
+      - name: Validate release input
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.release != ''
+        env:
+          RELEASE: ${{ github.event.inputs.release }}
+          VERSION: ${{ github.event.inputs.version }}
+        run: |
+          if [ -n "$VERSION" ]; then
+            echo "::error::Set either version or release, not both."
+            exit 1
+          fi
+          if ! printf '%s' "$RELEASE" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Invalid release input. Expected x.y.z, like 1.2.3, without a v."
+            exit 1
+          fi
+          # Release Drafter keeps only main's draft and removes its SBOMs when
+          # main moves.
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Prepare a release from main."
             exit 1
           fi
 
@@ -143,9 +180,74 @@ jobs:
       # On release/dispatch, paths-filter is skipped so outputs are empty.
       # The downstream jobs use != 'false', so empty triggers a build.
 
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+        if: github.event_name == 'release'
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        if: github.event_name == 'release'
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # A release prepared with the `release` input already has its images
+      # built and their SBOMs attached, so publishing only tags those images.
+      # Each SBOM names its image's digest, and that image must have been built
+      # from the commit the release tagged. Without SBOMs the images are built
+      # here, as for releases that weren't prepared.
+      - name: Find prepared images
+        id: prepared
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ github.event.release.id }}
+          TAG: ${{ github.event.release.tag_name }}
+          IMAGE_BASE: ${{ env.REGISTRY }}/${{ github.repository_owner }}
+        run: |
+          images="coop-server coop-worker coop-client coop-migrations"
+          assets=$(gh api "repos/$GH_REPO/releases/$RELEASE_ID/assets" --jq '.[].name')
+          recover="See \"If publishing fails\" in docs/development/releases.md."
+          found=0
+          for image in $images; do
+            if grep -qxF "$image-$TAG.cdx.json" <<< "$assets"; then
+              found=$((found + 1))
+            fi
+          done
+          if [ "$found" = 0 ] && grep -q '\.cdx\.json$' <<< "$assets"; then
+            echo "::error::$TAG has SBOMs attached, but none for $TAG: the draft's tag changed after it was prepared. Nothing was tagged. $recover"
+            exit 1
+          fi
+          if [ "$found" = 0 ]; then
+            echo "::warning::$TAG has no SBOMs attached, so its images are built now and the release won't carry SBOMs. Prepare releases before publishing them; see docs/development/releases.md."
+            echo "prepared=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [ "$found" != 4 ]; then
+            echo "::error::$TAG has SBOMs for only $found of the 4 images. Nothing was tagged. $recover"
+            exit 1
+          fi
+          digests='{}'
+          for image in $images; do
+            gh release download "$TAG" --pattern "$image-$TAG.cdx.json" --output sbom.json --clobber
+            ref=$(jq -r --arg base "$IMAGE_BASE/$image@" '[.metadata.component.properties[]? | select(.name == "aquasecurity:trivy:RepoDigest") | .value | select(startswith($base))][0] // empty' sbom.json)
+            if ! grep -Eq '@sha256:[0-9a-f]{64}$' <<< "$ref"; then
+              echo "::error::The $image SBOM attached to $TAG doesn't name a $IMAGE_BASE/$image digest. Nothing was tagged. $recover"
+              exit 1
+            fi
+            revision=$(docker buildx imagetools inspect "$ref" --format '{{json .Image}}' | jq -r '.["linux/amd64"].config.Labels["org.opencontainers.image.revision"] // empty')
+            if [ "$revision" != "$GITHUB_SHA" ]; then
+              echo "::error::The $image SBOM attached to $TAG describes $ref, built from ${revision:-an unknown commit}, but $TAG is $GITHUB_SHA. Nothing was tagged. $recover"
+              exit 1
+            fi
+            digests=$(jq -c --arg image "$image" --arg digest "${ref#*@}" '.[$image] = $digest' <<< "$digests")
+          done
+          echo "prepared=true" >> "$GITHUB_OUTPUT"
+          echo "digests=$digests" >> "$GITHUB_OUTPUT"
+
   build-server:
     needs: changes
-    if: needs.changes.outputs.server != 'false'
+    if: needs.changes.outputs.server != 'false' && needs.changes.outputs.prepared != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -212,10 +314,9 @@ jobs:
           ref: ${{ needs.changes.outputs.scan-ref }}
           sha: ${{ github.sha }}
 
-      # An SBOM failure fails releases and version backfills, not other builds.
       - name: Generate SBOM
         id: sbom
-        continue-on-error: ${{ needs.changes.outputs.scan-channel != 'release' }}
+        continue-on-error: ${{ needs.changes.outputs.strict != 'true' }}
         env:
           IMAGE: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.image }}@${{ steps.build.outputs.digest }}
           SBOM: sbom.cdx.json
@@ -227,11 +328,11 @@ jobs:
           test -n "$NODE_VERSION"
           jq --arg v "$NODE_VERSION" '.components += [{"bom-ref": "pkg:generic/node@\($v)", type: "application", name: "node", version: $v, purl: "pkg:generic/node@\($v)", cpe: "cpe:2.3:a:nodejs:node.js:\($v):*:*:*:*:*:*:*"}]' sbom.json > "$SBOM"
 
-      # Releases are immutable once published, so the SBOM is attested to the
-      # image instead of attached to the release.
+      # Signed and bound to the image digest, so it can be verified from the
+      # image alone, including for images that aren't released.
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         if: steps.sbom.outcome == 'success'
-        continue-on-error: ${{ needs.changes.outputs.scan-channel != 'release' }}
+        continue-on-error: ${{ needs.changes.outputs.strict != 'true' }}
         with:
           subject-name: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.image }}
           subject-digest: ${{ steps.build.outputs.digest }}
@@ -239,9 +340,16 @@ jobs:
           push-to-registry: true
           create-storage-record: false
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.changes.outputs.prepare != ''
+        with:
+          name: sbom-${{ matrix.image }}
+          path: sbom.cdx.json
+          if-no-files-found: error
+
   build-client:
     needs: changes
-    if: needs.changes.outputs.client != 'false'
+    if: needs.changes.outputs.client != 'false' && needs.changes.outputs.prepared != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -297,7 +405,7 @@ jobs:
 
       - name: Generate SBOM
         id: sbom
-        continue-on-error: ${{ needs.changes.outputs.scan-channel != 'release' }}
+        continue-on-error: ${{ needs.changes.outputs.strict != 'true' }}
         env:
           IMAGE: ${{ env.REGISTRY }}/${{ github.repository_owner }}/coop-client@${{ steps.build.outputs.digest }}
           SBOM: sbom.cdx.json
@@ -305,7 +413,7 @@ jobs:
 
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         if: steps.sbom.outcome == 'success'
-        continue-on-error: ${{ needs.changes.outputs.scan-channel != 'release' }}
+        continue-on-error: ${{ needs.changes.outputs.strict != 'true' }}
         with:
           subject-name: ${{ env.REGISTRY }}/${{ github.repository_owner }}/coop-client
           subject-digest: ${{ steps.build.outputs.digest }}
@@ -313,13 +421,20 @@ jobs:
           push-to-registry: true
           create-storage-record: false
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.changes.outputs.prepare != ''
+        with:
+          name: sbom-coop-client
+          path: sbom.cdx.json
+          if-no-files-found: error
+
   # Bundles the db/ migration files + configs into an image meant to be run as a
   # one-shot task on deploy.
   # On push to main it publishes only when something under db/ changed (e.g. a
   # new migration script). On a release it always publishes a versioned tag.
   build-migrations:
     needs: changes
-    if: needs.changes.outputs.db != 'false'
+    if: needs.changes.outputs.db != 'false' && needs.changes.outputs.prepared != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -372,7 +487,7 @@ jobs:
 
       - name: Generate SBOM
         id: sbom
-        continue-on-error: ${{ needs.changes.outputs.scan-channel != 'release' }}
+        continue-on-error: ${{ needs.changes.outputs.strict != 'true' }}
         env:
           IMAGE: ${{ env.REGISTRY }}/${{ github.repository_owner }}/coop-migrations@${{ steps.build.outputs.digest }}
           SBOM: sbom.cdx.json
@@ -386,10 +501,129 @@ jobs:
 
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         if: steps.sbom.outcome == 'success'
-        continue-on-error: ${{ needs.changes.outputs.scan-channel != 'release' }}
+        continue-on-error: ${{ needs.changes.outputs.strict != 'true' }}
         with:
           subject-name: ${{ env.REGISTRY }}/${{ github.repository_owner }}/coop-migrations
           subject-digest: ${{ steps.build.outputs.digest }}
           sbom-path: sbom.cdx.json
           push-to-registry: true
           create-storage-record: false
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: needs.changes.outputs.prepare != ''
+        with:
+          name: sbom-coop-migrations
+          path: sbom.cdx.json
+          if-no-files-found: error
+
+  # Releases are immutable once published, so their SBOMs are attached while
+  # they're drafts. Kept separate so contents: write never sits in a job
+  # holding registry credentials.
+  attach-sboms:
+    needs: [changes, build-server, build-client, build-migrations]
+    if: needs.changes.outputs.prepare != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: sbom-*
+          path: sboms
+
+      # The draft is Release Drafter's for main. Publishing creates its tag at
+      # the head of main, so the SBOMs match only while main doesn't move;
+      # Release Drafter removes them when it does.
+      - name: Attach SBOMs to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.changes.outputs.prepare }}
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          if gh api "repos/$GH_REPO/git/ref/tags/$VERSION" --silent 2> /dev/null; then
+            echo "::error::Tag $VERSION already exists."
+            exit 1
+          fi
+          ids=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.draft) | [.id, .target_commitish] | @tsv' | jq -Rr --arg branch "$BRANCH" 'split("\t") | select(.[1] == $branch) | .[0]')
+          if [ "$(grep -c . <<< "$ids")" != 1 ]; then
+            echo "::error::Expected one draft release targeting $BRANCH, found $(grep -c . <<< "$ids")."
+            exit 1
+          fi
+          head=$(gh api "repos/$GH_REPO/commits/$BRANCH" --jq .sha)
+          if [ "$head" != "$GITHUB_SHA" ]; then
+            echo "::error::$BRANCH moved to $head while the images were built from $GITHUB_SHA. Prepare the release again."
+            exit 1
+          fi
+          gh api -X PATCH "repos/$GH_REPO/releases/$ids" -f tag_name="$VERSION" -f name="Coop $VERSION" --silent
+          # SBOMs from an earlier preparation may carry another version's name.
+          gh api "repos/$GH_REPO/releases/$ids/assets" --jq '.[] | select(.name | endswith(".cdx.json")) | .id' |
+            while read -r asset; do
+              gh api -X DELETE "repos/$GH_REPO/releases/assets/$asset"
+            done
+          for dir in sboms/sbom-*; do
+            mv "$dir/sbom.cdx.json" "sboms/${dir#sboms/sbom-}-$VERSION.cdx.json"
+          done
+          gh release upload "$VERSION" sboms/*.cdx.json
+
+  # Tags the images of a prepared release and scans them under its tag.
+  promote:
+    needs: changes
+    if: needs.changes.outputs.prepared == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [coop-server, coop-worker, coop-client, coop-migrations]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        id: meta
+        with:
+          images: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.image }}
+          tags: ${{ env.TAGS }}
+          flavor: latest=${{ needs.changes.outputs.latest || 'auto' }}
+
+      # The tags must point at the prepared digest itself: its SBOM and
+      # attestations are bound to it.
+      - name: Tag prepared image
+        env:
+          IMAGE: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.image }}
+          DIGEST: ${{ fromJSON(needs.changes.outputs.digests)[matrix.image] }}
+          NEW_TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          args=()
+          while read -r tag; do
+            [ -n "$tag" ] && args+=(--tag "$tag")
+          done <<< "$NEW_TAGS"
+          docker buildx imagetools create "${args[@]}" "$IMAGE@$DIGEST"
+          while read -r tag; do
+            [ -z "$tag" ] && continue
+            got="sha256:$(docker buildx imagetools inspect --raw "$tag" | sha256sum | cut -d' ' -f1)"
+            if [ "$got" != "$DIGEST" ]; then
+              echo "::error::$tag points to $got instead of the prepared $DIGEST."
+              exit 1
+            fi
+          done <<< "$NEW_TAGS"
+
+      - uses: $/.github/actions/scan-image
+        with:
+          image: ${{ env.REGISTRY }}/${{ github.repository_owner }}/${{ matrix.image }}@${{ fromJSON(needs.changes.outputs.digests)[matrix.image] }}
+          category: trivy-${{ matrix.image }}-${{ needs.changes.outputs.scan-channel }}
+          ref: ${{ needs.changes.outputs.scan-ref }}
+          sha: ${{ github.sha }}

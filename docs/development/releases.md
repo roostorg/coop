@@ -27,16 +27,21 @@ Before cutting a release, ensure:
 
 Then:
 
-1. Open the draft in **GitHub → Releases** and review its notes. Release Drafter's proposed version is a suggestion; choose the correct version according to SemVer.
-2. Set the tag to `x.y.z` (no `v` prefix), confirm the target commit on `main`, and title the release `Coop x.y.z`.
-3. Check **Create a discussion for this release** for at least major and minor releases.
-4. **Publish** the release.
-5. Confirm the **Publish Docker images** workflow succeeds, the version-tagged images exist, and each image has a CycloneDX SBOM attestation (see [SBOMs](vulnerability-scanning.md#sboms)). Re-running a failed build job rebuilds its image and moves `x.y.z` to the new digest, so check the attestation against the tag again afterwards.
+1. Open the draft in **GitHub → Releases** and review its notes. Release Drafter's proposed version is a suggestion; choose the correct version according to SemVer. Leave the tag, title and target as they are: step 2 sets the tag and title.
+2. In **Actions → Publish Docker Images → Run workflow**, run the workflow from `main` with **release** set to `x.y.z` (no `v` prefix). It builds the images from the head of `main`, sets the draft's tag to `x.y.z` and its title to `Coop x.y.z`, and attaches a CycloneDX SBOM for each image.
+3. Check that the draft's tag is `x.y.z` and it has exactly four `.cdx.json` assets, all named for `x.y.z`. Don't edit the tag from here on, and don't merge anything to `main` until the release is published: publishing would then tag a different commit, so the merge's **Draft release notes** run removes the SBOMs, and that run can start several minutes after the merge. If something was merged, or **Draft release notes** ran for any other reason, wait for it to finish and run step 2 again.
+4. Check **Create a discussion for this release** for at least major and minor releases.
+5. **Publish** the release.
+6. Confirm the **Publish Docker Images** workflow succeeds and the version-tagged images exist. It tags the images built in step 2 instead of rebuilding them.
+
+### If publishing fails
+
+Re-running a failed job that tags or scans images is safe. If the workflow stops with "Nothing was tagged", the release is published without version-tagged images, and re-running hits the same check. Usually something was merged or the draft's tag changed after step 2. Build and tag the images from the release's tag instead: in **Actions → Publish Docker Images → Run workflow**, pick the tag `x.y.z` and set **version** to `x.y.z`. The release's attached SBOMs then describe images that `x.y.z` doesn't point to, because releases can't be changed once published. Note that in the release notes, and use the images' SBOM attestations (see [SBOMs](vulnerability-scanning.md#sboms)), which match.
 
 Publishing a release triggers automations:
 
-- **Docker images**: builds and pushes version-tagged Docker images for `coop-server`, `coop-worker`, `coop-client`, and `coop-migrations`, each with SBOM and provenance attestations
-- **SBOMs**: attests a linux/amd64 CycloneDX SBOM to each image
+- **Docker images**: adds the version tags to the `coop-server`, `coop-worker`, `coop-client`, and `coop-migrations` images built in step 2, each with SBOM and provenance attestations. A release published without step 2 has its images built at that point and carries no SBOMs.
+- **SBOMs**: the linux/amd64 CycloneDX SBOMs attached in step 2 (`<image>-x.y.z.cdx.json`) stay on the release; each image also carries its SBOM as a signed attestation
 - **Image scans**: scans each image with Trivy and reports findings to code scanning, which is visible only to maintainers; findings never block publishing. See [Vulnerability scanning](vulnerability-scanning.md)
 - **Docs**: adds a folder for the release to the [index](https://roostorg.github.io/coop/) with a snapshot of the docs
 
