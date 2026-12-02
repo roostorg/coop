@@ -257,7 +257,7 @@ import {
 } from '../utils/correlationIds.js';
 import { jsonStringify, type JsonOf } from '../utils/encoding.js';
 import { logErrorJson, logJson } from '../utils/logging.js';
-import { __throw, assertUnreachable } from '../utils/misc.js';
+import { __throw, assertUnreachable, getOwn } from '../utils/misc.js';
 import SafeTracer from '../utils/SafeTracer.js';
 import {
   isNonEmptyArray,
@@ -266,6 +266,7 @@ import {
   type Satisfies,
 } from '../utils/typescript-types.js';
 import { createPgPool } from './createPgPool.js';
+import { isPgSslEnabled, makePgSslOptions } from './pgSsl.js';
 import { registerGqlDataSources } from './services/gqlDataSources.js';
 import { registerWorkersAndJobs } from './services/workersAndJobs.js';
 import {
@@ -479,7 +480,11 @@ export function getPgConnectionParams(): pg.ClientConfig {
     password: safeGetEnvVar('DATABASE_PASSWORD'),
     port: parseInt(process.env.DATABASE_PORT ?? '5432'),
     host: safeGetEnvVar('DATABASE_HOST'),
-    ssl: isEnvTrue('DATABASE_SSL') ? { rejectUnauthorized: false } : undefined,
+    ssl: makePgSslOptions({
+      enabled: isPgSslEnabled(process.env.DATABASE_SSL),
+      mode: process.env.DATABASE_SSL_MODE,
+      caPath: process.env.DATABASE_SSL_CA,
+    }),
   };
 }
 
@@ -1871,7 +1876,8 @@ export default async function getBottle(
               serviceHasBeenAccessed(container, serviceName),
             )
             .map(
-              (serviceName) => [serviceName, container[serviceName]] as const,
+              (serviceName) =>
+                [serviceName, getOwn(container, serviceName)!] as const,
             );
 
           await Promise.all(
@@ -1955,7 +1961,7 @@ function serviceHasBeenAccessed<Deps extends object>(
  * alert if there are any.
  */
 function getEnvVarOrWarn(varName: string) {
-  const value = process.env[varName];
+  const value = getOwn(process.env, varName);
 
   if (value == null) {
     // NB: using this format for the logged JSON is taking on some tech debt

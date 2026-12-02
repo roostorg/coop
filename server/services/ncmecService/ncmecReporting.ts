@@ -12,7 +12,12 @@ import { type Dependencies } from '../../iocContainer/index.js';
 import { jsonStringify } from '../../utils/encoding.js';
 import { type FixKyselyRowCorrelation } from '../../utils/kysely.js';
 import { logErrorJson } from '../../utils/logging.js';
-import { assertUnreachable, withRetries } from '../../utils/misc.js';
+import {
+  assertUnreachable,
+  getOwn,
+  setOwn,
+  withRetries,
+} from '../../utils/misc.js';
 import { type CollapseCases } from '../../utils/typescript-types.js';
 import { rawItemDataSchema } from '../itemProcessingService/index.js';
 import { type RawItemData } from '../itemProcessingService/toNormalizedItemDataOrErrors.js';
@@ -33,6 +38,12 @@ import {
   ncmecDebugLog,
 } from './ncmecDebug.js';
 import { summarizeNcmecErrorForReviewer } from './ncmecReviewerErrors.js';
+
+// https://report.cybertip.org/ispws/documentation/index.html#access
+const NCMEC_CYBERTIP_BASE_URL = {
+  test: 'https://exttest.cybertip.org/ispws',
+  production: 'https://report.cybertip.org/ispws',
+} as const;
 
 export const NCMECEvent = makeEnumLike([
   'Login',
@@ -683,8 +694,8 @@ export function fileAnnotationArrayToNCMECFileAnnotation(
   };
   const result: FileAnnotations = {};
   for (const annotation of fileAnnotations) {
-    const field = annotationFieldByType[annotation];
-    result[field] = undefined;
+    const field = getOwn(annotationFieldByType, annotation)!;
+    setOwn(result, field, undefined);
   }
   return result;
 }
@@ -2331,9 +2342,6 @@ export default class NcmecReporting {
     const username = cybertipAuthenticationCredentials.username;
     const password = cybertipAuthenticationCredentials.password;
 
-    // TODO: update this to https://report.cybertip.org/ispws when we want to submit
-    // real reports
-
     const sendCyberTipRequestWithRetries = withRetries(
       {
         maxRetries: 5,
@@ -2342,9 +2350,7 @@ export default class NcmecReporting {
         jitter: true,
       },
       async () => {
-        const url = isTest
-          ? `https://exttest.cybertip.org/ispws${route}`
-          : `https://report.cybertip.org/ispws${route}`;
+        const url = `${NCMEC_CYBERTIP_BASE_URL[isTest ? 'test' : 'production']}${route}`;
         ncmecDebugLog('cybertip.request', {
           route,
           isTest,

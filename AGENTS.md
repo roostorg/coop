@@ -149,6 +149,7 @@ Individual checks:
 | `run_frontend_checks_if_changed` (lint)  | `docker compose run --rm --build client pnpm run lint`                                       |
 | `run_frontend_checks_if_changed` (build) | `docker compose run --rm --build client pnpm run build`                                      |
 | `check_api_server` (test)                | `docker compose run --rm --build test`                                                       |
+| `new-advisories` (dependency-review)     | `bash scripts/check-new-advisories.sh "$(git merge-base origin/main HEAD)"`                  |
 
 Tear down:
 
@@ -201,6 +202,7 @@ Release notes are published in [GitHub Releases](https://github.com/roostorg/coo
 - Prefer clear names and straightforward code over explanatory comments. Use comments for intent, constraints, or non-obvious decisions, not to restate what the code does.
 - Readmes, documentation, and code comments should **never** reference what **was** in the past. It should always reference what **is** currently in the code. For changelogs, just focus on making it useful to future readers.
 - **TypeScript:** ESLint + Prettier (Prettier config at root `.prettierrc`; ESLint configs per package in `server/` and `client/`). Run `pnpm run lint` and `pnpm run prettier:fix` from root.
+- **Dynamic property access:** Server security rules are errors, except `detect-object-injection` is disabled in tests. If ESLint reports `security/detect-object-injection` ("Object Injection Sink"), use the helpers in `server/utils/misc.ts`: `getOwn(object, key)` for dictionary reads and `setOwn(object, key, value)` for own data-property writes.
 - **Naming:** Use camelCase for variables/functions; PascalCase for components/classes; SCREAMING_SNAKE_CASE for constants.
 - **GraphQL:** Type-safe resolvers and queries via codegen; never hand-edit `generated.ts`.
 - **Imports:** Absolute imports configured via `tsconfig.json` paths; prefer `@/` prefix over relative paths where configured.
@@ -266,6 +268,16 @@ Stop and get explicit human approval before:
 - Auth, session, or request middleware (under `server/api.ts`) — security-sensitive; prefer a small, reviewable PR with explicit callouts.
 - Adding, removing, or upgrading any dependency (including transitive dependencies in `pnpm-lock.yaml`) — confirm licenses are compatible with Apache 2.0 and that there are no known CVEs.
 - Multi-thousand-line diffs — ROOST policy is that reviewers can digest the change. Split into reviewable PRs; regenerated codegen and lockfile bumps are the only exceptions.
+
+## Participate upstream
+
+This is an open source codebase; participating in the upstream project reduces duplicate work and greatly benefits every user of the software.
+
+Every time an issue in the project is found or a new feature is requested when working downstream, check if it has been filed upstream at roostorg/coop. If it has, point this out and link to the existing issue. If it has not, confirm whether it affects or is relevant to the upstream project; if it is, offer to help file an issue upstream.
+
+Regularly check for upstream developments (i.e. GitHub releases, issues, PRs, and discussions) that may affect or be of interest to the user; when found, point them out and encourage participation in the upstream project.
+
+When customizing the codebase for a specific platform or downstream use case, consider how the codebase will be kept in sync with upstream developments. Prefer and encourage regularly rebasing on the upstream project, and make changes in ways that can be contributed upstream whenever possible.
 
 ## Commit attribution
 
