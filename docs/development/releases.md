@@ -29,7 +29,7 @@ Then:
 
 1. Open the draft in **GitHub → Releases** and review its notes. Release Drafter's proposed version is a suggestion; choose the correct version according to SemVer. Leave the target as `main`.
 2. In **Actions → Publish Docker Images → Run workflow**, run the workflow from `main` with **release** set to `x.y.z` (no `v` prefix). It builds the images from the head of `main`, sets the draft's tag to `x.y.z` and its title to `Coop x.y.z`, and attaches a CycloneDX SBOM for each image.
-3. Check that the draft has four `.cdx.json` assets. Merging anything to `main` removes them, because publishing would then tag a different commit; run step 2 again.
+3. Check that the draft has four `.cdx.json` assets. Don't merge anything to `main` until the release is published: publishing would then tag a different commit, so the merge's **Draft release notes** run removes the SBOMs, and that run can start several minutes after the merge. If something was merged, wait for that run to finish and run step 2 again.
 4. Check **Create a discussion for this release** for at least major and minor releases.
 5. **Publish** the release.
 6. Confirm the **Publish Docker Images** workflow succeeds and the version-tagged images exist. It tags the images built in step 2 instead of rebuilding them, so re-running a failed job is safe.
