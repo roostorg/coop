@@ -9,7 +9,7 @@ It needs nothing beyond the CLIP image and `HMA_CLIP_ENABLED`: the video support
 1. **Key frames.** HMA downloads the video and picks a few distinct frames: one per scene cut and at most one per second within a scene. Junk frames (black, blank, colour bars, blurry) and near-duplicates are dropped. Each kept frame gets the same CLIP embedding (`clip_float`) an image would.
 2. **Lookups.** Coop looks each frame up in the rule's banks. A frame matches a banked frame (or image) within cosine distance 0.10, the same cutoff as for images.
 3. **Score.** Matches are grouped by the banked video they belong to; a banked image counts as a video of one frame. Each submitted frame counts once per banked video, at its closest match, and adds `1 - distance / 0.10`: 1 for an identical frame, 0 at the cutoff. The signal's score is the best banked video's total, so it reads roughly as "how many frames matched closely": 2 means about two good frames.
-4. **Details.** The condition result records the best match: the bank, whether it is a banked video or an image, and up to 10 of its closest frames with their times in both videos. It does not record which banked video, so no identifier of banked content ends up in the rule-execution logs. Rule Insights and Item Investigation show them, for example `0:03 matches 1:12 of the banked video`. The review console does not show them yet.
+4. **Details.** The condition result records the best match: the bank, the banked video or image by the file name it was banked under (or its HMA bank item id if it has none), and up to 10 of its closest frames with their times in both videos. File names therefore appear in the rule-execution logs, so do not bank under names that describe the content; the video's SHA-256 is not recorded. Rule Insights and Item Investigation show it under the selected banks: the best match's name, its bank and number of matching frames, and a table of matched times (submitted and banked), three at first with the rest on request. Only the best match is shown, as the image signals also score only the closest match. The review console does not show it yet.
 
 Banking works the same way in reverse: each key frame of a banked video is its own bank item, with metadata naming the video (its SHA-256) and the frame's time.
 
@@ -83,6 +83,8 @@ docker run --rm -v "$PWD/hma/clip:/src:ro" -w /src -e PYTHONPATH=/app \
 
 This follows the [image walkthrough](hma-clip.md#test-it-through-the-coop-ui); see it for the API key, finding your organization id, and serving fixtures. It uses `hma/clip/fixtures/video/`: `scenes.avi` (7 seconds: a house, a black second, a tower, coloured dots) goes into the bank, and `scenes-trimmed.avi` (the same video with its first 1.4 seconds cut, shrunk and re-encoded) is submitted.
 
+Before you start, make sure the database is migrated (`docker compose run --rm migrations`; a "column ... does not exist" error in the UI means it is not), and that submitted items are processed: in a local setup without a worker, start the server with `ITEM_QUEUE_TRAFFIC_PERCENTAGE=0`, or items sent to the queue are never processed.
+
 1. **Bank.** Create a hash bank named `Video UI test`. From `server/`, add the video:
 
    ```bash
@@ -94,15 +96,17 @@ This follows the [image walkthrough](hma-clip.md#test-it-through-the-coop-ui); s
 
 2. **Item type.** Create a Content item type `video_ui_test` with one field `video` of type **Video**, and note its id.
 3. **Rule.** Create a Live rule on `video_ui_test`: on the `video` field, signal **Video similarity (CLIP)**, bank `Video UI test`, **is greater than or equal to** `0.3`, action **Enqueue Item to Manual Review**. Wait about 30 seconds after saving.
-4. **Submit** the trimmed copy, serving `hma/clip/fixtures/video` on port 8765 as in the image walkthrough:
+4. **Submit** the trimmed copy, serving `hma/clip/fixtures/video` on port 8765 as in the image walkthrough. The host must be reachable from the HMA container, such as `host.docker.internal`:
 
    ```bash
    curl -s -o /dev/null -w "%{http_code}\n" -X POST http://localhost:8080/api/v1/items/async/ \
      -H "X-API-KEY: <your key>" -H 'Content-Type: application/json' \
-     -d '{"items":[{"id":"video-ui-1","typeId":"<item type id>","data":{"video":"http://<image host>:8765/scenes-trimmed.avi"}}]}'
+     -d '{"items":[{"id":"video-ui-1","typeId":"<item type id>","data":{"video":"http://<video host>:8765/scenes-trimmed.avi"}}]}'
    ```
 
-5. **Check.** After up to a minute, `video-ui-1` is in the review queue. In **Item Investigation** (search for `video-ui-1`), the rule's condition shows a score of about 0.66 and `3 frames matched a video in Video UI test`, with `0:00 matches 0:00`, `0:01 matches 0:03` and `0:03 matches 0:05` of the banked video: the copy starts 1.4 seconds later. Scores differ by a few hundredths between machines.
+5. **Check.** After up to a minute, `video-ui-1` is in the review queue. In **Item Investigation**, search for `video-ui-1`, then click the `Video UI test rule` row in the **Results** table to open its rule result. The condition shows **Score: 0.657** (about 0.66) next to the signal and, under the bank, **Best match** `scenes.avi`, `Video UI test · 3 matching frames`, and a table of times: submitted `0:00`, `0:01`, `0:03` against banked `0:00`, `0:03`, `0:05`, since the copy starts 1.4 seconds later. Scores differ by a few hundredths between machines.
+
+   The video itself shows "unable to play": browsers do not play the fixtures' MJPG `.avi` format, and often cannot resolve `host.docker.internal` either. This does not affect matching.
 
 To clean up, set the rule to Draft or delete it, and delete the bank and the item type.
 
