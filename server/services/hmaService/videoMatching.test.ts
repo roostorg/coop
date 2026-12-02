@@ -560,3 +560,64 @@ describe('addVideoToBank', () => {
     );
   });
 });
+
+describe('the limit on videos sent to HMA at once', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  /** A fake HMA that answers after a moment, recording the most requests it held at once. */
+  function slowHma() {
+    let inFlight = 0;
+    let mostInFlight = 0;
+    const fetchHTTP = vi.fn(async (req: { url: string }) => {
+      inFlight += 1;
+      mostInFlight = Math.max(mostInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      inFlight -= 1;
+      return req.url.includes('/v/bank/')
+        ? ok({ content_id: 'sha', items: [] })
+        : ok({ frames: [] });
+    });
+    const client: HmaVideoClient = {
+      fetchHTTP: fetchHTTP as never,
+      hmaServiceUrl: HMA_URL,
+      lookupContent: async () => ({}),
+    };
+    return { client, fetchHTTP, mostInFlight: () => mostInFlight };
+  }
+
+  it('sends at most 2 videos at once by default, and the rest in turn', async () => {
+    const hma = slowHma();
+    await Promise.all(
+      Array.from({ length: 6 }, async (_, i) =>
+        selectVideoFrames(hma.client, `https://v.example/${i}`),
+      ),
+    );
+    expect(hma.fetchHTTP).toHaveBeenCalledTimes(6);
+    expect(hma.mostInFlight()).toBe(2);
+  });
+
+  it('takes the limit from HMA_VIDEO_CONCURRENCY', async () => {
+    vi.stubEnv('HMA_VIDEO_CONCURRENCY', '3');
+    const hma = slowHma();
+    await Promise.all(
+      Array.from({ length: 6 }, async (_, i) =>
+        selectVideoFrames(hma.client, `https://v.example/${i}`),
+      ),
+    );
+    expect(hma.mostInFlight()).toBe(3);
+  });
+
+  it('counts banking videos in the same limit', async () => {
+    const hma = slowHma();
+    const video = new Blob(['v']);
+    await Promise.all([
+      selectVideoFrames(hma.client, 'https://v.example/a'),
+      addVideoToBank(hma.client, 'COOP_ORG1_A', video),
+      addVideoToBank(hma.client, 'COOP_ORG1_A', video),
+      selectVideoFrames(hma.client, 'https://v.example/b'),
+    ]);
+    expect(hma.mostInFlight()).toBe(2);
+  });
+});

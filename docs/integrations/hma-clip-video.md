@@ -37,9 +37,23 @@ On HMA (the `hma` service), all optional:
 
 On Coop, in `server/.env`:
 
-| Variable               | Default | What it does                                                                                      |
-| ---------------------- | ------- | ------------------------------------------------------------------------------------------------- |
-| `HMA_VIDEO_TIMEOUT_MS` | 300000  | How long Coop waits for HMA to select a video's frames (or bank a video) before giving up, in ms. |
+| Variable                | Default | What it does                                                                                                                            |
+| ----------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `HMA_VIDEO_TIMEOUT_MS`  | 300000  | How long Coop waits for HMA to select a video's frames (or bank a video) before giving up, in ms, counted from when HMA gets the video. |
+| `HMA_VIDEO_CONCURRENCY` | 2       | Videos this Coop server sends to HMA at once, across all rules and items; the rest wait their turn. See below.                          |
+
+### How many videos at once
+
+Each video keeps HMA's CPU busy, so running more at once mostly makes them compete. Eight one-minute 640x360 videos, sent to an HMA with 12 CPUs (Apple M2 Max, CPU only):
+
+| At once | Whole batch | Each video (median) | HMA memory |
+| ------- | ----------- | ------------------- | ---------- |
+| 1       | 51 s        | 6 s                 | 2.8 GiB    |
+| 2       | 31 s        | 8 s                 | 3.1 GiB    |
+| 4       | 23 s        | 11 s                | 3.3 GiB    |
+| 8       | 26 s        | 26 s                | 3.9 GiB    |
+
+A good value is about one per three CPU cores of HMA; the default of 2 suits a small CPU-only HMA. The limit is per Coop server, so with several servers, divide HMA's capacity between them. Videos that wait are not slowed by HMA in the meantime, but a busy deployment acts on video rules later.
 
 ## Use it in rules
 

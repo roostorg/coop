@@ -4,7 +4,7 @@
  * docs/integrations/hma-clip.md.
  */
 
-import pLimit from 'p-limit';
+import pLimit, { type LimitFunction } from 'p-limit';
 import { FormData } from 'undici';
 
 import type { Dependencies } from '../../iocContainer/index.js';
@@ -197,6 +197,18 @@ export interface HmaVideoClient {
 // Frame selection can take minutes for a long video.
 const videoTimeoutMs = () => safeGetEnvInt('HMA_VIDEO_TIMEOUT_MS', 5 * 60_000);
 
+// Videos HMA works on at once for this Coop process, across all rules and items;
+// the rest wait. Each one keeps HMA's CPU busy, so more at once mostly adds
+// contention: on 12 CPUs, 4 was fastest (see docs/integrations/hma-clip-video.md).
+let videoLimit: { size: number; run: LimitFunction } | undefined;
+async function limitVideos<T>(work: () => Promise<T>): Promise<T> {
+  const size = safeGetEnvInt('HMA_VIDEO_CONCURRENCY', 2);
+  if (videoLimit?.size !== size) {
+    videoLimit = { size, run: pLimit(size) };
+  }
+  return videoLimit.run(work);
+}
+
 // Reading one bank item's metadata is a database read in HMA.
 const BANK_CONTENT_TIMEOUT_MS = 30_000;
 
@@ -249,13 +261,16 @@ export async function selectVideoFrames(
   hma: HmaVideoClient,
   url: string,
 ): Promise<VideoFrame[]> {
-  const response = await hma.fetchHTTP({
-    url: `${hma.hmaServiceUrl}/v/frames?url=${encodeURIComponent(url)}`,
-    isUntrustedUrl: false,
-    method: 'get',
-    handleResponseBody: 'as-json',
-    timeoutMs: videoTimeoutMs(),
-  });
+  // The timeout starts when HMA gets the video, not while it waits its turn.
+  const response = await limitVideos(async () =>
+    hma.fetchHTTP({
+      url: `${hma.hmaServiceUrl}/v/frames?url=${encodeURIComponent(url)}`,
+      isUntrustedUrl: false,
+      method: 'get',
+      handleResponseBody: 'as-json',
+      timeoutMs: videoTimeoutMs(),
+    }),
+  );
   throwUnlessOk(response, 'Failed to select video frames');
   return parseVideoFrames(response.body);
 }
@@ -369,15 +384,17 @@ export async function addVideoToBank(
   const query = fileName
     ? `?${new URLSearchParams({ file_name: fileName }).toString()}`
     : '';
-  const response = await hma.fetchHTTP({
-    url: `${hma.hmaServiceUrl}/v/bank/${encodeURIComponent(hmaBankName)}${query}`,
-    isUntrustedUrl: false,
-    method: 'post',
-    // undici adds the multipart boundary itself when serializing the FormData.
-    body: formData,
-    handleResponseBody: 'as-json',
-    timeoutMs: videoTimeoutMs(),
-  });
+  const response = await limitVideos(async () =>
+    hma.fetchHTTP({
+      url: `${hma.hmaServiceUrl}/v/bank/${encodeURIComponent(hmaBankName)}${query}`,
+      isUntrustedUrl: false,
+      method: 'post',
+      // undici adds the multipart boundary itself when serializing the FormData.
+      body: formData,
+      handleResponseBody: 'as-json',
+      timeoutMs: videoTimeoutMs(),
+    }),
+  );
   throwUnlessOk(response, 'Failed to add the video to the bank');
   const { content_id: contentId, items } = (response.body ?? {}) as {
     content_id?: unknown;
