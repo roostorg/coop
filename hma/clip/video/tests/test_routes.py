@@ -336,7 +336,7 @@ class TestBank:
     def test_needs_a_video(self, client, banks):
         response = client.post("/v/bank/BANK")
         assert response.status_code == 400
-        assert "url query parameter" in response.get_json()["message"]
+        assert "url parameter" in response.get_json()["message"]
 
     def test_a_file_that_is_not_a_video_is_a_bad_request(self, client, banks):
         assert bank_upload(client, b"not a video").status_code == 400

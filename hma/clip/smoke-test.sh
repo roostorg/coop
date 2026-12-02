@@ -45,6 +45,21 @@ lookup() {
   printf '%s' "${out%$'\n'*}"
 }
 
+# check_lookup HASH EXPECT [MIN] prints "score|distance|verdict" for the closest match in the
+# bank: EXPECT is "match" (scoring at least MIN, default 0.90) or "none".
+check_lookup() {
+  local result
+  result=$(lookup "$1") || exit 1  # lookup has already said why
+  echo "$result" | python3 -c "
+import json,sys
+m=json.load(sys.stdin).get('$BANK')
+# HMA reports the cosine distance of the closest match; the score is 1 minus it.
+distance=min(float(x['distance']) for x in m) if m else None
+ok=(distance is not None and 1-distance >= float('${3:-0.90}')) if '$2' == 'match' else distance is None
+print('%s|%s|%s' % (('%.3f' % (1-distance)) if m else '-', ('%.3f' % distance) if m else '-', 'ok' if ok else 'FAIL'))
+"
+}
+
 cleanup() { curl -fsS -X DELETE "$BASE/c/bank/$BANK" >/dev/null 2>&1 || true; }
 trap cleanup EXIT
 
@@ -87,21 +102,8 @@ printf '\n  %-24s %-9s %-7s %-9s %s\n' image expected score distance result >&2
 FAILED=0
 for probe in $PROBES; do
   IFS=: read -r name expect min <<<"$probe"
-  PROBE_HASH=$(hash_of "$FIXTURES/probe/$name")
-  # HMA reports the cosine distance of the closest match; the score is 1 minus it.
-  PROBE_RESULT=$(lookup "$PROBE_HASH") || exit 1  # lookup has already said why
-  OUTCOME=$(echo "$PROBE_RESULT" | python3 -c "
-import json,sys
-m=json.load(sys.stdin).get('$BANK')
-expect,minimum='$expect',float('${min:-0}')
-if not m:
-    score,distance,matched='-','-',False
-else:
-    distance=min(float(x['distance']) for x in m); score=1-distance; matched=True
-ok = (matched and score >= minimum) if expect == 'match' else not matched
-print('%s|%s|%s|%s' % (('%.3f' % score) if matched else '0', ('%.3f' % distance) if matched else '-', 'match' if matched else 'no match', 'ok' if ok else 'FAIL'))
-")
-  IFS='|' read -r score distance _ verdict <<<"$OUTCOME"
+  OUTCOME=$(check_lookup "$(hash_of "$FIXTURES/probe/$name")" "$expect" "$min") || exit 1
+  IFS='|' read -r score distance verdict <<<"$OUTCOME"
   [ "$expect" = "match" ] && expected="match" || expected="no match"
   printf '  %-24s %-9s %-7s %-9s %s\n' "$name" "$expected" "$score" "$distance" "$verdict" >&2
   [ "$verdict" = "ok" ] || FAILED=1
@@ -131,14 +133,8 @@ while read -r seconds clip_float; do
   # Only the first frame shows the banked scene.
   [ "$FIRST" -eq 1 ] && expect=match || expect=none
   FIRST=0
-  OUTCOME=$(lookup "$clip_float" | python3 -c "
-import json,sys
-m=json.load(sys.stdin).get('$BANK')
-score=1-min(float(x['distance']) for x in m) if m else None
-ok=(score is not None and score >= 0.90) if '$expect' == 'match' else score is None
-print('%s|%s' % (('%.3f' % score) if score is not None else '-', 'ok' if ok else 'FAIL'))
-") || exit 1
-  IFS='|' read -r score verdict <<<"$OUTCOME"
+  OUTCOME=$(check_lookup "$clip_float" "$expect") || exit 1
+  IFS='|' read -r score _ verdict <<<"$OUTCOME"
   [ "$expect" = "match" ] && expected="match" || expected="no match"
   printf '  %-9s %-9s %-7s %s\n' "$seconds" "$expected" "$score" "$verdict" >&2
   [ "$verdict" = "ok" ] || FAILED=1

@@ -13,6 +13,7 @@ import cv2
 import numpy as np
 import requests
 from flask import Blueprint, Flask, abort, current_app, jsonify, request
+from OpenMediaMatch.utils.flask_utils import api_error_handler
 from PIL import Image
 from werkzeug.exceptions import HTTPException
 
@@ -30,12 +31,9 @@ bp = Blueprint("video", __name__, url_prefix="/v")
 bank_bp = Blueprint("video_bank", __name__, url_prefix="/v")
 
 
-def json_error(error: HTTPException):
-    return jsonify({"message": error.description}), error.code
-
-
-bp.register_error_handler(HTTPException, json_error)
-bank_bp.register_error_handler(HTTPException, json_error)
+# JSON errors, {"message": ...}, as HMA's own API blueprints answer.
+bp.register_error_handler(HTTPException, api_error_handler)
+bank_bp.register_error_handler(HTTPException, api_error_handler)
 
 
 def register(app: Flask) -> None:
@@ -124,27 +122,20 @@ def download(url: str, out: t.BinaryIO, max_bytes: int) -> None:
 
 
 @contextlib.contextmanager
-def received_video(allow_url: bool, allow_upload: bool) -> t.Iterator[str]:
+def received_video() -> t.Iterator[str]:
     """A temporary copy of the request's video (`url` parameter or "video" upload)."""
-    url = request.args.get("url", "") if allow_url else ""
+    url = request.args.get("url", "")
     with tempfile.NamedTemporaryFile() as tmp:
         if url:
             download(url, tmp, max_video_bytes())
-        elif allow_upload:
+        else:
             # Werkzeug answers 413 past this; the margin covers the multipart framing.
             request.max_content_length = max_video_bytes() + 64 * 1024
             upload = request.files.get("video")
             if upload is None:
-                abort(
-                    400,
-                    'Give the video as the url query parameter or the multipart form field "video"'
-                    if allow_url
-                    else 'Upload the video as the multipart form field "video"',
-                )
+                abort(400, 'Give the video as the url parameter or the form field "video"')
             upload.save(tmp)
             tmp.flush()
-        else:
-            abort(400, "url is required")
         yield tmp.name
 
 
@@ -156,16 +147,9 @@ def sha256_of(path: str) -> str:
     return digest.hexdigest()
 
 
-@bp.get("/frames")
-def frames_from_url():
-    with received_video(allow_url=True, allow_upload=False) as path:
-        result = select_frames(path)
-    return frames_json(result)
-
-
-@bp.post("/frames")
-def frames_from_upload():
-    with received_video(allow_url=False, allow_upload=True) as path:
+@bp.route("/frames", methods=["GET", "POST"])
+def frames():
+    with received_video() as path:
         result = select_frames(path)
     return frames_json(result)
 
@@ -218,7 +202,7 @@ def bank_video(bank_name: str):
     bank = get_bank(bank_name)
     if not bank:
         abort(404, f"bank '{bank_name}' not found")
-    with received_video(allow_url=True, allow_upload=True) as path:
+    with received_video() as path:
         result = select_frames(path)
         content_id = sha256_of(path)
     if not result.frames:
