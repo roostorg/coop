@@ -9,7 +9,7 @@ It needs nothing beyond the CLIP image and `HMA_CLIP_ENABLED`: the video support
 1. **Key frames.** HMA downloads the video and picks a few distinct frames: one per scene cut and at most one per second within a scene. Junk frames (black, blank, colour bars, blurry) and near-duplicates are dropped. Each kept frame gets the same CLIP embedding (`clip_float`) an image would.
 2. **Lookups.** Coop looks each frame up in the rule's banks. A frame matches a banked frame (or image) within cosine distance 0.10, the same cutoff as for images.
 3. **Score.** Matches are grouped by the banked video they belong to; a banked image counts as a video of one frame. Each submitted frame counts once per banked video, at its closest match, and adds `1 - distance / 0.10`: 1 for an identical frame, 0 at the cutoff. The signal's score is the best banked video's total, so it reads roughly as "how many frames matched closely": 2 means about two good frames.
-4. **Details.** The condition result records the best match: the bank, the banked video, and up to 10 of its closest frames with their times in both videos. Rule Insights and Item Investigation show them, for example `0:03 matches 1:12 of the banked video`. The review console does not show them yet.
+4. **Details.** The condition result records the best match: the bank, whether it is a banked video or an image, and up to 10 of its closest frames with their times in both videos. It does not record which banked video, so no identifier of banked content ends up in the rule-execution logs. Rule Insights and Item Investigation show them, for example `0:03 matches 1:12 of the banked video`. The review console does not show them yet.
 
 Banking works the same way in reverse: each key frame of a banked video is its own bank item, with metadata naming the video (its SHA-256) and the frame's time.
 
@@ -29,6 +29,7 @@ On HMA (the `hma` service), all optional:
 | `HMA_VIDEO_MAX_FRAMES`            | none       | Keep at most this many frames per video, spread evenly over its distinct content. Without it, every distinct frame is kept.                                                                                                                            |
 | `HMA_VIDEO_SCENE_DETECTOR`        | `adaptive` | How scene cuts are found: `adaptive`, `content`, or `none` (sample evenly).                                                                                                                                                                            |
 | `HMA_VIDEO_MAX_FRAME_GAP_SECONDS` | 1          | Longest gap between candidate frames within a scene.                                                                                                                                                                                                   |
+| `HMA_VIDEO_DEADLINE_SECONDS`      | 300        | Longest HMA works on one video (download and frame selection), checked between steps. Keep it at or below Coop's `HMA_VIDEO_TIMEOUT_MS`, so HMA stops when Coop stops waiting.                                                                         |
 | Other `HMA_VIDEO_*`               | measured   | Scene, junk and duplicate thresholds, listed in `hma/clip/video/`. The defaults come from the [evaluation](https://github.com/UMass-Rescue/2025-project-roost-evaluation/blob/main/hma/video/docs/FRAME_SELECTION.md); change them only with a reason. |
 
 `hma/clip/docker-compose.clip.yaml` passes `HMA_VIDEO_MAX_BYTES` and `HMA_VIDEO_MAX_FRAMES` through from your shell. `HMA_ALLOWED_HOSTNAMES` applies to video URLs too, and for videos it is checked again on every redirect.
@@ -46,7 +47,7 @@ On Coop, in `server/.env`:
 
 Things to know:
 
-- **No match scores 0,** and so does a video whose frames are all junk. A video HMA cannot use (not a video, unreachable, over the size limit) is an error for that condition, with HMA's reason, and is not retried. Other HMA failures, such as a timeout, are retried by the rule engine.
+- **No match scores 0,** and so does a video whose frames are all junk. A video HMA cannot use (not a video, missing at its URL, an unsafe URL, over the size limit) is an error for that condition, with HMA's reason, and is not retried. Failures that may pass, such as the video's server being down, a timeout, or HMA's deadline, are retried by the rule engine.
 - **Only Video fields can use it.** Media fields that hold videos cannot yet be used by any image or video signal.
 - **Flat graphics may lose frames.** The junk filter was tuned on camera footage, so cartoons, slides and screen recordings can have frames dropped as "colour bars".
 
@@ -68,7 +69,7 @@ From the repository root, with HMA running:
 hma/clip/smoke-test.sh
 ```
 
-Besides the image checks, it sends `hma/clip/fixtures/video/scenes.avi` to `/v/frames` and expects 3 frames, with the black second dropped and the first frame matching the bank's image.
+Besides the image checks, it sends `hma/clip/fixtures/video/scenes.avi` to `/v/frames` and expects 3 frames, with the black second dropped and the first frame matching the bank's image. It then banks the video with `/v/bank` and checks the metadata HMA stores with each frame.
 
 The frame selection's unit tests run inside the image:
 
