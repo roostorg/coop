@@ -9,6 +9,8 @@ that /h/hash returns for an image), plus a report of what was dropped and why:
 
 A video whose frames are all junk (black, colour bars, blur) gets an empty frame list and
 "no_usable_frames": true, so the caller can tell the user instead of matching nothing.
+Errors are JSON, {"message": ...}: 400 for an unsafe or unreachable URL or a file that is not
+a readable video, 413 for a video over HMA_VIDEO_MAX_BYTES.
 """
 import tempfile
 import typing as t
@@ -19,6 +21,7 @@ import numpy as np
 import requests
 from flask import Blueprint, Flask, abort, current_app, jsonify, request
 from PIL import Image
+from werkzeug.exceptions import HTTPException
 
 from .frames import UnreadableVideoError
 from .pipeline import PipelineConfig, PipelineReport, select_video_frames
@@ -31,6 +34,11 @@ FETCH_TIMEOUT_SECONDS = 30  # per connection attempt and per read, as HMA uses f
 CHUNK_BYTES = 64 * 1024
 
 bp = Blueprint("video", __name__, url_prefix="/v")
+
+
+@bp.errorhandler(HTTPException)
+def json_error(error: HTTPException):
+    return jsonify({"message": error.description}), error.code
 
 
 def register(app: Flask) -> None:
@@ -75,8 +83,9 @@ def report_json(report: PipelineReport) -> t.Dict[str, t.Any]:
 def frames_response(path: str):
     try:
         result = select_video_frames(path, clip_embed, PipelineConfig.from_env())
-    except UnreadableVideoError as e:
-        abort(400, str(e))
+    except UnreadableVideoError:
+        # The error names the temporary file, which means nothing to the caller.
+        abort(400, "The file is not a readable video")
     # Counts only: the URL and the content are not logged.
     current_app.logger.info("video frames: %s", result.report.summary())
     return jsonify(

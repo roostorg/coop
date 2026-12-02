@@ -126,11 +126,15 @@ class TestUpload:
         assert upload(client, three_scenes, field="photo").status_code == 400
 
     def test_a_file_that_is_not_a_video_is_a_bad_request(self, client):
-        assert upload(client, b"this is not a video").status_code == 400
+        response = upload(client, b"this is not a video")
+        assert response.status_code == 400
+        assert response.get_json() == {"message": "The file is not a readable video"}
 
     def test_a_video_over_the_size_limit_is_refused(self, client, three_scenes, monkeypatch):
         monkeypatch.setenv("HMA_VIDEO_MAX_BYTES", "1000")
-        assert upload(client, three_scenes).status_code == 413
+        response = upload(client, three_scenes)
+        assert response.status_code == 413
+        assert "message" in response.get_json()
 
     def test_a_video_of_only_junk_says_so(self, client, tmp_path):
         flat = np.full((360, 640, 3), 0, np.uint8)
@@ -161,7 +165,9 @@ class TestUrl:
 
     @pytest.mark.parametrize("url", ["file:///etc/passwd", "ftp://videos.example/v.avi", "not a url"])
     def test_an_unsafe_url_is_never_fetched(self, client, fetches, url):
-        assert client.get("/v/frames", query_string={"url": url}).status_code == 400
+        response = client.get("/v/frames", query_string={"url": url})
+        assert response.status_code == 400
+        assert response.get_json() == {"message": "Invalid or unsafe URL provided"}
         assert fetches.urls == []
 
     def test_redirects_are_followed(self, client, three_scenes, fetches):
