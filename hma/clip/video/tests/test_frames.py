@@ -51,7 +51,7 @@ def two_scenes(tmp_path):
 class TestEnvironment:
     def test_opencv_is_older_than_4_14(self):
         # PySceneDetect 0.7.3 crashes on OpenCV 4.14 and 5.0 (NaN video position at the end of
-        # the stream); 4.13 works. See the pin in ../Dockerfile before raising this.
+        # the stream); 4.13 works. See the pin in ../../Dockerfile before raising this.
         major, minor = (int(part) for part in cv2.__version__.split(".")[:2])
         assert (major, minor) < (4, 14)
 

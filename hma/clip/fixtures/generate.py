@@ -94,6 +94,7 @@ def write_video(path, frames, size=256):
     """MJPG in .avi, which OpenCV writes on macOS and Linux alike."""
     path.parent.mkdir(exist_ok=True)
     writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"MJPG"), FPS, (size, size))
+    assert writer.isOpened(), "OpenCV cannot write MJPG/avi video in this environment"
     for frame in frames:
         writer.write(frame)
     writer.release()

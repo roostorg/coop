@@ -94,7 +94,7 @@ class TestAssessFrame:
     def test_a_flat_frame_is_not_also_reported_blurry(self):
         assert assess_frame(solid(0)).reasons == (FLAT,)
 
-    def test_measures_do_not_depend_on_resolution(self):
+    def test_the_junk_verdict_does_not_depend_on_resolution(self):
         small = detailed()
         large = cv2.resize(small, (W * 3, H * 3), interpolation=cv2.INTER_AREA)
         # the same picture at two resolutions lands on the same side of every threshold

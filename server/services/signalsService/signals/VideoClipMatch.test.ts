@@ -156,7 +156,8 @@ describe('VideoClipMatchSignal', () => {
       ]);
     });
 
-    it('names every bank that matched, with the best match first', async () => {
+    // findVideoMatches already ranks its answer, so the signal reports the first match.
+    it('names every bank that matched and reports the first match as the best', async () => {
       const { signal, hmaService } = makeSignal({
         findVideoMatches: vi
           .fn()

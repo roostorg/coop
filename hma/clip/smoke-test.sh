@@ -103,7 +103,8 @@ printf '\n  %-24s %-9s %-7s %-9s %s\n' image expected score distance result >&2
 FAILED=0
 for probe in $PROBES; do
   IFS=: read -r name expect min <<<"$probe"
-  OUTCOME=$(check_lookup "$(hash_of "$FIXTURES/probe/$name")" "$expect" "$min") || exit 1
+  PROBE_HASH=$(hash_of "$FIXTURES/probe/$name") || fail "could not hash $name"
+  OUTCOME=$(check_lookup "$PROBE_HASH" "$expect" "$min") || exit 1
   IFS='|' read -r score distance verdict <<<"$OUTCOME"
   [ "$expect" = "match" ] && expected="match" || expected="no match"
   printf '  %-24s %-9s %-7s %-9s %s\n' "$name" "$expected" "$score" "$distance" "$verdict" >&2

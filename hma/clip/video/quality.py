@@ -1,5 +1,6 @@
 """Drop junk frames (flat, colour bars, blurry) and keep the sharpest usable frame of each
-slice. Measured on a small grayscale copy, so it does not depend on resolution.
+slice. Measured on a small grayscale copy of fixed width, so the frame's resolution does not
+matter, though its aspect ratio still affects the bars measure for mostly flat frames.
 """
 from collections import Counter
 from dataclasses import dataclass, field
