@@ -185,6 +185,9 @@ export interface HmaVideoClient {
 // Frame selection can take minutes for a long video.
 const videoTimeoutMs = () => safeGetEnvInt('HMA_VIDEO_TIMEOUT_MS', 5 * 60_000);
 
+// Reading one bank item's metadata is a database read in HMA.
+const BANK_CONTENT_TIMEOUT_MS = 30_000;
+
 // Requests in flight at once per video, so long videos do not flood HMA.
 const VIDEO_LOOKUP_CONCURRENCY = 8;
 
@@ -326,6 +329,7 @@ async function getBankContent(
     isUntrustedUrl: false,
     method: 'get',
     handleResponseBody: 'as-json',
+    timeoutMs: BANK_CONTENT_TIMEOUT_MS,
   });
   if (response.status === 404) {
     return undefined;

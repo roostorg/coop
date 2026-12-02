@@ -279,10 +279,13 @@ describe('selectVideoFrames', () => {
     const consoleError = vi
       .spyOn(console, 'error')
       .mockImplementation(() => {});
-    const { client, fetchHTTP } = fakeHma({ '/v/frames': ok(BODY) });
-    await selectVideoFrames(client, 'https://v.example/a');
-    expect(requestsTo(fetchHTTP, '/v/frames')[0].timeoutMs).toBe(5 * 60_000);
-    consoleError.mockRestore();
+    try {
+      const { client, fetchHTTP } = fakeHma({ '/v/frames': ok(BODY) });
+      await selectVideoFrames(client, 'https://v.example/a');
+      expect(requestsTo(fetchHTTP, '/v/frames')[0].timeoutMs).toBe(5 * 60_000);
+    } finally {
+      consoleError.mockRestore();
+    }
   });
 
   it('returns no frames for a video of only junk', async () => {
@@ -383,6 +386,9 @@ describe('findVideoMatches', () => {
     });
     expect(matches[1].score).toBeCloseTo(0.5);
     expect(requestsTo(fetchHTTP, '/content/')).toHaveLength(3);
+    expect(requestsTo(fetchHTTP, '/content/').map((r) => r.timeoutMs)).toEqual([
+      30_000, 30_000, 30_000,
+    ]);
   });
 
   it('looks up every frame as clip_float in the given banks only', async () => {

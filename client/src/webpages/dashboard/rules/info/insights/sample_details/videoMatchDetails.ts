@@ -38,12 +38,16 @@ export function parseVideoMatchDetails(
     (best.item?.type !== 'video' && best.item?.type !== 'image') ||
     !isFiniteNumber(best.matchedFrames) ||
     !Array.isArray(best.frames) ||
-    !best.frames.every(
-      (frame) =>
-        isFiniteNumber(frame.at) &&
+    !(best.frames as unknown[]).every((entry) => {
+      const frame = entry as Partial<
+        VideoMatchDetails['bestMatch']['frames'][number]
+      > | null;
+      return (
+        isFiniteNumber(frame?.at) &&
         isFiniteNumber(frame.distance) &&
-        (frame.bankedAt === undefined || isFiniteNumber(frame.bankedAt)),
-    )
+        (frame.bankedAt === undefined || isFiniteNumber(frame.bankedAt))
+      );
+    })
   ) {
     return undefined;
   }

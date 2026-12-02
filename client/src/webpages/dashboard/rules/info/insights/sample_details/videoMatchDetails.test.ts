@@ -53,6 +53,13 @@ describe('parseVideoMatchDetails', () => {
       }),
     ],
     [
+      'a frame that is null',
+      JSON.stringify({
+        ...VIDEO_DETAILS,
+        bestMatch: { ...VIDEO_DETAILS.bestMatch, frames: [null] },
+      }),
+    ],
+    [
       'an unknown item type',
       JSON.stringify({
         ...VIDEO_DETAILS,
