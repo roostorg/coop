@@ -2,48 +2,60 @@ import { vi, type Mock } from 'vitest';
 
 import type { LookupResponse } from './index.js';
 import {
+  bankItemFromMetadata,
   findVideoMatches,
-  matchedItemFromMetadata,
   rankVideoMatches,
   selectVideoFrames,
+  VideoRejectedError,
+  type BankItem,
   type FrameMatch,
   type HmaVideoClient,
-  type MatchedItem,
 } from './videoMatching.js';
 
 const MAX = 0.1;
 
-// Bank items 1-3 are frames of video "v1", 4 of "v2", and 5 is an image.
-const ITEMS: Record<number, MatchedItem> = {
-  1: { type: 'video', contentId: 'v1' },
-  2: { type: 'video', contentId: 'v1' },
-  3: { type: 'video', contentId: 'v1' },
-  4: { type: 'video', contentId: 'v2' },
-  5: { type: 'image', bankContentId: 5 },
+// Bank items 1-3 are frames of video "v1" at 10, 20 and 30 s, 4 is a frame of
+// "v2" at 5 s, and 5 is an image.
+const BANK_ITEMS: Record<number, BankItem> = {
+  1: { item: { type: 'video', contentId: 'v1' }, seconds: 10 },
+  2: { item: { type: 'video', contentId: 'v1' }, seconds: 20 },
+  3: { item: { type: 'video', contentId: 'v1' }, seconds: 30 },
+  4: { item: { type: 'video', contentId: 'v2' }, seconds: 5 },
+  5: { item: { type: 'image', bankContentId: 5 } },
 };
+const ITEMS = Object.fromEntries(
+  Object.entries(BANK_ITEMS).map(([id, { item }]) => [id, item]),
+);
 
-function itemOf(_bank: string, id: number) {
-  return ITEMS[id];
+function bankItemOf(_bank: string, id: number) {
+  return BANK_ITEMS[id];
 }
 
+// Query frame n is at 2n seconds.
 function match(
   queryFrame: number,
   bankContentId: number,
   distance: number,
   bank = 'BANK_A',
 ): FrameMatch {
-  return { queryFrame, bank, bankContentId, distance };
+  return {
+    queryFrame,
+    querySeconds: queryFrame * 2,
+    bank,
+    bankContentId,
+    distance,
+  };
 }
 
 function rank(matches: FrameMatch[]) {
-  return rankVideoMatches(matches, itemOf, MAX);
+  return rankVideoMatches(matches, bankItemOf, MAX);
 }
 
 describe('rankVideoMatches', () => {
   it('groups the frames of one banked video and sums 1 - distance / max per query frame', () => {
     const [v1] = rank([match(0, 1, 0.02), match(1, 2, 0.05)]);
     expect(v1.item).toEqual({ type: 'video', contentId: 'v1' });
-    expect(v1.matchedFrames).toBe(2);
+    expect(v1.frames).toHaveLength(2);
     expect(v1.score).toBeCloseTo(0.8 + 0.5);
     expect(v1.closestDistance).toBe(0.02);
   });
@@ -55,8 +67,18 @@ describe('rankVideoMatches', () => {
       match(0, 2, 0.01),
       match(0, 3, 0.05),
     ]);
-    expect(v1.matchedFrames).toBe(1);
+    expect(v1.frames).toEqual([
+      { querySeconds: 0, bankedSeconds: 20, distance: 0.01 },
+    ]);
     expect(v1.score).toBeCloseTo(0.9);
+  });
+
+  it('records where each query frame matched, in query video order', () => {
+    const [v1] = rank([match(2, 1, 0.04), match(0, 3, 0.02)]);
+    expect(v1.frames).toEqual([
+      { querySeconds: 0, bankedSeconds: 30, distance: 0.02 },
+      { querySeconds: 4, bankedSeconds: 10, distance: 0.04 },
+    ]);
   });
 
   it('lets one query frame count for several different videos', () => {
@@ -67,7 +89,10 @@ describe('rankVideoMatches', () => {
   it('treats a banked image as a video of one frame', () => {
     const [image] = rank([match(0, 5, 0.04), match(1, 5, 0.06)]);
     expect(image.item).toEqual({ type: 'image', bankContentId: 5 });
-    expect(image.matchedFrames).toBe(2);
+    expect(image.frames).toEqual([
+      { querySeconds: 0, distance: 0.04 },
+      { querySeconds: 2, distance: 0.06 },
+    ]);
     expect(image.score).toBeCloseTo(0.6 + 0.4);
   });
 
@@ -126,14 +151,23 @@ describe('rankVideoMatches', () => {
   });
 });
 
-describe('matchedItemFromMetadata', () => {
-  it('reads a banked video frame from its content_id and frame_index', () => {
+describe('bankItemFromMetadata', () => {
+  it('reads a banked video frame from its content_id, frame_index and seconds', () => {
     expect(
-      matchedItemFromMetadata(7, {
+      bankItemFromMetadata(7, {
         content_id: 'abc',
         json: { frame_index: 12, seconds: 2.4 },
       }),
-    ).toEqual({ type: 'video', contentId: 'abc' });
+    ).toEqual({ item: { type: 'video', contentId: 'abc' }, seconds: 2.4 });
+  });
+
+  it('reads a frame without a usable position as a frame of its video', () => {
+    expect(
+      bankItemFromMetadata(7, {
+        content_id: 'abc',
+        json: { frame_index: 12, seconds: 'soon' },
+      }),
+    ).toEqual({ item: { type: 'video', contentId: 'abc' } });
   });
 
   it.each([
@@ -147,9 +181,8 @@ describe('matchedItemFromMetadata', () => {
     ['a frame without a content_id', { json: { frame_index: 12 } }],
     ['an empty content_id', { content_id: '', json: { frame_index: 12 } }],
   ])('treats %s as an image', (_name, metadata) => {
-    expect(matchedItemFromMetadata(7, metadata)).toEqual({
-      type: 'image',
-      bankContentId: 7,
+    expect(bankItemFromMetadata(7, metadata)).toEqual({
+      item: { type: 'image', bankContentId: 7 },
     });
   });
 });
@@ -160,8 +193,8 @@ function ok(body: unknown): Res {
   return { ok: true, status: 200, body, headers: {} };
 }
 
-function fail(status: number): Res {
-  return { ok: false, status, body: undefined, headers: {} };
+function fail(status: number, body?: unknown): Res {
+  return { ok: false, status, body, headers: {} };
 }
 
 const HMA_URL = 'http://hma.test';
@@ -268,11 +301,35 @@ describe('selectVideoFrames', () => {
     });
   });
 
-  it('throws when HMA fails', async () => {
-    const { client } = fakeHma({ '/v/frames': fail(400) });
-    await expect(
-      selectVideoFrames(client, 'https://v.example/a'),
-    ).rejects.toThrow('Failed to select video frames: 400');
+  it.each([400, 413])(
+    "throws a VideoRejectedError with HMA's reason when HMA refuses the video (%i)",
+    async (status) => {
+      const { client } = fakeHma({
+        '/v/frames': fail(status, {
+          message: 'The file is not a readable video',
+        }),
+      });
+      const error = await selectVideoFrames(
+        client,
+        'https://v.example/a',
+      ).catch((e: unknown) => e);
+      expect(error).toBeInstanceOf(VideoRejectedError);
+      expect(error).toMatchObject({
+        status,
+        message: 'The file is not a readable video',
+      });
+    },
+  );
+
+  it('throws a plain error when HMA fails', async () => {
+    const { client } = fakeHma({ '/v/frames': fail(503) });
+    const error = await selectVideoFrames(client, 'https://v.example/a').catch(
+      (e: unknown) => e,
+    );
+    expect(error).not.toBeInstanceOf(VideoRejectedError);
+    expect(error).toMatchObject({
+      message: 'Failed to select video frames: 503',
+    });
   });
 
   it.each([
@@ -328,14 +385,17 @@ describe('findVideoMatches', () => {
     expect(matches[0]).toMatchObject({
       bank: 'COOP_ORG1_A',
       item: { type: 'video', contentId: 'v1' },
-      matchedFrames: 2,
+      frames: [
+        { querySeconds: 0, bankedSeconds: 0, distance: 0.02 },
+        { querySeconds: 1, bankedSeconds: 3, distance: 0.04 },
+      ],
       closestDistance: 0.02,
     });
     expect(matches[0].score).toBeCloseTo(0.8 + 0.6);
     expect(matches[1]).toMatchObject({
       bank: 'COOP_ORG1_B',
       item: { type: 'image', bankContentId: 3 },
-      matchedFrames: 1,
+      frames: [{ querySeconds: 1, distance: 0.05 }],
     });
     expect(matches[1].score).toBeCloseTo(0.5);
     expect(requestsTo(fetchHTTP, '/content/')).toHaveLength(3);

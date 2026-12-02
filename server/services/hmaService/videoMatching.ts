@@ -38,6 +38,8 @@ export interface VideoFrames {
 export interface FrameMatch {
   /** Position of the query frame in the list of query frames. */
   queryFrame: number;
+  /** Where the query frame is in the query video. */
+  querySeconds: number;
   bank: string;
   bankContentId: number;
   distance: number;
@@ -48,38 +50,62 @@ export type MatchedItem =
   | { type: 'video'; contentId: string }
   | { type: 'image'; bankContentId: number };
 
+/** A bank item: what it belongs to and, for a video frame, where it is. */
+export interface BankItem {
+  item: MatchedItem;
+  /** Position of the frame in the banked video; absent for an image. */
+  seconds?: number;
+}
+
+/** A query frame that matched an item, at its closest match. */
+export interface MatchedFrame {
+  querySeconds: number;
+  /** Where in the banked video it matched; absent for an image. */
+  bankedSeconds?: number;
+  distance: number;
+}
+
 export interface VideoMatch {
   bank: string;
   item: MatchedItem;
   score: number;
-  /** Query frames that matched this item at least once. */
-  matchedFrames: number;
+  /** One entry per query frame that matched this item, in query video order. */
+  frames: MatchedFrame[];
   closestDistance: number;
 }
 
 /**
  * What a bank item belongs to, from the metadata HMA stores with it. Frames of
- * a banked video carry the video's content_id and a frame_index; anything
- * else is a single image.
+ * a banked video carry the video's content_id, a frame_index and their
+ * position in seconds; anything else is a single image.
  */
-export function matchedItemFromMetadata(
+export function bankItemFromMetadata(
   bankContentId: number,
   metadata: unknown,
-): MatchedItem {
+): BankItem {
   if (typeof metadata === 'object' && metadata !== null) {
     const { content_id: contentId, json } = metadata as {
       content_id?: unknown;
       json?: unknown;
     };
-    const isFrame =
-      typeof json === 'object' &&
-      json !== null &&
-      typeof (json as { frame_index?: unknown }).frame_index === 'number';
-    if (isFrame && typeof contentId === 'string' && contentId !== '') {
-      return { type: 'video', contentId };
+    const frame =
+      typeof json === 'object' && json !== null
+        ? (json as { frame_index?: unknown; seconds?: unknown })
+        : undefined;
+    if (
+      typeof frame?.frame_index === 'number' &&
+      typeof contentId === 'string' &&
+      contentId !== ''
+    ) {
+      return {
+        item: { type: 'video', contentId },
+        ...(typeof frame.seconds === 'number' && Number.isFinite(frame.seconds)
+          ? { seconds: frame.seconds }
+          : {}),
+      };
     }
   }
-  return { type: 'image', bankContentId };
+  return { item: { type: 'image', bankContentId } };
 }
 
 // Scores that differ by less than this are a tie: sums of floating point
@@ -100,18 +126,22 @@ function itemKey(bank: string, item: MatchedItem) {
  */
 export function rankVideoMatches(
   matches: readonly FrameMatch[],
-  itemOf: (bank: string, bankContentId: number) => MatchedItem,
+  bankItemOf: (bank: string, bankContentId: number) => BankItem,
   maxDistance: number,
 ): VideoMatch[] {
   const groups = new Map<
     string,
-    { bank: string; item: MatchedItem; closestByFrame: Map<number, number> }
+    {
+      bank: string;
+      item: MatchedItem;
+      closestByFrame: Map<number, MatchedFrame>;
+    }
   >();
   for (const match of matches) {
     if (!(match.distance <= maxDistance)) {
       continue;
     }
-    const item = itemOf(match.bank, match.bankContentId);
+    const { item, seconds } = bankItemOf(match.bank, match.bankContentId);
     const key = itemKey(match.bank, item);
     let group = groups.get(key);
     if (group === undefined) {
@@ -119,25 +149,31 @@ export function rankVideoMatches(
       groups.set(key, group);
     }
     const previous = group.closestByFrame.get(match.queryFrame);
-    if (previous === undefined || match.distance < previous) {
-      group.closestByFrame.set(match.queryFrame, match.distance);
+    if (previous === undefined || match.distance < previous.distance) {
+      group.closestByFrame.set(match.queryFrame, {
+        querySeconds: match.querySeconds,
+        ...(seconds !== undefined ? { bankedSeconds: seconds } : {}),
+        distance: match.distance,
+      });
     }
   }
 
   return [...groups.entries()]
     .map(([key, { bank, item, closestByFrame }]) => {
-      const distances = [...closestByFrame.values()];
+      const frames = [...closestByFrame.values()].sort(
+        (a, b) => a.querySeconds - b.querySeconds,
+      );
       return {
         key,
         match: {
           bank,
           item,
-          score: distances.reduce(
-            (sum, distance) => sum + (1 - distance / maxDistance),
+          score: frames.reduce(
+            (sum, frame) => sum + (1 - frame.distance / maxDistance),
             0,
           ),
-          matchedFrames: distances.length,
-          closestDistance: Math.min(...distances),
+          frames,
+          closestDistance: Math.min(...frames.map((f) => f.distance)),
         },
       };
     })
@@ -224,11 +260,27 @@ function parseVideoFrames(body: unknown): VideoFrames {
 }
 
 /**
+ * HMA refused the video itself: an unsafe or unreachable URL, a file that is
+ * not a readable video (400), or one over HMA_VIDEO_MAX_BYTES (413). Trying
+ * again cannot help.
+ */
+export class VideoRejectedError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = 'VideoRejectedError';
+  }
+}
+
+/**
  * The key frames of the video at `url`, each with its CLIP embedding, as the
  * CLIP image's /v/frames selects them. A video whose frames are all junk
- * (black, colour bars, blur) has no frames and `noUsableFrames` set. Throws
- * when HMA fails, times out (HMA_VIDEO_TIMEOUT_MS) or answers with something
- * that is not a frame list.
+ * (black, colour bars, blur) has no frames and `noUsableFrames` set. Throws a
+ * VideoRejectedError when HMA refuses the video, and a plain Error when HMA
+ * fails, times out (HMA_VIDEO_TIMEOUT_MS) or answers with something that is
+ * not a frame list.
  */
 export async function selectVideoFrames(
   hma: HmaVideoClient,
@@ -241,6 +293,13 @@ export async function selectVideoFrames(
     handleResponseBody: 'as-json',
     timeoutMs: videoTimeoutMs(),
   });
+  if (response.status === 400 || response.status === 413) {
+    const { message } = (response.body ?? {}) as { message?: unknown };
+    throw new VideoRejectedError(
+      response.status,
+      typeof message === 'string' ? message : 'HMA could not use the video',
+    );
+  }
   if (!response.ok) {
     throw new Error(`Failed to select video frames: ${response.status}`);
   }
@@ -267,36 +326,39 @@ export async function findVideoMatches(
 
   const lookups = await Promise.all(
     frames.map(async (frame) =>
-      limit(async () =>
-        hma.lookupContent({
+      limit(async () => ({
+        querySeconds: frame.seconds,
+        lookup: await hma.lookupContent({
           signal: frame.clipFloat,
           signalType: 'clip_float',
           hmaBankIds,
         }),
-      ),
+      })),
     ),
   );
-  const matches: FrameMatch[] = lookups.flatMap((lookup, queryFrame) =>
-    hmaBankIds.flatMap((bank) => {
-      const bankMatches = getOwn(lookup, bank);
-      return (Array.isArray(bankMatches) ? bankMatches : []).flatMap(
-        (match) => {
-          const distance = parseDistance(match.distance);
-          return distance !== undefined &&
-            distance <= CLIP_MAX_DISTANCE &&
-            Number.isInteger(match.bank_content_id)
-            ? [
-                {
-                  queryFrame,
-                  bank,
-                  bankContentId: match.bank_content_id,
-                  distance,
-                },
-              ]
-            : [];
-        },
-      );
-    }),
+  const matches: FrameMatch[] = lookups.flatMap(
+    ({ querySeconds, lookup }, queryFrame) =>
+      hmaBankIds.flatMap((bank) => {
+        const bankMatches = getOwn(lookup, bank);
+        return (Array.isArray(bankMatches) ? bankMatches : []).flatMap(
+          (match) => {
+            const distance = parseDistance(match.distance);
+            return distance !== undefined &&
+              distance <= CLIP_MAX_DISTANCE &&
+              Number.isInteger(match.bank_content_id)
+              ? [
+                  {
+                    queryFrame,
+                    querySeconds,
+                    bank,
+                    bankContentId: match.bank_content_id,
+                    distance,
+                  },
+                ]
+              : [];
+          },
+        );
+      }),
   );
 
   // Read what each matched item belongs to once, however many frames hit it.
@@ -304,16 +366,13 @@ export async function findVideoMatches(
   const distinct = new Map<string, FrameMatch>(
     matches.map((m) => [itemKey(m.bank, m.bankContentId), m]),
   );
-  const items = new Map<string, MatchedItem>();
+  const items = new Map<string, BankItem>();
   await Promise.all(
     [...distinct].map(async ([key, { bank, bankContentId }]) =>
       limit(async () => {
         const content = await getBankContent(hma, bank, bankContentId);
         if (content !== undefined) {
-          items.set(
-            key,
-            matchedItemFromMetadata(bankContentId, content.metadata),
-          );
+          items.set(key, bankItemFromMetadata(bankContentId, content.metadata));
         }
       }),
     ),

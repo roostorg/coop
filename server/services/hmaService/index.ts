@@ -19,6 +19,7 @@ export type { HashBank } from './dbTypes.js';
 export { HashBankUserError } from './errors.js';
 export { HashBankService } from './hashBankService.js';
 export { isClipEmbedding } from './clip.js';
+export { VideoRejectedError } from './videoMatching.js';
 export type { VideoFrame, VideoFrames, VideoMatch } from './videoMatching.js';
 
 export type ContentType = 'photo' | 'video';
