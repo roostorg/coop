@@ -62,6 +62,6 @@ Once HMA is connected and hash banks are configured, the image hash signal is av
 
 ## See also
 
-- [HMA with CLIP](hma-clip.md) for optional semantic image matching
+- [HMA with CLIP](hma-clip.md) for optional semantic image matching, and [video matching](hma-clip-video.md) with the same image
 - [Automated Routing & Enforcement](../user/automated-enforcement.md) for more on building rules
 - [NCMEC CyberTipline](ncmec.md) for details on configuring your NCMEC integration

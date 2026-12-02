@@ -22,6 +22,7 @@
     "create-org": "tsc -p tsconfig.build.json && node --env-file-if-exists=.env ./build/bin/create-org-and-user.js",
     "get-invite": "tsc -p tsconfig.build.json && node --env-file-if-exists=.env ./build/bin/get-invite-token.js",
     "seed-clip-bank": "tsc -p tsconfig.build.json && node --env-file-if-exists=.env ./build/bin/seed-clip-bank.js",
+    "seed-video-bank": "tsc -p tsconfig.build.json && node --env-file-if-exists=.env ./build/bin/seed-video-bank.js",
     "recover-mrt-queue": "tsc -p tsconfig.build.json && node --env-file-if-exists=.env ./build/bin/recover-mrt-queue.js",
     "knip": "knip"
   },
