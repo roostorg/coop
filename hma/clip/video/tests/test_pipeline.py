@@ -7,6 +7,7 @@ import pytest
 from video.dedupe import DedupeConfig
 from video.frames import SamplingConfig
 from video.pipeline import (
+    DeadlineExceeded,
     KeptFrame,
     PipelineConfig,
     PipelineReport,
@@ -141,6 +142,11 @@ class TestSelectVideoFrames:
         video = scenes_video(tmp_path / "v.avi", [(1, 10), (2, 10)])
         with pytest.raises(ValueError, match="vectors"):
             select_video_frames(video, lambda images: [np.ones(4)], config())
+
+    def test_stops_once_the_deadline_has_passed(self, tmp_path):
+        video = scenes_video(tmp_path / "v.avi", [(1, 10), (2, 10)])
+        with pytest.raises(DeadlineExceeded):
+            select_video_frames(video, Embedder(), config(), deadline=0.0)
 
     def test_an_unreadable_file(self, tmp_path):
         with pytest.raises(ValueError):

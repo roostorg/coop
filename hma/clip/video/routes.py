@@ -6,6 +6,7 @@ GET|POST /v/frames returns a video's key frames with their clip_float embeddings
 import contextlib
 import hashlib
 import tempfile
+import time
 import typing as t
 from urllib.parse import urljoin
 
@@ -18,13 +19,21 @@ from PIL import Image
 from werkzeug.exceptions import HTTPException
 
 from .frames import UnreadableVideoError
-from .pipeline import PipelineConfig, PipelineReport, VideoFrames, select_video_frames
+from .pipeline import (
+    DeadlineExceeded,
+    PipelineConfig,
+    PipelineReport,
+    VideoFrames,
+    select_video_frames,
+)
 from .settings import env_value
 
 # Same default as HMA's MAX_REMOTE_FILE_SIZE for images; raise it with HMA_VIDEO_MAX_BYTES.
 DEFAULT_MAX_BYTES = 100 * 1024 * 1024
 MAX_REDIRECTS = 5
 FETCH_TIMEOUT_SECONDS = 30  # per connection attempt and per read, as HMA uses for images
+# Overall time for one request; Coop stops waiting after HMA_VIDEO_TIMEOUT_MS (5 min).
+DEFAULT_DEADLINE_SECONDS = 300
 CHUNK_BYTES = 64 * 1024
 
 bp = Blueprint("video", __name__, url_prefix="/v")
@@ -46,6 +55,16 @@ def register(app: Flask) -> None:
 
 def max_video_bytes() -> int:
     return env_value("HMA_VIDEO_MAX_BYTES", DEFAULT_MAX_BYTES, int)
+
+
+def request_deadline() -> float:
+    """When this request must stop working on the video, as a time.monotonic() value."""
+    return time.monotonic() + env_value("HMA_VIDEO_DEADLINE_SECONDS", DEFAULT_DEADLINE_SECONDS)
+
+
+def check_deadline(deadline: float) -> None:
+    if time.monotonic() > deadline:
+        abort(504, "The video took longer than HMA_VIDEO_DEADLINE_SECONDS")
 
 
 def clip_embed(images: t.Sequence[np.ndarray]) -> t.List[np.ndarray]:
@@ -77,20 +96,23 @@ def report_json(report: PipelineReport) -> t.Dict[str, t.Any]:
     }
 
 
-def select_frames(path: str) -> VideoFrames:
+def select_frames(path: str, deadline: float) -> VideoFrames:
     try:
-        result = select_video_frames(path, clip_embed, PipelineConfig.from_env())
+        result = select_video_frames(path, clip_embed, PipelineConfig.from_env(), deadline)
     except UnreadableVideoError:
         # The error names the temporary file, which means nothing to the caller.
         abort(400, "The file is not a readable video")
+    except DeadlineExceeded:
+        abort(504, "The video took longer than HMA_VIDEO_DEADLINE_SECONDS")
     # Counts only: the URL and the content are not logged.
     current_app.logger.info("video frames: %s", result.report.summary())
     return result
 
 
-def download(url: str, out: t.BinaryIO, max_bytes: int) -> None:
+def download(url: str, out: t.BinaryIO, max_bytes: int, deadline: float) -> None:
     """Download url into out. Redirects are followed by hand so each hop passes HMA's URL
-    checks (HMA_ALLOWED_HOSTNAMES)."""
+    checks (HMA_ALLOWED_HOSTNAMES). Failures that may pass (the server's 5xx, connection
+    errors, timeouts) answer 502 or 504, so the caller can retry them."""
     from OpenMediaMatch.blueprints.hashing import is_valid_url
 
     for _ in range(MAX_REDIRECTS + 1):
@@ -104,30 +126,36 @@ def download(url: str, out: t.BinaryIO, max_bytes: int) -> None:
                     url = urljoin(url, response.headers["location"])
                     continue
                 if not response.ok:
-                    abort(400, f"Failed to fetch URL: HTTP {response.status_code}")
+                    status = 502 if response.status_code >= 500 else 400
+                    abort(status, f"Failed to fetch URL: HTTP {response.status_code}")
                 length = response.headers.get("content-length", "")
                 if length.isdigit() and int(length) > max_bytes:
                     abort(413, "Video too large")
                 written = 0
                 for chunk in response.iter_content(CHUNK_BYTES):
+                    check_deadline(deadline)
                     written += len(chunk)
                     if written > max_bytes:
                         abort(413, "Video too large")
                     out.write(chunk)
                 out.flush()
                 return
+        except requests.Timeout as e:
+            abort(504, f"Failed to fetch URL: {e}")
+        except requests.ConnectionError as e:
+            abort(502, f"Failed to fetch URL: {e}")
         except requests.RequestException as e:
             abort(400, f"Failed to fetch URL: {e}")
     abort(400, "Too many redirects")
 
 
 @contextlib.contextmanager
-def received_video() -> t.Iterator[str]:
+def received_video(deadline: float) -> t.Iterator[str]:
     """A temporary copy of the request's video (`url` parameter or "video" upload)."""
     url = request.args.get("url", "")
     with tempfile.NamedTemporaryFile() as tmp:
         if url:
-            download(url, tmp, max_video_bytes())
+            download(url, tmp, max_video_bytes(), deadline)
         else:
             # Werkzeug answers 413 past this; the margin covers the multipart framing.
             request.max_content_length = max_video_bytes() + 64 * 1024
@@ -149,8 +177,9 @@ def sha256_of(path: str) -> str:
 
 @bp.route("/frames", methods=["GET", "POST"])
 def frames():
-    with received_video() as path:
-        result = select_frames(path)
+    deadline = request_deadline()
+    with received_video(deadline) as path:
+        result = select_frames(path, deadline)
     return frames_json(result)
 
 
@@ -202,8 +231,9 @@ def bank_video(bank_name: str):
     bank = get_bank(bank_name)
     if not bank:
         abort(404, f"bank '{bank_name}' not found")
-    with received_video() as path:
-        result = select_frames(path)
+    deadline = request_deadline()
+    with received_video(deadline) as path:
+        result = select_frames(path, deadline)
         content_id = sha256_of(path)
     if not result.frames:
         abort(422, "The video has no usable frames, so nothing was added")
@@ -223,7 +253,11 @@ def bank_video(bank_name: str):
             added.append((item_id, frame))
     except Exception:
         for item_id, _ in added:
-            remove_frame(bank_name, item_id)
+            try:
+                remove_frame(bank_name, item_id)
+            except Exception:
+                # Keep removing the rest; the original error is raised below.
+                current_app.logger.exception("could not remove banked frame %d", item_id)
         raise
 
     current_app.logger.info("video banked: %d frames", len(added))

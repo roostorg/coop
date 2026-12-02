@@ -1,6 +1,7 @@
 """From a video file to its key frames: sample, drop junk, drop duplicates, then cap.
 Streams through the video; embeddings come from a function the caller passes in.
 """
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, List, Optional, Sequence
@@ -85,19 +86,29 @@ class VideoFrames:
     report: PipelineReport
 
 
+class DeadlineExceeded(TimeoutError):
+    """Selecting the frames took longer than the caller's deadline."""
+
+
 def select_video_frames(
-    path, embed: EmbedFn, config: Optional[PipelineConfig] = None
+    path, embed: EmbedFn, config: Optional[PipelineConfig] = None, deadline: Optional[float] = None
 ) -> VideoFrames:
-    """The key frames of a video with their embeddings, and a report of what was dropped."""
+    """The key frames of a video with their embeddings, and a report of what was dropped.
+    `deadline` (a time.monotonic() value) is checked between steps, not during one."""
     config = config or PipelineConfig.from_env()
     report = PipelineReport()
     deduper = FrameDeduper(config.dedupe)
     kept: List[KeptFrame] = []
     pending = []  # (index, seconds, quality, image) of frames waiting for their embeddings
 
+    def check_deadline():
+        if deadline is not None and time.monotonic() > deadline:
+            raise DeadlineExceeded("selecting the video's frames took too long")
+
     def flush():
         if not pending:
             return
+        check_deadline()
         vectors = embed([image for *_, image in pending])
         if len(vectors) != len(pending):
             raise ValueError(f"embed returned {len(vectors)} vectors for {len(pending)} frames")
@@ -109,8 +120,9 @@ def select_video_frames(
             kept.append(KeptFrame(index, seconds, vector, quality))
         pending.clear()
 
-    groups = sample_frame_groups(Path(path), config.sampling)
+    groups = sample_frame_groups(Path(path), config.sampling)  # detects scenes now
     for selected in iter_selected_frames(groups, config.quality, report.quality):
+        check_deadline()
         if deduper.pixel_duplicate(thumbnail(selected.frame.image, config.dedupe.thumbnail_size)):
             report.pixel_duplicates += 1
             continue

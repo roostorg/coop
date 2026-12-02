@@ -216,11 +216,30 @@ class TestUrl:
         assert client.get("/v/frames", query_string={"url": "https://videos.example/v"}).status_code == 413
 
     @pytest.mark.parametrize(
-        "response", [FakeResponse(status=404), requests.ConnectionError("refused"), requests.Timeout("slow")]
+        "response, status",
+        [
+            (FakeResponse(status=404), 400),  # the video is not there: retrying cannot help
+            (FakeResponse(status=503), 502),  # the rest may pass, so the caller can retry
+            (requests.ConnectionError("refused"), 502),
+            (requests.Timeout("slow"), 504),
+        ],
     )
-    def test_a_failed_fetch_is_a_bad_request(self, client, fetches, response):
+    def test_a_failed_fetch_says_whether_it_may_pass(self, client, fetches, response, status):
         fetches.responses = [response]
-        assert client.get("/v/frames", query_string={"url": "https://videos.example/v"}).status_code == 400
+        assert client.get("/v/frames", query_string={"url": "https://videos.example/v"}).status_code == status
+
+    def test_a_download_past_the_deadline_stops(self, client, three_scenes, fetches, monkeypatch):
+        monkeypatch.setenv("HMA_VIDEO_DEADLINE_SECONDS", "0.000001")
+        fetches.responses = [FakeResponse(three_scenes)]
+        response = client.get("/v/frames", query_string={"url": "https://videos.example/v"})
+        assert response.status_code == 504
+        assert "HMA_VIDEO_DEADLINE_SECONDS" in response.get_json()["message"]
+
+
+class TestDeadline:
+    def test_selection_past_the_deadline_stops(self, client, three_scenes, monkeypatch):
+        monkeypatch.setenv("HMA_VIDEO_DEADLINE_SECONDS", "0.000001")
+        assert upload(client, three_scenes).status_code == 504
 
 
 def test_to_clip_float_is_little_endian_float32_hex():
@@ -244,9 +263,10 @@ def test_a_frame_embeds_as_the_same_frame_hashed_as_an_image():
 class FakeBanks:
     """HMA's bank storage, in memory: one bank, BANK, whose items are listed in `items`."""
 
-    def __init__(self, fail_after=None):
+    def __init__(self, fail_after=None, fail_removing=None):
         self.items = {}
         self.fail_after = fail_after
+        self.fail_removing = fail_removing
 
     def get_bank(self, name):
         return {"name": name} if name == "BANK" else None
@@ -259,6 +279,8 @@ class FakeBanks:
         return item_id
 
     def remove_frame(self, bank_name, item_id):
+        if item_id == self.fail_removing:
+            raise RuntimeError("could not remove")
         assert self.items.pop(item_id)[0] == bank_name
 
 
@@ -332,6 +354,14 @@ class TestBank:
         response = bank_upload(client, three_scenes)
         assert response.status_code == 500
         assert fake.items == {}
+
+    def test_a_failed_removal_does_not_stop_the_rest(self, client, three_scenes, monkeypatch):
+        fake = FakeBanks(fail_after=2, fail_removing=100)
+        monkeypatch.setattr(routes, "get_bank", fake.get_bank)
+        monkeypatch.setattr(routes, "add_frame", fake.add_frame)
+        monkeypatch.setattr(routes, "remove_frame", fake.remove_frame)
+        assert bank_upload(client, three_scenes).status_code == 500
+        assert list(fake.items) == [100]  # only the frame that could not be removed is left
 
     def test_needs_a_video(self, client, banks):
         response = client.post("/v/bank/BANK")
