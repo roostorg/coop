@@ -1,20 +1,11 @@
 /**
- * Semantic video matching against HMA's CLIP banks: asks the CLIP image for a
- * video's key frames, looks each frame up, and ranks the banked videos (and
- * images) they matched. See docs/integrations/hma-clip.md.
- *
- * A video is a set of key frames, each with a CLIP embedding. Every frame is
- * looked up on its own, and the matches are grouped by what the matched bank
- * item belongs to: a banked video (all its frames share the video's
- * content_id) or a banked image (one item, a video of one frame). Within a
- * group, each query frame counts once, at its closest match, so a long static
- * shot cannot outweigh the rest of the video, and the group's score is the sum
- * of (1 - distance / maxDistance) over its query frames. A score near N
- * means about N query frames matched closely; a frame at the cutoff adds
- * nothing.
+ * Semantic video matching with HMA's CLIP image: key frames, per-frame
+ * lookups, and ranking of the banked videos and images they match. See
+ * docs/integrations/hma-clip.md.
  */
 
 import pLimit from 'p-limit';
+import { FormData } from 'undici';
 
 import type { Dependencies } from '../../iocContainer/index.js';
 import { getOwn } from '../../utils/misc.js';
@@ -74,11 +65,7 @@ export interface VideoMatch {
   closestDistance: number;
 }
 
-/**
- * What a bank item belongs to, from the metadata HMA stores with it. Frames of
- * a banked video carry the video's content_id, a frame_index and their
- * position in seconds; anything else is a single image.
- */
+/** Reads a bank item's metadata: a frame of a banked video, or an image. */
 export function bankItemFromMetadata(
   bankContentId: number,
   metadata: unknown,
@@ -108,8 +95,7 @@ export function bankItemFromMetadata(
   return { item: { type: 'image', bankContentId } };
 }
 
-// Scores that differ by less than this are a tie: sums of floating point
-// terms can differ in the last bit depending on the order they are added in.
+// Float sums can differ in the last bit, so closer scores count as a tie.
 const SCORE_TOLERANCE = 1e-9;
 
 function itemKey(bank: string, item: MatchedItem) {
@@ -119,10 +105,9 @@ function itemKey(bank: string, item: MatchedItem) {
 }
 
 /**
- * Groups frame matches by the bank item they belong to and ranks the groups:
- * highest score first, then the closest single frame, then by bank and item so
- * the order never depends on the order of the input. Matches beyond
- * maxDistance are ignored.
+ * Groups frame matches by banked video (or image), counting each query frame
+ * once at its closest match. Score: sum of (1 - distance / maxDistance).
+ * Ranked by score, then closest frame, then name.
  */
 export function rankVideoMatches(
   matches: readonly FrameMatch[],
@@ -190,7 +175,7 @@ export function rankVideoMatches(
     .map(({ match }) => match);
 }
 
-/** How the video operations reach HMA: through the HMA service's own client. */
+/** The HMA service's client, passed in by HmaService. */
 export interface HmaVideoClient {
   fetchHTTP: Dependencies['fetchHTTP'];
   hmaServiceUrl: string;
@@ -201,12 +186,10 @@ export interface HmaVideoClient {
   }) => Promise<LookupResponse>;
 }
 
-// Selecting a video's frames decodes it and runs CLIP on CPU, which can take
-// minutes for a long video. Operators can change this with HMA_VIDEO_TIMEOUT_MS.
+// Frame selection can take minutes for a long video; see HMA_VIDEO_TIMEOUT_MS.
 const DEFAULT_VIDEO_TIMEOUT_MS = 5 * 60_000;
 
-// Frame lookups (and bank item reads) in flight at once for one video, so a
-// video with many frames does not flood HMA.
+// Requests in flight at once per video, so long videos do not flood HMA.
 const VIDEO_LOOKUP_CONCURRENCY = 8;
 
 function videoTimeoutMs(): number {
@@ -223,10 +206,7 @@ function videoTimeoutMs(): number {
   return value;
 }
 
-/**
- * The frame list /v/frames answers with, checked field by field, since
- * every embedding in it is later sent to HMA as a lookup.
- */
+/** Validates the /v/frames answer, whose embeddings are later sent to HMA. */
 function parseVideoFrames(body: unknown): VideoFrames {
   const { frames, report } = (body ?? {}) as {
     frames?: unknown;
@@ -259,11 +239,7 @@ function parseVideoFrames(body: unknown): VideoFrames {
   };
 }
 
-/**
- * HMA refused the video itself: an unsafe or unreachable URL, a file that is
- * not a readable video (400), or one over HMA_VIDEO_MAX_BYTES (413). Trying
- * again cannot help.
- */
+/** HMA refused the video itself (400, 413, 422), so retrying cannot help. */
 export class VideoRejectedError extends Error {
   constructor(
     readonly status: number,
@@ -274,14 +250,19 @@ export class VideoRejectedError extends Error {
   }
 }
 
-/**
- * The key frames of the video at `url`, each with its CLIP embedding, as the
- * CLIP image's /v/frames selects them. A video whose frames are all junk
- * (black, colour bars, blur) has no frames and `noUsableFrames` set. Throws a
- * VideoRejectedError when HMA refuses the video, and a plain Error when HMA
- * fails, times out (HMA_VIDEO_TIMEOUT_MS) or answers with something that is
- * not a frame list.
- */
+const REJECTED_STATUSES = [400, 413, 422];
+
+function throwIfRejected(response: { status: number; body?: unknown }) {
+  if (REJECTED_STATUSES.includes(response.status)) {
+    const { message } = (response.body ?? {}) as { message?: unknown };
+    throw new VideoRejectedError(
+      response.status,
+      typeof message === 'string' ? message : 'HMA could not use the video',
+    );
+  }
+}
+
+/** The key frames of the video at `url`, with their CLIP embeddings. */
 export async function selectVideoFrames(
   hma: HmaVideoClient,
   url: string,
@@ -293,27 +274,14 @@ export async function selectVideoFrames(
     handleResponseBody: 'as-json',
     timeoutMs: videoTimeoutMs(),
   });
-  if (response.status === 400 || response.status === 413) {
-    const { message } = (response.body ?? {}) as { message?: unknown };
-    throw new VideoRejectedError(
-      response.status,
-      typeof message === 'string' ? message : 'HMA could not use the video',
-    );
-  }
+  throwIfRejected(response);
   if (!response.ok) {
     throw new Error(`Failed to select video frames: ${response.status}`);
   }
   return parseVideoFrames(response.body);
 }
 
-/**
- * Finds the banked videos and images that a video's key frames match, best
- * first (see rankVideoMatches). Each frame is looked up in the given banks
- * only, and only matches within cosine distance 0.10 count. A matched item
- * that has since been deleted from its bank is skipped.
- * @param hmaBankIds HMA names of the banks to look in
- * @param frames The video's key frames, from selectVideoFrames
- */
+/** The banked videos and images in `hmaBankIds` that `frames` match, best first. */
 export async function findVideoMatches(
   hma: HmaVideoClient,
   hmaBankIds: string[],
@@ -385,10 +353,7 @@ export async function findVideoMatches(
   );
 }
 
-/**
- * A bank item with the metadata HMA stores for it, or undefined if the item no
- * longer exists.
- */
+/** A bank item with its metadata, or undefined if it was deleted. */
 async function getBankContent(
   hma: HmaVideoClient,
   bankName: string,
@@ -407,4 +372,46 @@ async function getBankContent(
     throw new Error(`Failed to read bank content: ${response.status}`);
   }
   return response.body as { metadata?: unknown };
+}
+
+/** A video added to a bank: the SHA-256 it is banked under, and its frames. */
+export interface BankedVideo {
+  contentId: string;
+  /** One bank item per kept frame, in video order. */
+  items: { id: number; index: number; seconds: number }[];
+}
+
+/** Adds a video's key frames to a bank, one item per frame (all or none). */
+export async function addVideoToBank(
+  hma: HmaVideoClient,
+  hmaBankName: string,
+  video: Blob,
+  fileName?: string,
+): Promise<BankedVideo> {
+  const formData = new FormData();
+  formData.append('video', video, fileName ?? 'video');
+  const query = fileName
+    ? `?${new URLSearchParams({ file_name: fileName }).toString()}`
+    : '';
+  const response = await hma.fetchHTTP({
+    url: `${hma.hmaServiceUrl}/v/bank/${encodeURIComponent(hmaBankName)}${query}`,
+    isUntrustedUrl: false,
+    method: 'post',
+    // undici adds the multipart boundary itself when serializing the FormData.
+    body: formData,
+    handleResponseBody: 'as-json',
+    timeoutMs: videoTimeoutMs(),
+  });
+  throwIfRejected(response);
+  if (!response.ok) {
+    throw new Error(`Failed to add the video to the bank: ${response.status}`);
+  }
+  const { content_id: contentId, items } = (response.body ?? {}) as {
+    content_id?: unknown;
+    items?: unknown;
+  };
+  if (typeof contentId !== 'string' || !Array.isArray(items)) {
+    throw new Error('HMA returned a malformed answer for the banked video');
+  }
+  return { contentId, items: items as BankedVideo['items'] };
 }

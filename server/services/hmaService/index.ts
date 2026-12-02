@@ -20,7 +20,12 @@ export { HashBankUserError } from './errors.js';
 export { HashBankService } from './hashBankService.js';
 export { isClipEmbedding } from './clip.js';
 export { VideoRejectedError } from './videoMatching.js';
-export type { VideoFrame, VideoFrames, VideoMatch } from './videoMatching.js';
+export type {
+  BankedVideo,
+  VideoFrame,
+  VideoFrames,
+  VideoMatch,
+} from './videoMatching.js';
 
 export type ContentType = 'photo' | 'video';
 
@@ -1101,6 +1106,20 @@ export class HmaService {
       this.videoClient(),
       hmaBankIds,
       frames,
+    );
+  }
+
+  /** Adds a video's key frames to a bank; see videoMatching.ts. */
+  async addVideoToBank(
+    hmaBankName: string,
+    video: Blob,
+    fileName?: string,
+  ): Promise<videoMatching.BankedVideo> {
+    return videoMatching.addVideoToBank(
+      this.videoClient(),
+      hmaBankName,
+      video,
+      fileName,
     );
   }
 

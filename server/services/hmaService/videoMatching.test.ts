@@ -2,6 +2,7 @@ import { vi, type Mock } from 'vitest';
 
 import type { LookupResponse } from './index.js';
 import {
+  addVideoToBank,
   bankItemFromMetadata,
   findVideoMatches,
   rankVideoMatches,
@@ -485,5 +486,83 @@ describe('findVideoMatches', () => {
     }));
     await findVideoMatches(client, BANKS, frames);
     expect(mostInFlight).toBe(8);
+  });
+});
+
+describe('addVideoToBank', () => {
+  const VIDEO = new Blob(['video bytes'], { type: 'video/mp4' });
+  const BANKED = {
+    content_id: 'sha',
+    items: [
+      { id: 7, index: 0, seconds: 0.5 },
+      { id: 8, index: 30, seconds: 3 },
+    ],
+    report: { kept: 2 },
+  };
+
+  it('uploads the video to /v/bank and returns its banked frames', async () => {
+    const { client, fetchHTTP } = fakeHma({
+      '/v/bank/COOP_ORG1_A': ok(BANKED),
+    });
+    expect(
+      await addVideoToBank(client, 'COOP_ORG1_A', VIDEO, 'clip one.mp4'),
+    ).toEqual({ contentId: 'sha', items: BANKED.items });
+
+    const [request] = fetchHTTP.mock.calls.map(
+      (c) =>
+        c[0] as {
+          url: string;
+          method: string;
+          body: FormData;
+          timeoutMs?: number;
+        },
+    );
+    expect(request.method).toBe('post');
+    expect(new URL(request.url).searchParams.get('file_name')).toBe(
+      'clip one.mp4',
+    );
+    expect(request.timeoutMs).toBe(5 * 60_000);
+    const uploaded = request.body.get('video') as File;
+    expect(uploaded.name).toBe('clip one.mp4');
+    expect(await uploaded.text()).toBe('video bytes');
+  });
+
+  it('sends no file name when none is given', async () => {
+    const { client, fetchHTTP } = fakeHma({
+      '/v/bank/COOP_ORG1_A': ok(BANKED),
+    });
+    await addVideoToBank(client, 'COOP_ORG1_A', VIDEO);
+    const [request] = requestsTo(fetchHTTP, '/v/bank/');
+    expect(new URL(request.url).search).toBe('');
+  });
+
+  it.each([400, 413, 422])(
+    'throws a VideoRejectedError when HMA refuses the video (%i)',
+    async (status) => {
+      const { client } = fakeHma({
+        '/v/bank/COOP_ORG1_A': fail(status, { message: 'no usable frames' }),
+      });
+      await expect(
+        addVideoToBank(client, 'COOP_ORG1_A', VIDEO),
+      ).rejects.toMatchObject({
+        name: 'VideoRejectedError',
+        status,
+        message: 'no usable frames',
+      });
+    },
+  );
+
+  it('throws a plain error when the bank is missing in HMA', async () => {
+    const { client } = fakeHma({ '/v/bank/COOP_ORG1_A': fail(404) });
+    await expect(addVideoToBank(client, 'COOP_ORG1_A', VIDEO)).rejects.toThrow(
+      'Failed to add the video to the bank: 404',
+    );
+  });
+
+  it('throws on a malformed answer', async () => {
+    const { client } = fakeHma({ '/v/bank/COOP_ORG1_A': ok({ items: [] }) });
+    await expect(addVideoToBank(client, 'COOP_ORG1_A', VIDEO)).rejects.toThrow(
+      'malformed',
+    );
   });
 });
