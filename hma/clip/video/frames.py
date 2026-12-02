@@ -1,9 +1,5 @@
-"""Decode a video and choose candidate frames to embed.
-
-Scene cuts are found with PySceneDetect (OpenCV backend). Each scene is then
-sampled at most every `max_frame_gap_seconds`, taking the midpoint of each
-slice, so scene-aware sampling and uniform sampling are the same code path:
-with the detector set to "none" the whole video is a single scene.
+"""Decode a video and choose candidate frames: scene cuts (PySceneDetect), then at most
+one slice per max_frame_gap_seconds within each scene.
 """
 import math
 from dataclasses import dataclass
@@ -21,28 +17,15 @@ SCENE_DETECTORS = ("content", "adaptive", "none")
 class UnreadableVideoError(ValueError):
     """The file cannot be opened or has no usable frame rate or frame count."""
 
-# Detector sensitivity used when none is given. The adaptive value is lower than
-# PySceneDetect's own 3.0 because it found more of the cuts in real clips spliced at
-# known positions (see the evidence linked in __init__.py). Revisit with dissolves or another
-# frame rate.
+# Adaptive 2.0 (below PySceneDetect's 3.0) found more real cuts in the evaluation.
 DEFAULT_SCENE_THRESHOLDS = {"content": 27.0, "adaptive": 2.0}
 
 
 @dataclass(frozen=True)
 class SamplingConfig:
-    """
-    How candidate frames are chosen.
-
-    scene_detector: "adaptive" compares the colour/brightness change between frames
-        with its neighbours (fewer false cuts on fast motion), "content" flags a cut
-        when that change is large on its own, "none" skips detection (uniform sampling).
-    scene_threshold: detector sensitivity (lower finds more cuts); None uses
-        DEFAULT_SCENE_THRESHOLDS for the detector (2.0 for "adaptive", 27.0 for "content").
-    min_scene_seconds: shortest allowed scene. PySceneDetect counts this in frames,
-        so it is given in seconds here to behave the same at any frame rate.
-    max_frame_gap_seconds: longest gap between sampled frames inside a scene.
-    candidate_window_seconds: how far either side of a slice's midpoint to also offer frames,
-        so that a quality filter can pick the sharpest; 0 offers the midpoint only.
+    """How candidate frames are chosen. scene_detector: "adaptive", "content" or "none"
+    (uniform); scene_threshold None uses DEFAULT_SCENE_THRESHOLDS; candidate_window_seconds:
+    neighbours offered around each slice's midpoint so the sharpest can be kept.
     """
 
     scene_detector: str = "adaptive"
@@ -65,9 +48,7 @@ class SamplingConfig:
 
     @classmethod
     def from_env(cls) -> "SamplingConfig":
-        """Read HMA_VIDEO_SCENE_DETECTOR, HMA_VIDEO_SCENE_THRESHOLD,
-        HMA_VIDEO_MIN_SCENE_SECONDS, HMA_VIDEO_MAX_FRAME_GAP_SECONDS and
-        HMA_VIDEO_CANDIDATE_WINDOW_SECONDS; unset or empty values keep the defaults."""
+        """Settings from HMA_VIDEO_* variables; unset or empty keeps the default."""
         defaults = cls()
         return cls(
             scene_detector=env_value("HMA_VIDEO_SCENE_DETECTOR", defaults.scene_detector, str).lower(),
@@ -109,9 +90,7 @@ def probe_video(path) -> VideoInfo:
 
 
 def detect_scenes(path, info: VideoInfo, config: SamplingConfig) -> List[Tuple[int, int]]:
-    """Scenes as (start_frame, end_frame) ranges, end exclusive, covering the video.
-
-    A video with no detected cut (or with detection off) is one scene."""
+    """Scenes as (start, end) frame ranges, end exclusive; no cut means one scene."""
     whole_video = [(0, info.frame_count)]
     if config.scene_detector == "none":
         return whole_video
@@ -161,12 +140,7 @@ def candidate_frame_groups(
     max_frame_gap_seconds: float,
     window_seconds: float,
 ) -> List[List[int]]:
-    """
-    The candidate frames of each slice: its midpoint and the frames within window_seconds
-    either side, never leaving the slice. Groups are disjoint and in increasing order, so a
-    quality filter can choose one frame per slice. With a window of 0 each group is the
-    midpoint alone.
-    """
+    """Candidate frames of each slice: its midpoint and neighbours within window_seconds."""
     window = max(0, round(window_seconds * fps))
     groups = []
     for first, end, midpoint in _slices(scenes, fps, max_frame_gap_seconds):
@@ -175,13 +149,7 @@ def candidate_frame_groups(
 
 
 def iter_frames(path, indices: Iterable[int], fps: float) -> Iterator[SampledFrame]:
-    """
-    Decode the frames at `indices`, one at a time, in increasing order.
-
-    Frames are yielded lazily so a long video is never held in memory. If the file
-    ends earlier than its reported frame count, decoding stops and the missing
-    frames are simply not yielded.
-    """
+    """Decode the frames at `indices` lazily, in order; stops early if the file ends."""
     cap = cv2.VideoCapture(str(path))
     try:
         if not cap.isOpened():
@@ -202,11 +170,7 @@ def iter_frames(path, indices: Iterable[int], fps: float) -> Iterator[SampledFra
 
 
 def iter_frame_groups(path, groups: Sequence[Sequence[int]], fps: float) -> Iterator[List[SampledFrame]]:
-    """
-    Decode the frames of each group, one group at a time. `groups` must be disjoint and in
-    increasing order, as candidate_frame_groups returns them. A group none of whose frames
-    could be decoded (the file ended early) is skipped.
-    """
+    """Decode the frames of each group lazily; groups with no decodable frame are skipped."""
     frames = iter_frames(path, [index for group in groups for index in group], fps)
     pending = next(frames, None)
     for group in groups:

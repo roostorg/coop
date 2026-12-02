@@ -1,9 +1,4 @@
-"""Tests for video.pipeline, on synthetic videos with a stand-in embedding function.
-
-A scene is one textured picture held for a while, so it is static (all its frames repeat)
-and different scenes differ completely. The stand-in embedding is the frame's tiny grayscale
-picture, so equal pictures embed equally and different ones are far apart.
-"""
+"""Tests for video.pipeline, on synthetic videos with a stand-in embedding."""
 
 import cv2
 import numpy as np

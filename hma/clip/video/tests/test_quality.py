@@ -1,10 +1,4 @@
-"""Tests for video.quality, using synthetic frames.
-
-Real footage is replaced by frames of random coloured blocks plus fine noise (sharp, with
-large-scale structure like a real scene, and with a sharpness that falls with blur much as
-real frames do: about 1,500, then 55 at 0.4% blur and 10 at 0.8%) and blurred copies of
-them; junk is built directly (flat colours, colour bars).
-"""
+"""Tests for video.quality, on synthetic sharp, blurred and junk frames."""
 
 import cv2
 import numpy as np

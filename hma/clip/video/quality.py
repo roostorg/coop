@@ -1,16 +1,5 @@
-"""Score frames for low information and pick the best candidate of each slice.
-
-A frame is "junk" when it is flat (black, white or a solid colour), a set of vertical
-bars (colour bars, test patterns) or blurry. Everything is measured on a small grayscale
-copy of the frame, so the checks are cheap and do not depend on the video's resolution.
-
-Blur is handled by choosing, rather than rejecting: for every slice of a video the
-sampler offers a few neighbouring frames, and the sharpest one that is not junk is kept.
-A slice with no usable frame is dropped. A video in which every slice is dropped yields no
-frames at all, and the report says so, so that a caller can tell the user.
-
-This module is self-contained (apart from the frame type) so it can move into a package
-of its own later.
+"""Drop junk frames (flat, colour bars, blurry) and keep the sharpest usable frame of each
+slice. Measured on a small grayscale copy, so it does not depend on resolution.
 """
 from collections import Counter
 from dataclasses import dataclass, field
@@ -29,17 +18,7 @@ BLURRY = "blurry"
 
 @dataclass(frozen=True)
 class QualityConfig:
-    """
-    Thresholds, all measured on a grayscale copy `analysis_width` pixels wide (0-255 scale).
-    256 is close to the 224 pixels CLIP looks at, so blur too fine to survive that
-    resizing is not penalised. How the defaults were chosen is linked in __init__.py.
-
-    flat_std_max: a frame whose brightness varies less than this is flat.
-    bars_row_diff_max: a frame whose rows are nearly identical (mean absolute difference
-        between adjacent rows below this) is vertical bars. Real footage has some
-        vertical change almost everywhere.
-    blur_min: a frame whose Laplacian variance (edge sharpness) is below this is blurry.
-    """
+    """Junk thresholds, measured on a gray copy analysis_width pixels wide (0-255)."""
 
     analysis_width: int = 256
     flat_std_max: float = 5.0
@@ -55,9 +34,7 @@ class QualityConfig:
 
     @classmethod
     def from_env(cls) -> "QualityConfig":
-        """Read HMA_VIDEO_QUALITY_ANALYSIS_WIDTH, HMA_VIDEO_FLAT_STD_MAX,
-        HMA_VIDEO_BARS_ROW_DIFF_MAX and HMA_VIDEO_BLUR_MIN; unset or empty values keep the
-        defaults."""
+        """Settings from HMA_VIDEO_* variables; unset or empty keeps the default."""
         defaults = cls()
         return cls(
             analysis_width=env_value("HMA_VIDEO_QUALITY_ANALYSIS_WIDTH", defaults.analysis_width, int),
@@ -141,13 +118,7 @@ def iter_selected_frames(
     config: Optional[QualityConfig] = None,
     report: Optional[QualityReport] = None,
 ) -> Iterator[SelectedFrame]:
-    """
-    Yield the sharpest usable frame of each group (the neighbouring candidates of one slice).
-
-    A group with only junk frames is dropped and counted in `report`, which is filled in as
-    the groups are consumed. Frames are handled one group at a time, so a long video can be
-    streamed through without holding its frames in memory.
-    """
+    """The sharpest usable frame of each group; all-junk groups are counted in `report`."""
     config = config or QualityConfig()
     report = report if report is not None else QualityReport()
 

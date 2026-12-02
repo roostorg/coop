@@ -1,16 +1,5 @@
-"""Remove redundant frames of one video, and thin what is left evenly if a cap is set.
-
-A long static shot gives many near-identical frames; keeping all of them only inflates the
-index and makes that shot count for more than it should when the matched frames are added
-up into a score. Frames are compared in two steps, cheapest first:
-
-1. tiny grayscale thumbnails, before any embedding is computed, so an obviously repeated
-   frame never costs an embedding;
-2. the embeddings of the frames that passed, by cosine distance.
-
-In both steps the first frame of a group of near-duplicates wins, and each frame is compared
-with every frame kept so far, so duplicates need not be adjacent. This module is
-self-contained so it can move into a package of its own later.
+"""Drop near-duplicate frames (by thumbnail before embedding, then by embedding) and thin
+what is left evenly if a cap is set.
 """
 from dataclasses import dataclass
 from typing import List, Optional, Sequence, TypeVar
@@ -25,13 +14,7 @@ T = TypeVar("T")
 
 @dataclass(frozen=True)
 class DedupeConfig:
-    """
-    pixel_diff_max: frames whose thumbnails differ by less than this (mean absolute
-        difference of 0-255 grayscale values) are duplicates and are not embedded at all.
-    embedding_distance_max: frames whose embeddings are closer than this (cosine distance)
-        are duplicates.
-    thumbnail_size: side of the square grayscale thumbnail the first step compares.
-    """
+    """Duplicate thresholds: thumbnail pixel difference and embedding cosine distance."""
 
     pixel_diff_max: float = 2.0
     embedding_distance_max: float = 0.02
@@ -45,8 +28,7 @@ class DedupeConfig:
 
     @classmethod
     def from_env(cls) -> "DedupeConfig":
-        """Read HMA_VIDEO_DEDUPE_PIXEL_DIFF_MAX and HMA_VIDEO_DEDUPE_EMBEDDING_DISTANCE_MAX;
-        unset or empty values keep the defaults."""
+        """Settings from HMA_VIDEO_* variables; unset or empty keeps the default."""
         defaults = cls()
         return cls(
             pixel_diff_max=env_value("HMA_VIDEO_DEDUPE_PIXEL_DIFF_MAX", defaults.pixel_diff_max),
@@ -84,13 +66,7 @@ class _Rows:
 
 
 class FrameDeduper:
-    """
-    Decides, frame by frame and in video order, which frames repeat an earlier one.
-
-    Both checks record a frame the first time they see something new, so call them once per
-    frame, in order. The thumbnail check remembers every frame that got past it; the
-    embedding check remembers only the frames it kept.
-    """
+    """Decides, frame by frame in video order, which frames repeat an earlier one."""
 
     def __init__(self, config: Optional[DedupeConfig] = None):
         self.config = config or DedupeConfig()
@@ -123,12 +99,7 @@ class FrameDeduper:
 
 
 def thin_evenly(items: Sequence[T], max_items: Optional[int]) -> List[T]:
-    """
-    At most max_items of `items`, spread evenly over the sequence and including the first
-    and last. `items` are the frames kept after de-duplication, in video order, so spreading
-    over them spreads over the distinct content of the video, not over the clock: a long
-    static shot is one item and is not allowed to use up the cap. None means no cap.
-    """
+    """At most max_items of `items`, spread evenly and including both ends; None means all."""
     if max_items is None or len(items) <= max_items:
         return list(items)
     if max_items < 1:

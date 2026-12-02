@@ -12,26 +12,19 @@ import SignalBase, {
   type SignalResult,
 } from './SignalBase.js';
 
-// At most this many matched frames are reported for the best match, the
-// closest ones, so the details stay short however long the video is.
+// The closest frames of the best match reported, however long the video.
 const MAX_REPORTED_FRAMES = 10;
 
-/**
- * Where the best match was found, stored in the condition result's
- * matchedValue (as JSON) so reviewers can see it next to the score.
- */
+/** Where the best match was found, stored as JSON in matchedValue. */
 export interface VideoClipMatchDetails {
-  /** Every selected bank that matched at least one frame, by display name. */
+  /** Display names of the banks with any match. */
   matchedBanks: string[];
   bestMatch: {
     bank: string;
-    /** A banked video, by the SHA-256 it was banked under, or an image. */
+    /** A banked video (by its SHA-256) or an image. */
     item: { type: 'video'; contentId: string } | { type: 'image' };
     matchedFrames: number;
-    /**
-     * The closest matched frames, in video order: `at` is the position in
-     * the submitted video and `bankedAt` in the banked video, in seconds.
-     */
+    /** Seconds into the submitted (`at`) and banked (`bankedAt`) video. */
     frames: { at: number; bankedAt?: number; distance: number }[];
   };
 }
@@ -106,10 +99,7 @@ export default class VideoClipMatchSignal extends SignalBase<
     return SignalPricingStructureType.FREE;
   }
 
-  /**
-   * The signal is listed everywhere, but only works where the operator has
-   * deployed HMA with CLIP and set HMA_CLIP_ENABLED.
-   */
+  /** Listed everywhere, but only works with HMA_CLIP_ENABLED. */
   override async getDisabledInfo() {
     return this.hmaService.isClipEnabled()
       ? { disabled: false as const }
@@ -128,11 +118,7 @@ export default class VideoClipMatchSignal extends SignalBase<
     return true;
   }
 
-  /**
-   * The most expensive built-in signal: HMA downloads and decodes the video
-   * and runs CLIP on its key frames before any lookup, so rules evaluate it
-   * after cheaper conditions.
-   */
+  /** Frame selection is costly, so rules evaluate this after cheaper conditions. */
   override getCost() {
     return 100;
   }
@@ -169,8 +155,7 @@ export default class VideoClipMatchSignal extends SignalBase<
     // The banks are already loaded and cached by the execution service.
     const banks = matchingValues as unknown as HashBank[];
 
-    // Each of these is a case where no score can be determined, so retrying
-    // cannot help. They are expected, so they do not mark the span as failed.
+    // No score is possible and retrying cannot help; expected, so no span error.
     if (banks.length === 0) {
       throw makeSignalPermanentError('No hash banks were selected', {
         detail: 'This signal needs at least one hash bank to compare with.',
@@ -191,9 +176,7 @@ export default class VideoClipMatchSignal extends SignalBase<
       });
     }
 
-    // Any other error from HMA (it is down, or timed out) is deliberately not
-    // caught: it is not a reason to say there is no match, and the engine may
-    // retry it.
+    // Other HMA errors are not a "no match"; let the engine retry them.
     const { frames } = await this.hmaService
       .selectVideoFrames(url)
       .catch((error: unknown) => {

@@ -1,8 +1,4 @@
-/**
- * Reads the details the VIDEO_CLIP_MATCH signal stores in a condition
- * result's matchedValue (see VideoClipMatch.ts on the server), so the
- * condition can say where in the video it matched.
- */
+/** Reads and formats the match details VIDEO_CLIP_MATCH stores in matchedValue. */
 
 export interface VideoMatchDetails {
   matchedBanks: string[];
@@ -65,10 +61,7 @@ export function formatVideoTime(seconds: number): string {
     : `${minutes}:${secs}`;
 }
 
-/**
- * One line per reported frame: where in the submitted video it matched and,
- * for a banked video, where in that video.
- */
+/** One line per reported frame, with its time in both videos. */
 export function describeMatchedFrames(details: VideoMatchDetails): string[] {
   return details.bestMatch.frames.map((frame) =>
     frame.bankedAt === undefined

@@ -1,13 +1,5 @@
-"""From a video file to the frames that represent it.
-
-Runs the steps in order and streams through the video, so a long one is never held in
-memory: sample candidate frames per slice (frames.py), keep the sharpest usable frame of each
-slice (quality.py), drop frames that repeat an earlier one by thumbnail and then by embedding
-(dedupe.py), and finally thin the result evenly if a cap is set.
-
-Embeddings are computed by a function the caller passes in, so this module does not depend on
-how they are made (routes.py uses the CLIP model HMA hashes images with). The function
-receives decoded frames (BGR arrays, as OpenCV returns them) and returns one vector per frame.
+"""From a video file to its key frames: sample, drop junk, drop duplicates, then cap.
+Streams through the video; embeddings come from a function the caller passes in.
 """
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -25,13 +17,8 @@ EmbedFn = Callable[[Sequence[np.ndarray]], Sequence[np.ndarray]]
 
 @dataclass(frozen=True)
 class PipelineConfig:
-    """
-    sampling, quality, dedupe: the settings of those steps.
-    max_frames: cap on the frames kept per video; None (the default) means no cap, because
-        a fixed cap would silently drop frames of long videos. When set, the frames are
-        thinned evenly after de-duplication, so it limits what is returned, not the work:
-        embedding cost grows with the video's length either way.
-    embed_batch_size: frames sent to the embedding function at once.
+    """Settings of every step. max_frames: optional cap, None by default, applied after
+    de-duplication.
     """
 
     sampling: SamplingConfig = field(default_factory=SamplingConfig)
@@ -48,8 +35,7 @@ class PipelineConfig:
 
     @classmethod
     def from_env(cls) -> "PipelineConfig":
-        """Every step's settings from the environment, plus HMA_VIDEO_MAX_FRAMES (unset, empty
-        or 0 means no cap) and HMA_VIDEO_EMBED_BATCH_SIZE."""
+        """Settings from HMA_VIDEO_* variables; unset, empty or 0 HMA_VIDEO_MAX_FRAMES means no cap."""
         defaults = cls()
         return cls(
             sampling=SamplingConfig.from_env(),
@@ -102,13 +88,7 @@ class VideoFrames:
 def select_video_frames(
     path, embed: EmbedFn, config: Optional[PipelineConfig] = None
 ) -> VideoFrames:
-    """
-    The frames that represent one video, with their embeddings and a report.
-
-    Raises ValueError if the file cannot be read or `embed` returns the wrong number of
-    vectors. A video whose frames are all junk returns no frames, and the report says so
-    (`report.no_usable_frames`).
-    """
+    """The key frames of a video with their embeddings, and a report of what was dropped."""
     config = config or PipelineConfig.from_env()
     report = PipelineReport()
     deduper = FrameDeduper(config.dedupe)

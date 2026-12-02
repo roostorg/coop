@@ -1,8 +1,4 @@
-"""Tests for video.frames, using small synthetic videos generated on the fly.
-
-Each video is a sequence of flat colour blocks, so a scene cut is an unambiguous
-colour change and the expected frame positions can be worked out by hand.
-"""
+"""Tests for video.frames, on small synthetic videos of flat colour blocks."""
 
 import inspect
 import random
