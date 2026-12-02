@@ -23,7 +23,7 @@ on:
         required: false
         type: string
       release:
-        description: 'Version of the draft release to prepare (e.g. 1.4.0): builds the images from this commit and attaches their SBOMs to the draft. Publish the draft afterwards to tag these images. Leave blank otherwise.'
+        description: 'Version of the draft release to prepare (x.y.z, e.g. 1.4.0): builds the images from this commit and attaches their SBOMs to the draft. Publish the draft afterwards to tag these images. Leave blank otherwise.'
         required: false
         type: string
 
@@ -47,6 +47,8 @@ env:
   # release is the highest stable semver tag (see the `latest` step); main ->
   # `edge` + sha; manual dispatch -> sha (+ optional `version`), and from a
   # tag also its version tags and, if it's the highest release, `latest`.
+  # Preparing a release (`release` input) adds only sha; publishing it adds the
+  # version tags to those images.
   # Use `github.event.inputs` since `inputs` is unset on push/release.
   TAGS: |
     type=sha,prefix=
@@ -98,17 +100,16 @@ jobs:
             echo "::error::Set either version or release, not both."
             exit 1
           fi
-          if ! printf '%s' "$RELEASE" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
-            echo "::error::Invalid release input. Expected semver like 1.2.3 or 1.2.3-alpha, without a v."
+          if ! printf '%s' "$RELEASE" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::Invalid release input. Expected x.y.z, like 1.2.3, without a v."
             exit 1
           fi
-          case "$GITHUB_REF" in
-            refs/heads/main | refs/heads/release/*) ;;
-            *)
-              echo "::error::Prepare a release from main or a release/* branch."
-              exit 1
-              ;;
-          esac
+          # Release Drafter keeps only main's draft and removes its SBOMs when
+          # main moves.
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Prepare a release from main."
+            exit 1
+          fi
 
       # Releases and version backfills report under the release tag in the
       # `release` channel; everything else under its own ref as `edge`.
@@ -206,32 +207,37 @@ jobs:
         run: |
           images="coop-server coop-worker coop-client coop-migrations"
           assets=$(gh api "repos/$GH_REPO/releases/$RELEASE_ID/assets" --jq '.[].name')
+          recover="See \"If publishing fails\" in docs/development/releases.md."
           found=0
           for image in $images; do
             if grep -qxF "$image-$TAG.cdx.json" <<< "$assets"; then
               found=$((found + 1))
             fi
           done
+          if [ "$found" = 0 ] && grep -q '\.cdx\.json$' <<< "$assets"; then
+            echo "::error::$TAG has SBOMs attached, but none for $TAG: the draft's tag changed after it was prepared. Nothing was tagged. $recover"
+            exit 1
+          fi
           if [ "$found" = 0 ]; then
             echo "::warning::$TAG has no SBOMs attached, so its images are built now and the release won't carry SBOMs. Prepare releases before publishing them; see docs/development/releases.md."
             echo "prepared=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [ "$found" != 4 ]; then
-            echo "::error::$TAG has SBOMs for only $found of the 4 images."
+            echo "::error::$TAG has SBOMs for only $found of the 4 images. Nothing was tagged. $recover"
             exit 1
           fi
           digests='{}'
           for image in $images; do
             gh release download "$TAG" --pattern "$image-$TAG.cdx.json" --output sbom.json --clobber
             ref=$(jq -r --arg base "$IMAGE_BASE/$image@" '[.metadata.component.properties[]? | select(.name == "aquasecurity:trivy:RepoDigest") | .value | select(startswith($base))][0] // empty' sbom.json)
-            if [ -z "$ref" ]; then
-              echo "::error::The $image SBOM attached to $TAG doesn't name a $IMAGE_BASE/$image digest."
+            if ! grep -Eq '@sha256:[0-9a-f]{64}$' <<< "$ref"; then
+              echo "::error::The $image SBOM attached to $TAG doesn't name a $IMAGE_BASE/$image digest. Nothing was tagged. $recover"
               exit 1
             fi
             revision=$(docker buildx imagetools inspect "$ref" --format '{{json .Image}}' | jq -r '.["linux/amd64"].config.Labels["org.opencontainers.image.revision"] // empty')
             if [ "$revision" != "$GITHUB_SHA" ]; then
-              echo "::error::The $image SBOM attached to $TAG describes $ref, built from ${revision:-an unknown commit}, but $TAG is $GITHUB_SHA. Nothing was tagged."
+              echo "::error::The $image SBOM attached to $TAG describes $ref, built from ${revision:-an unknown commit}, but $TAG is $GITHUB_SHA. Nothing was tagged. $recover"
               exit 1
             fi
             digests=$(jq -c --arg image "$image" --arg digest "${ref#*@}" '.[$image] = $digest' <<< "$digests")
@@ -525,9 +531,9 @@ jobs:
           pattern: sbom-*
           path: sboms
 
-      # The draft is Release Drafter's for this branch. Publishing creates its
-      # tag at the branch head, so the SBOMs match only while the branch
-      # doesn't move; Release Drafter removes them when it does.
+      # The draft is Release Drafter's for main. Publishing creates its tag at
+      # the head of main, so the SBOMs match only while main doesn't move;
+      # Release Drafter removes them when it does.
       - name: Attach SBOMs to the draft release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -539,7 +545,7 @@ jobs:
             echo "::error::Tag $VERSION already exists."
             exit 1
           fi
-          ids=$(gh api --paginate "repos/$GH_REPO/releases" --jq ".[] | select(.draft and .target_commitish == \"$BRANCH\") | .id")
+          ids=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.draft) | [.id, .target_commitish] | @tsv' | jq -Rr --arg branch "$BRANCH" 'split("\t") | select(.[1] == $branch) | .[0]')
           if [ "$(grep -c . <<< "$ids")" != 1 ]; then
             echo "::error::Expected one draft release targeting $BRANCH, found $(grep -c . <<< "$ids")."
             exit 1
@@ -550,10 +556,15 @@ jobs:
             exit 1
           fi
           gh api -X PATCH "repos/$GH_REPO/releases/$ids" -f tag_name="$VERSION" -f name="Coop $VERSION" --silent
+          # SBOMs from an earlier preparation may carry another version's name.
+          gh api "repos/$GH_REPO/releases/$ids/assets" --jq '.[] | select(.name | endswith(".cdx.json")) | .id' |
+            while read -r asset; do
+              gh api -X DELETE "repos/$GH_REPO/releases/assets/$asset"
+            done
           for dir in sboms/sbom-*; do
             mv "$dir/sbom.cdx.json" "sboms/${dir#sboms/sbom-}-$VERSION.cdx.json"
           done
-          gh release upload "$VERSION" sboms/*.cdx.json --clobber
+          gh release upload "$VERSION" sboms/*.cdx.json
 
   # Tags the images of a prepared release and scans them under its tag.
   promote:

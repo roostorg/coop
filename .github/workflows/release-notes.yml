@@ -43,11 +43,10 @@ jobs:
           commitish: main
           publish: false
 
-      # The draft's SBOMs describe images built from the previous head of
-      # main, which publishing would no longer tag. Preparing the release
-      # again attaches new ones.
+      # Release Drafter has reset the draft's tag, and after a merge the SBOMs
+      # describe images built from an earlier head of main, which publishing
+      # would no longer tag. Preparing the release again attaches new ones.
       - name: Remove outdated SBOMs from the draft
-        if: github.event_name == 'pull_request_target'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
