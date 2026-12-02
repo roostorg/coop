@@ -1,7 +1,9 @@
-"""Tests for video.routes: the /v/frames routes on a bare Flask app, with a stand-in
-embedding and remote fetches served from memory. One test runs the real CLIP model, to check
-that a video frame gets the same clip_float as the frame hashed as an image."""
+"""Tests for video.routes on a bare Flask app, with a stand-in embedding and fetches
+served from memory; one test runs the real CLIP model.
+"""
 
+import hashlib
+import inspect
 import io
 
 import cv2
@@ -29,7 +31,9 @@ def fake_embed(images):
 
 def make_app(**config):
     app = Flask(__name__)
-    app.config.update({"ROLE_HASHER": True, "ALLOWED_HOSTNAMES": set(), **config})
+    app.config.update(
+        {"ROLE_HASHER": True, "ROLE_CURATOR": True, "ALLOWED_HOSTNAMES": set(), **config}
+    )
     routes.register(app)
     return app
 
@@ -106,8 +110,17 @@ def fetches(monkeypatch):
 
 
 class TestRegister:
-    def test_routes_are_only_served_when_hma_hashes(self, three_scenes):
+    def test_frames_are_only_served_when_hma_hashes(self, three_scenes):
         assert upload(make_app(ROLE_HASHER=False).test_client(), three_scenes).status_code == 404
+
+    def test_banking_is_only_served_when_hma_curates(self, three_scenes):
+        client = make_app(ROLE_CURATOR=False).test_client()
+        response = client.post(
+            "/v/bank/B",
+            data={"video": (io.BytesIO(three_scenes), "v.avi")},
+            content_type="multipart/form-data",
+        )
+        assert response.status_code == 404
 
 
 class TestUpload:
@@ -226,3 +239,131 @@ def test_a_frame_embeds_as_the_same_frame_hashed_as_an_image():
     clip_float = routes.to_clip_float(from_video)
     assert len(clip_float) == 4096
     assert np.allclose(np.frombuffer(bytes.fromhex(clip_float), dtype="<f4"), from_image, atol=1e-5)
+
+
+class FakeBanks:
+    """HMA's bank storage, in memory: one bank, BANK, whose items are listed in `items`."""
+
+    def __init__(self, fail_after=None):
+        self.items = {}
+        self.fail_after = fail_after
+
+    def get_bank(self, name):
+        return {"name": name} if name == "BANK" else None
+
+    def add_frame(self, bank, clip_float, metadata):
+        if self.fail_after is not None and len(self.items) >= self.fail_after:
+            raise RuntimeError("storage failed")
+        item_id = len(self.items) + 100
+        self.items[item_id] = (bank["name"], clip_float, metadata)
+        return item_id
+
+    def remove_frame(self, bank_name, item_id):
+        assert self.items.pop(item_id)[0] == bank_name
+
+
+@pytest.fixture
+def banks(monkeypatch):
+    fake = FakeBanks()
+    monkeypatch.setattr(routes, "get_bank", fake.get_bank)
+    monkeypatch.setattr(routes, "add_frame", fake.add_frame)
+    monkeypatch.setattr(routes, "remove_frame", fake.remove_frame)
+    return fake
+
+
+def bank_upload(client, data, bank="BANK", query=None):
+    return client.post(
+        f"/v/bank/{bank}",
+        query_string=query or {},
+        data={"video": (io.BytesIO(data), "v.avi")},
+        content_type="multipart/form-data",
+    )
+
+
+class TestBank:
+    def test_adds_each_kept_frame_with_metadata_naming_the_video(self, client, three_scenes, banks):
+        response = bank_upload(client, three_scenes, query={"file_name": "clip.avi"})
+        assert response.status_code == 201
+        body = response.get_json()
+        sha = hashlib.sha256(three_scenes).hexdigest()
+        assert body["content_id"] == sha
+        assert body["items"] == [
+            {"id": 100, "index": 5, "seconds": 0.5},
+            {"id": 101, "index": 15, "seconds": 1.5},
+            {"id": 102, "index": 25, "seconds": 2.5},
+        ]
+        assert body["report"]["kept"] == 3
+        bank, clip_float, metadata = banks.items[101]
+        assert bank == "BANK"
+        assert len(clip_float) == 64 * 8  # fake_embed's 64 floats, as hex
+        assert metadata == {
+            "content_id": sha,
+            "json": {"frame_index": 15, "seconds": 1.5, "file_name": "clip.avi"},
+        }
+
+    def test_leaves_out_the_file_name_when_none_is_given(self, client, three_scenes, banks):
+        bank_upload(client, three_scenes)
+        assert "file_name" not in banks.items[100][2]["json"]
+
+    def test_fetches_a_video_by_url(self, client, three_scenes, banks, fetches):
+        fetches.responses = [FakeResponse(three_scenes)]
+        response = client.post("/v/bank/BANK", query_string={"url": "https://videos.example/v.avi"})
+        assert response.status_code == 201
+        assert len(banks.items) == 3
+
+    def test_an_unknown_bank_is_not_found(self, client, three_scenes, banks):
+        response = bank_upload(client, three_scenes, bank="NOPE")
+        assert response.status_code == 404
+        assert banks.items == {}
+
+    def test_a_video_of_only_junk_adds_nothing(self, client, tmp_path, banks):
+        flat = np.full((360, 640, 3), 0, np.uint8)
+        with open(write_video(tmp_path / "black.avi", [flat] * 30), "rb") as f:
+            response = bank_upload(client, f.read())
+        assert response.status_code == 422
+        assert "no usable frames" in response.get_json()["message"]
+        assert banks.items == {}
+
+    def test_a_failure_removes_the_frames_already_added(self, client, three_scenes, monkeypatch):
+        fake = FakeBanks(fail_after=2)
+        monkeypatch.setattr(routes, "get_bank", fake.get_bank)
+        monkeypatch.setattr(routes, "add_frame", fake.add_frame)
+        monkeypatch.setattr(routes, "remove_frame", fake.remove_frame)
+        response = bank_upload(client, three_scenes)
+        assert response.status_code == 500
+        assert fake.items == {}
+
+    def test_needs_a_video(self, client, banks):
+        response = client.post("/v/bank/BANK")
+        assert response.status_code == 400
+        assert "url query parameter" in response.get_json()["message"]
+
+    def test_a_file_that_is_not_a_video_is_a_bad_request(self, client, banks):
+        assert bank_upload(client, b"not a video").status_code == 400
+        assert banks.items == {}
+
+
+def test_the_hma_internals_used_for_banking_have_the_expected_shape():
+    """add_frame, get_bank and remove_frame call HMA internals, which a new HMA release
+    could change; this fails first if it does."""
+    curation = pytest.importorskip("OpenMediaMatch.blueprints.curation")
+    from OpenMediaMatch.schemas.curation import BankedContentMetadata
+    from OpenMediaMatch.storage.postgres.impl import DefaultOMMStore
+
+    assert list(inspect.signature(curation._bank_add_signals).parameters) == [
+        "bank",
+        "signal_type_to_signal_str",
+        "metadata",
+        "note",
+    ]
+    metadata = BankedContentMetadata(**{"content_id": "abc", "json": {"frame_index": 1}})
+    assert metadata.model_dump(by_alias=True, exclude_none=True) == {
+        "content_id": "abc",
+        "json": {"frame_index": 1},
+    }
+    assert list(inspect.signature(DefaultOMMStore.get_bank).parameters) == ["self", "name"]
+    assert list(inspect.signature(DefaultOMMStore.bank_remove_content).parameters) == [
+        "self",
+        "bank_name",
+        "content_id",
+    ]
