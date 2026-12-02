@@ -2,9 +2,12 @@
 # Happy-path smoke test for an HMA with the optional CLIP signal.
 #
 # Adds one image to a temporary bank, then checks that edited copies of it match
-# (with a score between 0.90 and 1.00) and that different images do not. The
-# images are the fixtures in hma/clip/fixtures, uploaded as files, so the test
-# needs no internet access and gives the same scores every run. Prints each
+# (with a score between 0.90 and 1.00) and that different images do not. Then
+# sends a short video to /v/frames and checks that it keeps one frame per scene,
+# drops the black second as junk, and that the frame of the banked scene matches
+# the image while the other frames do not. The images and the video are the
+# fixtures in hma/clip/fixtures, uploaded as files, so the test needs no
+# internet access and gives the same scores every run. Prints each
 # command it runs and a results table, exits nonzero on failure, and deletes the
 # temporary bank on exit.
 #
@@ -106,4 +109,41 @@ done
 echo >&2
 [ "$FAILED" -eq 0 ] || fail "at least one image did not behave as expected (see the table)"
 
-echo "PASS: HMA hashes, indexes and matches with CLIP as expected"
+echo "+ curl -F video=@fixtures/video/scenes.avi $BASE/v/frames" >&2
+FRAMES=$(curl -fsS --max-time 900 -F "video=@$FIXTURES/video/scenes.avi" "$BASE/v/frames") \
+  || fail "/v/frames failed (is HMA built from hma/clip/Dockerfile with the video routes?)"
+# One line per kept frame: seconds and clip_float. Fails unless the report is as expected.
+KEPT=$(echo "$FRAMES" | python3 -c "
+import json,sys
+body=json.load(sys.stdin); frames=body['frames']; report=body['report']
+assert len(frames) == 3, 'expected 3 frames, got %d: %s' % (len(frames), report)
+assert report['junk_frames'].get('flat', 0) > 0 and not report['no_usable_frames'], report
+assert all(len(f['clip_float']) == 4096 for f in frames), 'a clip_float is not 4096 characters'
+for f in frames: print(f['seconds'], f['clip_float'])
+") || fail "/v/frames returned something unexpected (see above)"
+echo "  3 frames kept, the black second dropped as junk" >&2
+
+echo "+ look up each kept frame in the bank holding bank/scene.jpg" >&2
+printf '\n  %-9s %-9s %-7s %s\n' second expected score result >&2
+FAILED=0
+FIRST=1
+while read -r seconds clip_float; do
+  # Only the first frame shows the banked scene.
+  [ "$FIRST" -eq 1 ] && expect=match || expect=none
+  FIRST=0
+  OUTCOME=$(lookup "$clip_float" | python3 -c "
+import json,sys
+m=json.load(sys.stdin).get('$BANK')
+score=1-min(float(x['distance']) for x in m) if m else None
+ok=(score is not None and score >= 0.90) if '$expect' == 'match' else score is None
+print('%s|%s' % (('%.3f' % score) if score is not None else '-', 'ok' if ok else 'FAIL'))
+") || exit 1
+  IFS='|' read -r score verdict <<<"$OUTCOME"
+  [ "$expect" = "match" ] && expected="match" || expected="no match"
+  printf '  %-9s %-9s %-7s %s\n' "$seconds" "$expected" "$score" "$verdict" >&2
+  [ "$verdict" = "ok" ] || FAILED=1
+done <<<"$KEPT"
+echo >&2
+[ "$FAILED" -eq 0 ] || fail "at least one video frame did not behave as expected (see the table)"
+
+echo "PASS: HMA hashes, indexes and matches images and video frames with CLIP as expected"
