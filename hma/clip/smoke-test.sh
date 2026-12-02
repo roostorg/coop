@@ -5,7 +5,8 @@
 # (with a score between 0.90 and 1.00) and that different images do not. Then
 # sends a short video to /v/frames and checks that it keeps one frame per scene,
 # drops the black second as junk, and that the frame of the banked scene matches
-# the image while the other frames do not. The images and the video are the
+# the image while the other frames do not, and banks the video, checking the
+# metadata HMA stores with each frame. The images and the video are the
 # fixtures in hma/clip/fixtures, uploaded as files, so the test needs no
 # internet access and gives the same scores every run. Prints each
 # command it runs and a results table, exits nonzero on failure, and deletes the
@@ -141,5 +142,26 @@ while read -r seconds clip_float; do
 done <<<"$KEPT"
 echo >&2
 [ "$FAILED" -eq 0 ] || fail "at least one video frame did not behave as expected (see the table)"
+
+echo "+ curl -F video=@fixtures/video/scenes.avi $BASE/v/bank/$BANK?file_name=scenes.avi" >&2
+BANKED=$(curl -fsS --max-time 900 -F "video=@$FIXTURES/video/scenes.avi" "$BASE/v/bank/$BANK?file_name=scenes.avi") \
+  || fail "/v/bank failed"
+# The id of the first banked frame, after checking the answer names the video by its SHA-256.
+FIRST_ITEM=$(echo "$BANKED" | python3 -c "
+import hashlib,json,sys
+body=json.load(sys.stdin)
+sha=hashlib.sha256(open('$FIXTURES/video/scenes.avi','rb').read()).hexdigest()
+assert body['content_id'] == sha, 'content_id is not the video SHA-256: %s' % body
+assert len(body['items']) == 3, 'expected 3 banked frames: %s' % body
+print(body['items'][0]['id'])
+") || fail "/v/bank returned something unexpected (see above)"
+echo "+ curl $BASE/c/bank/$BANK/content/$FIRST_ITEM" >&2
+curl -fsS "$BASE/c/bank/$BANK/content/$FIRST_ITEM" | python3 -c "
+import json,sys
+meta=json.load(sys.stdin).get('metadata') or {}
+assert len(meta.get('content_id', '')) == 64, 'no video content_id in the metadata: %s' % meta
+assert meta.get('json', {}).get('frame_index') == 1 and meta['json'].get('file_name') == 'scenes.avi', meta
+" || fail "HMA did not store the frame metadata that Coop groups matches by"
+echo "  3 frames banked, each naming the video and its frame" >&2
 
 echo "PASS: HMA hashes, indexes and matches images and video frames with CLIP as expected"
