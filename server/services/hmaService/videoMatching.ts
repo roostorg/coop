@@ -8,8 +8,10 @@ import pLimit from 'p-limit';
 import { FormData } from 'undici';
 
 import type { Dependencies } from '../../iocContainer/index.js';
+import { safeGetEnvInt } from '../../iocContainer/utils.js';
 import { getOwn } from '../../utils/misc.js';
 import { CLIP_MAX_DISTANCE, isClipEmbedding, parseDistance } from './clip.js';
+import { HmaRequestError } from './errors.js';
 import type { LookupResponse } from './index.js';
 
 /** A key frame of a query video, as /v/frames returns it. */
@@ -17,12 +19,6 @@ export interface VideoFrame {
   index: number;
   seconds: number;
   clipFloat: string;
-}
-
-/** A video's key frames, and whether every candidate frame was junk. */
-export interface VideoFrames {
-  frames: VideoFrame[];
-  noUsableFrames: boolean;
 }
 
 /** One bank item that one query frame matched. */
@@ -37,7 +33,7 @@ export interface FrameMatch {
 }
 
 /** What a matched bank item belongs to. */
-export type MatchedItem =
+type MatchedItem =
   | { type: 'video'; contentId: string }
   | { type: 'image'; bankContentId: number };
 
@@ -49,7 +45,7 @@ export interface BankItem {
 }
 
 /** A query frame that matched an item, at its closest match. */
-export interface MatchedFrame {
+interface MatchedFrame {
   querySeconds: number;
   /** Where in the banked video it matched; absent for an image. */
   bankedSeconds?: number;
@@ -106,13 +102,12 @@ function itemKey(bank: string, item: MatchedItem) {
 
 /**
  * Groups frame matches by banked video (or image), counting each query frame
- * once at its closest match. Score: sum of (1 - distance / maxDistance).
- * Ranked by score, then closest frame, then name.
+ * once at its closest match. Score: sum of (1 - distance / 0.10). Ranked by
+ * score, then closest frame, then name. Matches of unknown items are skipped.
  */
 export function rankVideoMatches(
   matches: readonly FrameMatch[],
-  bankItemOf: (bank: string, bankContentId: number) => BankItem,
-  maxDistance: number,
+  bankItemOf: (bank: string, bankContentId: number) => BankItem | undefined,
 ): VideoMatch[] {
   const groups = new Map<
     string,
@@ -123,10 +118,11 @@ export function rankVideoMatches(
     }
   >();
   for (const match of matches) {
-    if (!(match.distance <= maxDistance)) {
+    const bankItem = bankItemOf(match.bank, match.bankContentId);
+    if (bankItem === undefined) {
       continue;
     }
-    const { item, seconds } = bankItemOf(match.bank, match.bankContentId);
+    const { item, seconds } = bankItem;
     const key = itemKey(match.bank, item);
     let group = groups.get(key);
     if (group === undefined) {
@@ -154,7 +150,7 @@ export function rankVideoMatches(
           bank,
           item,
           score: frames.reduce(
-            (sum, frame) => sum + (1 - frame.distance / maxDistance),
+            (sum, frame) => sum + (1 - frame.distance / CLIP_MAX_DISTANCE),
             0,
           ),
           frames,
@@ -186,78 +182,49 @@ export interface HmaVideoClient {
   }) => Promise<LookupResponse>;
 }
 
-// Frame selection can take minutes for a long video; see HMA_VIDEO_TIMEOUT_MS.
-const DEFAULT_VIDEO_TIMEOUT_MS = 5 * 60_000;
+// Frame selection can take minutes for a long video.
+const videoTimeoutMs = () => safeGetEnvInt('HMA_VIDEO_TIMEOUT_MS', 5 * 60_000);
 
 // Requests in flight at once per video, so long videos do not flood HMA.
 const VIDEO_LOOKUP_CONCURRENCY = 8;
 
-function videoTimeoutMs(): number {
-  const raw = process.env.HMA_VIDEO_TIMEOUT_MS;
-  if (raw === undefined || raw.trim() === '') {
-    return DEFAULT_VIDEO_TIMEOUT_MS;
-  }
-  const value = Number(raw);
-  if (!Number.isInteger(value) || value < 1) {
-    throw new Error(
-      'HMA_VIDEO_TIMEOUT_MS must be a positive whole number of milliseconds',
-    );
-  }
-  return value;
-}
-
 /** Validates the /v/frames answer, whose embeddings are later sent to HMA. */
-function parseVideoFrames(body: unknown): VideoFrames {
-  const { frames, report } = (body ?? {}) as {
-    frames?: unknown;
-    report?: { no_usable_frames?: unknown };
-  };
+function parseVideoFrames(body: unknown): VideoFrame[] {
+  const { frames } = (body ?? {}) as { frames?: unknown };
   if (!Array.isArray(frames)) {
     throw new Error('HMA returned no frame list for the video');
   }
-  return {
-    frames: frames.map((frame: unknown) => {
-      const {
-        index,
-        seconds,
-        clip_float: clipFloat,
-      } = (frame ?? {}) as {
-        index?: unknown;
-        seconds?: unknown;
-        clip_float?: unknown;
-      };
-      if (
-        !Number.isInteger(index) ||
-        typeof seconds !== 'number' ||
-        !isClipEmbedding(clipFloat)
-      ) {
-        throw new Error('HMA returned a malformed video frame');
-      }
-      return { index: index as number, seconds, clipFloat };
-    }),
-    noUsableFrames: report?.no_usable_frames === true,
-  };
+  return frames.map((frame: unknown) => {
+    const {
+      index,
+      seconds,
+      clip_float: clipFloat,
+    } = (frame ?? {}) as {
+      index?: unknown;
+      seconds?: unknown;
+      clip_float?: unknown;
+    };
+    if (
+      !Number.isInteger(index) ||
+      typeof seconds !== 'number' ||
+      !isClipEmbedding(clipFloat)
+    ) {
+      throw new Error('HMA returned a malformed video frame');
+    }
+    return { index: index as number, seconds, clipFloat };
+  });
 }
 
-/** HMA refused the video itself (400, 413, 422), so retrying cannot help. */
-export class VideoRejectedError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-    this.name = 'VideoRejectedError';
-  }
-}
-
-const REJECTED_STATUSES = [400, 413, 422];
-
-function throwIfRejected(response: { status: number; body?: unknown }) {
-  if (REJECTED_STATUSES.includes(response.status)) {
+/** Throws an HmaRequestError for a non-OK answer, with HMA's own message if it gave one. */
+function throwUnlessOk(
+  response: { ok: boolean; status: number; body?: unknown },
+  fallbackMessage: string,
+) {
+  if (!response.ok) {
     const { message } = (response.body ?? {}) as { message?: unknown };
-    throw new VideoRejectedError(
+    throw new HmaRequestError(
+      typeof message === 'string' ? message : fallbackMessage,
       response.status,
-      typeof message === 'string' ? message : 'HMA could not use the video',
     );
   }
 }
@@ -266,7 +233,7 @@ function throwIfRejected(response: { status: number; body?: unknown }) {
 export async function selectVideoFrames(
   hma: HmaVideoClient,
   url: string,
-): Promise<VideoFrames> {
+): Promise<VideoFrame[]> {
   const response = await hma.fetchHTTP({
     url: `${hma.hmaServiceUrl}/v/frames?url=${encodeURIComponent(url)}`,
     isUntrustedUrl: false,
@@ -274,10 +241,7 @@ export async function selectVideoFrames(
     handleResponseBody: 'as-json',
     timeoutMs: videoTimeoutMs(),
   });
-  throwIfRejected(response);
-  if (!response.ok) {
-    throw new Error(`Failed to select video frames: ${response.status}`);
-  }
+  throwUnlessOk(response, 'Failed to select video frames');
   return parseVideoFrames(response.body);
 }
 
@@ -330,9 +294,9 @@ export async function findVideoMatches(
   );
 
   // Read what each matched item belongs to once, however many frames hit it.
-  const itemKey = (bank: string, id: number) => `${bank}/${id}`;
-  const distinct = new Map<string, FrameMatch>(
-    matches.map((m) => [itemKey(m.bank, m.bankContentId), m]),
+  const contentKey = (bank: string, id: number) => `${bank}/${id}`;
+  const distinct = new Map(
+    matches.map((m) => [contentKey(m.bank, m.bankContentId), m] as const),
   );
   const items = new Map<string, BankItem>();
   await Promise.all(
@@ -346,10 +310,8 @@ export async function findVideoMatches(
     ),
   );
 
-  return rankVideoMatches(
-    matches.filter((m) => items.has(itemKey(m.bank, m.bankContentId))),
-    (bank, id) => items.get(itemKey(bank, id))!,
-    CLIP_MAX_DISTANCE,
+  return rankVideoMatches(matches, (bank, id) =>
+    items.get(contentKey(bank, id)),
   );
 }
 
@@ -368,9 +330,7 @@ async function getBankContent(
   if (response.status === 404) {
     return undefined;
   }
-  if (!response.ok) {
-    throw new Error(`Failed to read bank content: ${response.status}`);
-  }
+  throwUnlessOk(response, 'Failed to read bank content');
   return response.body as { metadata?: unknown };
 }
 
@@ -402,10 +362,7 @@ export async function addVideoToBank(
     handleResponseBody: 'as-json',
     timeoutMs: videoTimeoutMs(),
   });
-  throwIfRejected(response);
-  if (!response.ok) {
-    throw new Error(`Failed to add the video to the bank: ${response.status}`);
-  }
+  throwUnlessOk(response, 'Failed to add the video to the bank');
   const { content_id: contentId, items } = (response.body ?? {}) as {
     content_id?: unknown;
     items?: unknown;

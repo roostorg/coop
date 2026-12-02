@@ -16,16 +16,10 @@ import * as videoMatching from './videoMatching.js';
 
 // Export types for external use
 export type { HashBank } from './dbTypes.js';
-export { HashBankUserError } from './errors.js';
+export { HashBankUserError, HmaRequestError } from './errors.js';
 export { HashBankService } from './hashBankService.js';
 export { isClipEmbedding } from './clip.js';
-export { VideoRejectedError } from './videoMatching.js';
-export type {
-  BankedVideo,
-  VideoFrame,
-  VideoFrames,
-  VideoMatch,
-} from './videoMatching.js';
+export type { BankedVideo, VideoFrame, VideoMatch } from './videoMatching.js';
 
 export type ContentType = 'photo' | 'video';
 
@@ -1093,7 +1087,7 @@ export class HmaService {
   }
 
   /** The key frames of the video at `url`; see videoMatching.ts. */
-  async selectVideoFrames(url: string): Promise<videoMatching.VideoFrames> {
+  async selectVideoFrames(url: string): Promise<videoMatching.VideoFrame[]> {
     return videoMatching.selectVideoFrames(this.videoClient(), url);
   }
 

@@ -3,7 +3,7 @@ import { vi } from 'vitest';
 
 import { jsonParse, type JsonOf } from '../../../utils/encoding.js';
 import {
-  VideoRejectedError,
+  HmaRequestError,
   type HashBank,
   type HmaService,
   type VideoMatch,
@@ -61,9 +61,7 @@ function makeSignal(
 ) {
   const hmaService = {
     isClipEnabled: vi.fn().mockReturnValue(true),
-    selectVideoFrames: vi
-      .fn()
-      .mockResolvedValue({ frames: FRAMES, noUsableFrames: false }),
+    selectVideoFrames: vi.fn().mockResolvedValue(FRAMES),
     findVideoMatches: vi.fn().mockResolvedValue([]),
     ...hma,
   };
@@ -189,9 +187,7 @@ describe('VideoClipMatchSignal', () => {
 
     it('scores 0 for a video of only junk frames', async () => {
       const { signal, hmaService } = makeSignal({
-        selectVideoFrames: vi
-          .fn()
-          .mockResolvedValue({ frames: [], noUsableFrames: true }),
+        selectVideoFrames: vi.fn().mockResolvedValue([]),
       });
       const result = await signal.run(makeInput({ url: URL }, [videoBank]));
       expect(result.score).toBe(0);
@@ -250,7 +246,7 @@ describe('VideoClipMatchSignal', () => {
         selectVideoFrames: vi
           .fn()
           .mockRejectedValue(
-            new VideoRejectedError(400, 'The file is not a readable video'),
+            new HmaRequestError('The file is not a readable video', 400),
           ),
       });
       await expect(
@@ -258,12 +254,12 @@ describe('VideoClipMatchSignal', () => {
       ).rejects.toMatchObject({
         name: 'SignalPermanentError',
         title: 'HMA could not use this video',
-        detail: 'The file is not a readable video',
+        detail: 'The file is not a readable video: status=400',
       });
     });
 
     it('passes other HMA failures on, so the engine can retry them', async () => {
-      const failure = new Error('Failed to select video frames: 503');
+      const failure = new HmaRequestError('Failed to select video frames', 503);
       const { signal } = makeSignal({
         selectVideoFrames: vi.fn().mockRejectedValue(failure),
       });

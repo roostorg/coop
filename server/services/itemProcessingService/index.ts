@@ -10,7 +10,10 @@ export {
   submissionDataToItemSubmission,
   makeSubmissionId,
 } from './makeItemSubmission.js';
-export { fieldTypeHandlers } from './fieldTypeHandlers.js';
+export {
+  fieldTypeHandlers,
+  mediaKindFromExtension,
+} from './fieldTypeHandlers.js';
 export {
   type RawItemData,
   type NormalizedItemData,

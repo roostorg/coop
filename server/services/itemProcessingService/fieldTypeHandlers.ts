@@ -382,8 +382,12 @@ export function detectMediaKindFromUrl(url: string): MediaKind | null {
   }
   const dot = pathname.lastIndexOf('.');
   if (dot < 0 || dot === pathname.length - 1) return null;
-  const ext = pathname.slice(dot + 1).toLowerCase();
-  return getOwn(MEDIA_EXTENSION_TO_KIND, ext) ?? null;
+  return mediaKindFromExtension(pathname.slice(dot + 1));
+}
+
+/** The media kind of a file extension (without the dot), or null if unknown. */
+export function mediaKindFromExtension(ext: string): MediaKind | null {
+  return getOwn(MEDIA_EXTENSION_TO_KIND, ext.toLowerCase()) ?? null;
 }
 
 function coerceMediaInput(value: unknown) {

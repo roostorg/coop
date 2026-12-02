@@ -1,5 +1,6 @@
 import { vi, type Mock } from 'vitest';
 
+import { HmaRequestError } from './errors.js';
 import type { LookupResponse } from './index.js';
 import {
   addVideoToBank,
@@ -7,13 +8,10 @@ import {
   findVideoMatches,
   rankVideoMatches,
   selectVideoFrames,
-  VideoRejectedError,
   type BankItem,
   type FrameMatch,
   type HmaVideoClient,
 } from './videoMatching.js';
-
-const MAX = 0.1;
 
 // Bank items 1-3 are frames of video "v1" at 10, 20 and 30 s, 4 is a frame of
 // "v2" at 5 s, and 5 is an image.
@@ -49,7 +47,7 @@ function match(
 }
 
 function rank(matches: FrameMatch[]) {
-  return rankVideoMatches(matches, bankItemOf, MAX);
+  return rankVideoMatches(matches, bankItemOf);
 }
 
 describe('rankVideoMatches', () => {
@@ -137,14 +135,13 @@ describe('rankVideoMatches', () => {
     expect(ranked.map((m) => m.bank).sort()).toEqual(['BANK_A', 'BANK_B']);
   });
 
-  it('ignores matches beyond the maximum distance, and a frame at it adds nothing', () => {
-    expect(rank([match(0, 1, 0.11)])).toEqual([]);
+  it('gives nothing for a frame at the 0.10 cutoff', () => {
     const [v1] = rank([match(0, 1, 0.1)]);
     expect(v1.score).toBe(0);
   });
 
-  it('ignores a distance that is not a number', () => {
-    expect(rank([match(0, 1, Number.NaN)])).toEqual([]);
+  it('skips matches of items it knows nothing about', () => {
+    expect(rank([match(0, 99, 0.01)])).toEqual([]);
   });
 
   it('returns nothing for no matches', () => {
@@ -259,13 +256,10 @@ describe('selectVideoFrames', () => {
     const { client, fetchHTTP } = fakeHma({ '/v/frames': ok(BODY) });
     expect(
       await selectVideoFrames(client, 'https://videos.example/a b.mp4'),
-    ).toEqual({
-      frames: [
-        { index: 0, seconds: 0.5, clipFloat: FRAME_HASHES[0] },
-        { index: 30, seconds: 3, clipFloat: FRAME_HASHES[1] },
-      ],
-      noUsableFrames: false,
-    });
+    ).toEqual([
+      { index: 0, seconds: 0.5, clipFloat: FRAME_HASHES[0] },
+      { index: 30, seconds: 3, clipFloat: FRAME_HASHES[1] },
+    ]);
     const [request] = requestsTo(fetchHTTP, '/v/frames');
     expect(new URL(request.url).searchParams.get('url')).toBe(
       'https://videos.example/a b.mp4',
@@ -280,56 +274,45 @@ describe('selectVideoFrames', () => {
     expect(requestsTo(fetchHTTP, '/v/frames')[0].timeoutMs).toBe(1000);
   });
 
-  it.each(['0', '-5', '1.5', 'soon'])(
-    'rejects HMA_VIDEO_TIMEOUT_MS=%s before calling HMA',
-    async (value) => {
-      vi.stubEnv('HMA_VIDEO_TIMEOUT_MS', value);
-      const { client, fetchHTTP } = fakeHma({ '/v/frames': ok(BODY) });
-      await expect(
-        selectVideoFrames(client, 'https://v.example/a'),
-      ).rejects.toThrow('HMA_VIDEO_TIMEOUT_MS');
-      expect(fetchHTTP).not.toHaveBeenCalled();
-    },
-  );
+  it('falls back to 5 minutes for an invalid HMA_VIDEO_TIMEOUT_MS', async () => {
+    vi.stubEnv('HMA_VIDEO_TIMEOUT_MS', 'soon');
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    const { client, fetchHTTP } = fakeHma({ '/v/frames': ok(BODY) });
+    await selectVideoFrames(client, 'https://v.example/a');
+    expect(requestsTo(fetchHTTP, '/v/frames')[0].timeoutMs).toBe(5 * 60_000);
+    consoleError.mockRestore();
+  });
 
-  it('reports a video with no usable frames', async () => {
+  it('returns no frames for a video of only junk', async () => {
     const { client } = fakeHma({
       '/v/frames': ok({ frames: [], report: { no_usable_frames: true } }),
     });
-    expect(await selectVideoFrames(client, 'https://v.example/a')).toEqual({
-      frames: [],
-      noUsableFrames: true,
-    });
+    expect(await selectVideoFrames(client, 'https://v.example/a')).toEqual([]);
   });
 
-  it.each([400, 413])(
-    "throws a VideoRejectedError with HMA's reason when HMA refuses the video (%i)",
-    async (status) => {
-      const { client } = fakeHma({
-        '/v/frames': fail(status, {
-          message: 'The file is not a readable video',
-        }),
-      });
-      const error = await selectVideoFrames(
-        client,
-        'https://v.example/a',
-      ).catch((e: unknown) => e);
-      expect(error).toBeInstanceOf(VideoRejectedError);
-      expect(error).toMatchObject({
-        status,
-        message: 'The file is not a readable video',
-      });
-    },
-  );
-
-  it('throws a plain error when HMA fails', async () => {
-    const { client } = fakeHma({ '/v/frames': fail(503) });
+  it("throws an HmaRequestError with HMA's reason and the status", async () => {
+    const { client } = fakeHma({
+      '/v/frames': fail(400, { message: 'The file is not a readable video' }),
+    });
     const error = await selectVideoFrames(client, 'https://v.example/a').catch(
       (e: unknown) => e,
     );
-    expect(error).not.toBeInstanceOf(VideoRejectedError);
+    expect(error).toBeInstanceOf(HmaRequestError);
     expect(error).toMatchObject({
-      message: 'Failed to select video frames: 503',
+      status: 400,
+      message: 'The file is not a readable video: status=400',
+    });
+  });
+
+  it('throws an HmaRequestError when HMA fails without a reason', async () => {
+    const { client } = fakeHma({ '/v/frames': fail(503) });
+    await expect(
+      selectVideoFrames(client, 'https://v.example/a'),
+    ).rejects.toMatchObject({
+      status: 503,
+      message: 'Failed to select video frames: status=503',
     });
   });
 
@@ -455,7 +438,7 @@ describe('findVideoMatches', () => {
       },
     );
     await expect(findVideoMatches(client, BANKS, FRAMES)).rejects.toThrow(
-      'Failed to read bank content: 500',
+      'Failed to read bank content: status=500',
     );
   });
 
@@ -536,27 +519,17 @@ describe('addVideoToBank', () => {
     expect(new URL(request.url).search).toBe('');
   });
 
-  it.each([400, 413, 422])(
-    'throws a VideoRejectedError when HMA refuses the video (%i)',
-    async (status) => {
-      const { client } = fakeHma({
-        '/v/bank/COOP_ORG1_A': fail(status, { message: 'no usable frames' }),
-      });
-      await expect(
-        addVideoToBank(client, 'COOP_ORG1_A', VIDEO),
-      ).rejects.toMatchObject({
-        name: 'VideoRejectedError',
-        status,
-        message: 'no usable frames',
-      });
-    },
-  );
-
-  it('throws a plain error when the bank is missing in HMA', async () => {
-    const { client } = fakeHma({ '/v/bank/COOP_ORG1_A': fail(404) });
-    await expect(addVideoToBank(client, 'COOP_ORG1_A', VIDEO)).rejects.toThrow(
-      'Failed to add the video to the bank: 404',
-    );
+  it("throws an HmaRequestError with HMA's reason when HMA refuses the video", async () => {
+    const { client } = fakeHma({
+      '/v/bank/COOP_ORG1_A': fail(422, { message: 'no usable frames' }),
+    });
+    await expect(
+      addVideoToBank(client, 'COOP_ORG1_A', VIDEO),
+    ).rejects.toMatchObject({
+      name: 'HmaRequestError',
+      status: 422,
+      message: 'no usable frames: status=422',
+    });
   });
 
   it('throws on a malformed answer', async () => {

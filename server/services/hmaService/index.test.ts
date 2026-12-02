@@ -1388,7 +1388,7 @@ describe('HmaService', () => {
       });
       expect(
         await makeService(fetchHTTP).selectVideoFrames('https://v.example/a'),
-      ).toEqual({ frames: [FRAME], noUsableFrames: false });
+      ).toEqual([FRAME]);
     });
 
     it('looks video frames up with its own lookup', async () => {

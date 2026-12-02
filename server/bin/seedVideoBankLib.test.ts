@@ -3,7 +3,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 
-import { VideoRejectedError } from '../services/hmaService/index.js';
+import { HmaRequestError } from '../services/hmaService/index.js';
 import { listVideoFiles, seedVideoBank } from './seedVideoBankLib.js';
 
 type Service = Parameters<typeof seedVideoBank>[0]['hmaService'];
@@ -74,7 +74,6 @@ describe('seedVideoBank', () => {
       .calls[0] as unknown as [string, Blob, string];
     expect(bankName).toBe('COOP_ORG1_KNOWN_VIDEOS');
     expect(fileName).toBe('a.mp4');
-    expect(video.type).toBe('video/mp4');
     expect(await video.text()).toBe('first');
     expect(lines).toContain(
       '  a.mp4  added (2 frames, content id aaaaaaaaaaaa...)',
@@ -87,7 +86,7 @@ describe('seedVideoBank', () => {
       addVideoToBank: vi
         .fn()
         .mockRejectedValueOnce(
-          new VideoRejectedError(422, 'The video has no usable frames'),
+          new HmaRequestError('The video has no usable frames', 422),
         )
         .mockResolvedValueOnce({ contentId: 'b'.repeat(64), items: [] }),
     });
@@ -96,7 +95,10 @@ describe('seedVideoBank', () => {
 
     expect(result.added).toEqual(['ok.mp4']);
     expect(result.failed).toEqual([
-      { file: 'black.mp4', error: 'The video has no usable frames' },
+      {
+        file: 'black.mp4',
+        error: 'The video has no usable frames: status=422',
+      },
     ]);
   });
 

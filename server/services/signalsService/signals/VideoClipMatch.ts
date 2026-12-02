@@ -1,12 +1,17 @@
 import { ScalarTypes } from '@roostorg/coop-types';
+import _ from 'lodash';
 
 import type { Dependencies } from '../../../iocContainer/index.js';
 import { jsonStringify } from '../../../utils/encoding.js';
 import { makeSignalPermanentError } from '../../../utils/errors.js';
-import type { HashBank } from '../../hmaService/dbTypes.js';
-import { VideoRejectedError, type VideoMatch } from '../../hmaService/index.js';
+import { HmaRequestError, type VideoMatch } from '../../hmaService/index.js';
 import { SignalPricingStructure as SignalPricingStructureType } from '../types/SignalPricingStructure.js';
 import { SignalType } from '../types/SignalType.js';
+import {
+  bankDisplayName,
+  clipBanksOrThrow,
+  clipDisabledInfo,
+} from './clipSignals.js';
 import SignalBase, {
   type SignalInput,
   type SignalResult,
@@ -29,8 +34,8 @@ export interface VideoClipMatchDetails {
   };
 }
 
-const round = (value: number, digits: number) =>
-  Math.round(value * 10 ** digits) / 10 ** digits;
+// HMA refused the video itself (bad URL or file, too large), so retrying cannot help.
+const REJECTED_VIDEO_STATUSES = [400, 413, 422];
 
 function describeBestMatch(
   best: VideoMatch,
@@ -48,11 +53,11 @@ function describeBestMatch(
         : { type: 'image' },
     matchedFrames: best.frames.length,
     frames: closest.map((frame) => ({
-      at: round(frame.querySeconds, 1),
+      at: _.round(frame.querySeconds, 1),
       ...(frame.bankedSeconds !== undefined
-        ? { bankedAt: round(frame.bankedSeconds, 1) }
+        ? { bankedAt: _.round(frame.bankedSeconds, 1) }
         : {}),
-      distance: round(frame.distance, 3),
+      distance: _.round(frame.distance, 3),
     })),
   };
 }
@@ -99,15 +104,8 @@ export default class VideoClipMatchSignal extends SignalBase<
     return SignalPricingStructureType.FREE;
   }
 
-  /** Listed everywhere, but only works with HMA_CLIP_ENABLED. */
   override async getDisabledInfo() {
-    return this.hmaService.isClipEnabled()
-      ? { disabled: false as const }
-      : {
-          disabled: true as const,
-          disabledMessage:
-            'CLIP is not enabled on this deployment. See the "HMA with CLIP" guide in the docs to turn it on.',
-        };
+    return clipDisabledInfo(this.hmaService);
   }
 
   override get eligibleInputs() {
@@ -152,22 +150,7 @@ export default class VideoClipMatchSignal extends SignalBase<
   ): Promise<SignalResult<{ scalarType: ScalarTypes['NUMBER'] }>> {
     const { value, matchingValues } = input;
 
-    // The banks are already loaded and cached by the execution service.
-    const banks = matchingValues as unknown as HashBank[];
-
-    // No score is possible and retrying cannot help; expected, so no span error.
-    if (banks.length === 0) {
-      throw makeSignalPermanentError('No hash banks were selected', {
-        detail: 'This signal needs at least one hash bank to compare with.',
-        shouldErrorSpan: false,
-      });
-    }
-    if (!this.hmaService.isClipEnabled()) {
-      throw makeSignalPermanentError('CLIP is not available', {
-        detail: 'This deployment has not enabled CLIP (HMA_CLIP_ENABLED).',
-        shouldErrorSpan: false,
-      });
-    }
+    const banks = clipBanksOrThrow(matchingValues, this.hmaService);
     const url = (value.value as { url?: unknown } | null)?.url;
     if (typeof url !== 'string' || url === '') {
       throw makeSignalPermanentError('This video has no URL', {
@@ -177,10 +160,13 @@ export default class VideoClipMatchSignal extends SignalBase<
     }
 
     // Other HMA errors are not a "no match"; let the engine retry them.
-    const { frames } = await this.hmaService
+    const frames = await this.hmaService
       .selectVideoFrames(url)
       .catch((error: unknown) => {
-        if (error instanceof VideoRejectedError) {
+        if (
+          error instanceof HmaRequestError &&
+          REJECTED_VIDEO_STATUSES.includes(error.status)
+        ) {
           throw makeSignalPermanentError('HMA could not use this video', {
             detail: error.message,
             shouldErrorSpan: false,
@@ -199,8 +185,7 @@ export default class VideoClipMatchSignal extends SignalBase<
       return { score: 0, outputType: { scalarType: ScalarTypes.NUMBER } };
     }
 
-    const bankName = (hmaName: string) =>
-      banks.find((bank) => bank.hma_name === hmaName)?.name ?? hmaName;
+    const bankName = (hmaName: string) => bankDisplayName(banks, hmaName);
     const details: VideoClipMatchDetails = {
       matchedBanks: [...new Set(matches.map((m) => bankName(m.bank)))],
       bestMatch: describeBestMatch(best, bankName),
