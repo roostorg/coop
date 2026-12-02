@@ -1091,7 +1091,7 @@ export class HmaService {
     const matchedBanks: string[] = [];
     let closestDistance: number | undefined;
     for (const bankId of hmaBankIds) {
-      const bankMatches = matches[bankId];
+      const bankMatches = getOwn(matches, bankId);
       const distances = Array.isArray(bankMatches)
         ? bankMatches
             .map((match) => parseDistance(match.distance))
