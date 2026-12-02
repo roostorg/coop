@@ -22,7 +22,9 @@ any change if the repository already exists, the team doesn't exist, or the
 
   1. gh repo create --private, wiki disabled; then projects disabled, and
      GitHub Pages removed if a site exists.
-  2. allow_forking=false.
+  2. allow_forking=false, and GitHub Actions disabled, so no workflow
+     (including upstream's publishing workflows) runs on the seed push or
+     before the copy's secrets and guards are checked.
   3. Set the org custom property 'embargo' to the kind. The property must
      already exist as a single select allowing the kind; the script never
      creates or changes it. From here on, org rulesets targeting
@@ -50,9 +52,15 @@ Options:
 
 Requirements (for --yes):
   gh, authenticated as an org owner, or as a member who can create private
-  repositories, edit custom property values and administer the team (classic
-  token scopes: repo, admin:org). git. The seed push authenticates through
-  gh (gh auth git-credential), so no separate git credentials are needed.
+  repositories, edit custom property values and administer the team. git.
+  The seed push authenticates through gh (gh auth git-credential), so no
+  separate git credentials are needed. A fine-grained token needs the org as
+  resource owner, access to all repositories, repository permissions
+  Administration, Contents and Workflows (read and write; GitHub rejects a
+  push of history containing workflow files without Workflows) and Pages
+  (optional), and organization permissions Custom properties (read and
+  write) and Members (read). A classic token needs repo, workflow and
+  admin:org.
   The seed push happens after step 3, so you must be able to bypass any org
   ruleset targeting embargo=<kind> that would reject creating main or tags
   (for example restrict creations or required signatures).
@@ -230,8 +238,15 @@ if ((yes)) && "${pages_check[@]}" 2>/dev/null; then
   "${pages_delete[@]}"
 fi
 
-echo "# 2. Disallow forking"
-run gh api --method PATCH "repos/$repo" -F allow_forking=false --silent
+echo "# 2. Disallow forking; disable Actions before anything is pushed"
+# An org that disallows forking private repositories rejects the setting
+# with 422; forking is then already off.
+print_cmd gh api --method PATCH "repos/$repo" -F allow_forking=false --silent
+if ((yes)) && ! out=$(gh api --method PATCH "repos/$repo" -F allow_forking=false --silent 2>&1); then
+  [[ $out == *"does not allow private repository forking"* ]] || die "could not disable forking: $out"
+  log "forking is already disallowed by the $org org policy"
+fi
+run gh api --method PUT "repos/$repo/actions/permissions" -F enabled=false --silent
 
 echo "# 3. Set the '$PROPERTY' custom property"
 # The org endpoint works whether the property's values are editable by org
@@ -272,8 +287,11 @@ cat <<EOF
   [ ] Access: confirm only the intended people can see it:
         gh api repos/$repo/teams
         gh api repos/$repo/collaborators --jq '.[].login'
-  [ ] Settings: confirm it is private, forking is off and Actions are
-      allowed by the org policy for private repositories:
+  [ ] Actions: disabled by this script. Re-enable them only once the
+      publishing workflows are guarded against running outside
+      roostorg/coop and the secrets above are in place:
+        gh api --method PUT repos/$repo/actions/permissions -F enabled=true -f allowed_actions=all
+  [ ] Settings: confirm it is private and forking is off:
         gh repo view $repo --json visibility,isPrivate
         gh api repos/$repo --jq .allow_forking
 EOF

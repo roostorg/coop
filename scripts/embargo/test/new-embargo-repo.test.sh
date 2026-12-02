@@ -86,7 +86,13 @@ case "$*" in
     esac
     ;;
   "api repos/$REPO/pages --silent") [[ $GH_SCENARIO == pages ]] || not_found ;;
-  "api --method PUT "*)
+  "api --method PATCH repos/$REPO -F allow_forking=false --silent")
+    [[ $GH_SCENARIO != noforkpolicy ]] || {
+      echo "gh: This organization does not allow private repository forking (HTTP 422)" >&2
+      exit 1
+    }
+    ;;
+  "api --method PUT orgs/"*)
     [[ $GH_SCENARIO != failput ]] || {
       echo "gh: Forbidden (HTTP 403)" >&2
       exit 1
@@ -156,6 +162,7 @@ for want in \
   "+ gh repo create $REPO --private --disable-wiki" \
   "+ gh api --method PATCH repos/$REPO -F has_projects=false" \
   "+ gh api --method PATCH repos/$REPO -F allow_forking=false" \
+  "+ gh api --method PUT repos/$REPO/actions/permissions -F enabled=false" \
   "+ gh api --method PATCH orgs/$ORG/properties/values --input - --silent <<< '{\"repository_names\":[\"$NAME\"],\"properties\":[{\"property_name\":\"embargo\",\"value\":\"partner\"}]}'" \
   "+ gh api --method PUT orgs/$ORG/teams/$TEAM/repos/$REPO -f permission=push" \
   "+ git clone --bare --quiet https://github.com/roostorg/coop.git <tmpdir>/coop.git" \
@@ -200,6 +207,7 @@ calls=$(grep -E '^(repo|api --method)' "$GH_LOG" | sed 's/ --silent$//')
 want_calls="repo create $REPO --private --disable-wiki
 api --method PATCH repos/$REPO -F has_projects=false
 api --method PATCH repos/$REPO -F allow_forking=false
+api --method PUT repos/$REPO/actions/permissions -F enabled=false
 api --method PATCH orgs/$ORG/properties/values --input -
 api --method PUT orgs/$ORG/teams/$TEAM/repos/$REPO -f permission=push
 api --method PATCH repos/$REPO -f default_branch=main"
@@ -219,6 +227,10 @@ if grep -qx "api --method DELETE repos/$REPO/pages" "$GH_LOG"; then
 else
   fail "removes an existing Pages site" "$(cat "$GH_LOG")"
 fi
+
+run_case noforkpolicy "$NAME" "$TEAM" security --org "$ORG" --yes
+expect_rc "org policy already disallowing forking is not an error" 0
+[[ -n $(git -C "$TARGET" for-each-ref) ]] || fail "org forking policy: the repository is still seeded"
 
 run_case failput "$NAME" "$TEAM" security --org "$ORG" --yes
 expect_rc "failure after creation exits non-zero" 1
