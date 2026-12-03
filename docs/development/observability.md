@@ -31,6 +31,7 @@ You'll see a `metrics export failed (... 12 UNIMPLEMENTED ...)` message every 60
 | `OTEL_EXPORTER_OTLP_*`                    | Server         | Standard OTLP exporter settings (default `localhost:4317`) |
 | `GIT_COMMIT_SHA`, `GIT_REPOSITORY_URL`    | Server         | Added to the trace resource                                |
 | `VITE_OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Client (build) | Enables frontend tracing                                   |
+| `LOG_REQUEST_BODY`                        | Server         | Opt-in; `true` only. Writes the body to the active span    |
 
 Keep in mind that spans can contain user content. SQL text and Redis commands are recorded by default, and frontend tracing records every request body, including login passwords, so review what they contain before sending traces to a shared backend.
 
@@ -47,6 +48,8 @@ From there, the SDK (`nodejs-instrumentation/src/autoinstrumentation.ts`):
 - Enables the standard Node.js auto-instrumentations. Outgoing HTTP spans are named `METHOD origin`, `/api/v1/ready` is ignored, and long Redis arguments are truncated.
 
 Because the server is an ES module and the SDK is loaded with `--require` rather than OpenTelemetry's ESM loader hook, instrumentations only patch modules that are loaded with `require`. Postgres and Redis are still traced, since their code is loaded that way (Redis through BullMQ's CommonJS build), but Express isn't: its middleware spans come from the router instrumentation. Redis commands are only traced inside an existing span, such as a request.
+
+`LOG_REQUEST_BODY=true` still records the parsed JSON body. Any other value, including unset, records nothing. The server writes `http.request.body` on the active span after `express.json()`, because the Express instrumentation hook never runs under `--require`. A value longer than 8 KB is cut off. A body can contain a password or other user content. The sample env file leaves the variable commented out.
 
 ### Request tracing
 
