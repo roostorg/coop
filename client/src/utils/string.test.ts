@@ -70,18 +70,6 @@ describe('String utils tests', () => {
       ]);
     });
 
-    it('Drops double quotes around values', () => {
-      expect(splitByWhitespaceAndCommas('"1","2"\n"3"\n""')).toEqual([
-        '1',
-        '2',
-        '3',
-      ]);
-    });
-
-    it('Drops quotes around values padded with whitespace', () => {
-      expect(splitByWhitespaceAndCommas('" 1 "," "\n"2"')).toEqual(['1', '2']);
-    });
-
     it('Returns no values for blank input', () => {
       expect(splitByWhitespaceAndCommas(' \n ')).toEqual([]);
     });

@@ -1,13 +1,8 @@
 import { JsonValue, type Opaque } from 'type-fest';
 
-// Split by newline and by commas, see https://stackoverflow.com/a/34316181.
-// Surrounding double quotes are dropped because spreadsheet CSV exports often
-// quote every value.
+// Split by newline and by commas, see https://stackoverflow.com/a/34316181
 export function splitByWhitespaceAndCommas(input: string): string[] {
-  return input
-    .split(/[\s,]+/)
-    .map((value) => value.replace(/^"|"$/g, ''))
-    .filter((value) => value !== '');
+  return input.split(/[\s,]+/).filter((value) => value !== '');
 }
 
 function ucFirst(s: string): string {

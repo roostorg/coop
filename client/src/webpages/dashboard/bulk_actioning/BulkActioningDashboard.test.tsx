@@ -114,6 +114,18 @@ describe('BulkActioningDashboard', () => {
     expect(screen.getByLabelText('Input IDs')).toHaveValue('');
   });
 
+  it('warns when a file has more Item IDs than can be submitted', async () => {
+    renderDashboard();
+
+    const ids = Array.from({ length: 1001 }, (_, i) => `id-${i}`);
+    uploadIdFile(new File([ids.join('\n')], 'ids.csv', { type: 'text/csv' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Loaded 1001 IDs from ids.csv. You can submit up to 1000 at a time.',
+    );
+    expect(screen.getByLabelText('Input IDs')).toHaveValue(ids.join('\n'));
+  });
+
   it('runs the selected action on Item IDs uploaded from a CSV file', async () => {
     const { container } = renderDashboard();
 

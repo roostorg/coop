@@ -33,6 +33,8 @@ import { splitByWhitespaceAndCommas } from '../../../utils/string';
 const { TextArea } = Input;
 const { Option } = Select;
 
+const MAX_ITEM_IDS = 1000;
+
 // 1000 IDs fit in far less than this; the cap keeps a wrong file choice from
 // freezing the page.
 const MAX_ID_FILE_BYTES = 1024 * 1024;
@@ -202,10 +204,15 @@ export default function BulkActioningDashboard() {
       return;
     }
     setInputIdsText(ids.join('\n'));
-    setIdFileMessage({
-      kind: 'status',
-      text: `Loaded ${ids.length} ${ids.length === 1 ? 'ID' : 'IDs'} from ${file.name}.`,
-    });
+    const loaded = `Loaded ${ids.length} ${ids.length === 1 ? 'ID' : 'IDs'} from ${file.name}.`;
+    setIdFileMessage(
+      ids.length > MAX_ITEM_IDS
+        ? {
+            kind: 'error',
+            text: `${loaded} You can submit up to ${MAX_ITEM_IDS} at a time.`,
+          }
+        : { kind: 'status', text: loaded },
+    );
   };
 
   const policies = queryData?.myOrg?.policies;
@@ -216,7 +223,7 @@ export default function BulkActioningDashboard() {
   }
 
   const onExecuteBulkAction = async () => {
-    if (inputIds.length > 1000) {
+    if (inputIds.length > MAX_ITEM_IDS) {
       setShowSubmissionModal(true);
       return;
     }
@@ -426,10 +433,10 @@ export default function BulkActioningDashboard() {
   };
 
   const getSubmissionModalData = () => {
-    if (inputIds.length > 1000) {
+    if (inputIds.length > MAX_ITEM_IDS) {
       return {
         title: 'Too Many Item IDs',
-        body: 'Please enter fewer than 1000 Item IDs',
+        body: `Please enter ${MAX_ITEM_IDS} or fewer Item IDs`,
         success: false,
       };
     }
