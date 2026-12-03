@@ -6,6 +6,20 @@ import { jsonStringify } from './encoding.js';
 /** Span attribute used when `LOG_REQUEST_BODY=true`. Off unless that value is set. */
 export const REQUEST_BODY_SPAN_ATTRIBUTE = 'http.request.body';
 
+/** Keep a traced body small enough to export. The JSON parser allows 50 MB. */
+const MAX_REQUEST_BODY_ATTRIBUTE_LENGTH = 8192;
+const TRUNCATED_MARK = '…[truncated]';
+
+function capRequestBodyAttribute(value: string): string {
+  if (value.length <= MAX_REQUEST_BODY_ATTRIBUTE_LENGTH) {
+    return value;
+  }
+  return (
+    value.slice(0, MAX_REQUEST_BODY_ATTRIBUTE_LENGTH - TRUNCATED_MARK.length) +
+    TRUNCATED_MARK
+  );
+}
+
 /**
  * Write the parsed request body onto the active span.
  *
@@ -22,7 +36,10 @@ export function recordRequestBodyOnSpan(
   if (!enabled || span == null || body === undefined) {
     return;
   }
-  span.setAttribute(REQUEST_BODY_SPAN_ATTRIBUTE, jsonStringify(body));
+  span.setAttribute(
+    REQUEST_BODY_SPAN_ATTRIBUTE,
+    capRequestBodyAttribute(jsonStringify(body)),
+  );
 }
 
 export const recordRequestBody: RequestHandler = (req, _res, next) => {

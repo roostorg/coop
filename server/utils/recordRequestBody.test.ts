@@ -36,6 +36,15 @@ describe('recordRequestBodyOnSpan', () => {
     expect(setAttribute).not.toHaveBeenCalled();
   });
 
+  it('truncates a body that would be too large to export', () => {
+    const { span, setAttribute } = recordingSpan();
+    recordRequestBodyOnSpan(span, { blob: 'x'.repeat(20_000) }, true);
+    const recorded = setAttribute.mock.calls[0]?.[1];
+    expect(typeof recorded).toBe('string');
+    expect(recorded.length).toBeLessThanOrEqual(8192);
+    expect(recorded.endsWith('…[truncated]')).toBe(true);
+  });
+
   it('does nothing when tracing is not active', () => {
     expect(() =>
       recordRequestBodyOnSpan(undefined, { name: 'ada' }, true),
