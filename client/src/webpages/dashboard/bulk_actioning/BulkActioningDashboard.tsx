@@ -1,7 +1,8 @@
 import { gql } from '@apollo/client';
 import { Input, Select } from 'antd';
 import orderBy from 'lodash/orderBy';
-import { useState } from 'react';
+import { Upload } from 'lucide-react';
+import { useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { Link, useNavigate } from 'react-router';
 import { type JsonObject } from 'type-fest';
@@ -26,10 +27,17 @@ import {
 } from '../../../graphql/generated';
 import { stripTypename } from '../../../graphql/inputHelpers';
 import { userHasPermissions } from '../../../routing/permissions';
+import { parseCsvValues } from '../../../utils/csv';
 import { splitByWhitespaceAndCommas } from '../../../utils/string';
 
 const { TextArea } = Input;
 const { Option } = Select;
+
+const MAX_ITEM_IDS = 1000;
+
+// 1000 IDs fit in far less than this; the cap keeps a wrong file choice from
+// freezing the page.
+const MAX_ID_FILE_BYTES = 1024 * 1024;
 
 gql`
   query BulkActionsFormData {
@@ -119,7 +127,11 @@ export default function BulkActioningDashboard() {
   const [selectedItemTypeId, setSelectedItemTypeId] = useState<
     string | undefined
   >(undefined);
-  const [inputIds, setInputIds] = useState<string[]>([]);
+  const [inputIdsText, setInputIdsText] = useState('');
+  const [idFileMessage, setIdFileMessage] = useState<
+    { kind: 'error' | 'status'; text: string } | undefined
+  >();
+  const idFileInputRef = useRef<HTMLInputElement>(null);
   const [selectedActionIds, setSelectedActionIds] = useState<string[]>([]);
   const [selectedPolicyIds, setSelectedPolicyIds] = useState<string[]>([]);
   const [showSubmissionModal, setShowSubmissionModal] = useState(false);
@@ -146,12 +158,61 @@ export default function BulkActioningDashboard() {
 
   const resetPage = () => {
     setSelectedItemTypeId(undefined);
-    setInputIds([]);
+    setInputIdsText('');
+    setIdFileMessage(undefined);
     setSelectedActionIds([]);
     setSelectedPolicyIds([]);
     setParametersByActionId({});
     setModeratorNote('');
     bulkActionMutationReset();
+  };
+
+  const inputIds = useMemo(
+    () => splitByWhitespaceAndCommas(inputIdsText),
+    [inputIdsText],
+  );
+
+  const onIdFileSelected = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    // Clear the input so selecting the same file again still fires onChange.
+    event.target.value = '';
+    if (!file) {
+      return;
+    }
+    if (file.size > MAX_ID_FILE_BYTES) {
+      setIdFileMessage({
+        kind: 'error',
+        text: `${file.name} is larger than 1 MB.`,
+      });
+      return;
+    }
+    let ids: string[];
+    try {
+      ids = parseCsvValues(await file.text());
+    } catch {
+      setIdFileMessage({ kind: 'error', text: `Could not read ${file.name}.` });
+      return;
+    }
+    // The ID box splits on commas and whitespace, so loading such a value
+    // would run actions on the wrong Items.
+    const unusableId = ids.find((id) => /[\s,]/.test(id));
+    if (unusableId !== undefined) {
+      setIdFileMessage({
+        kind: 'error',
+        text: `${file.name} contains "${unusableId}". Item IDs can't contain commas or spaces.`,
+      });
+      return;
+    }
+    setInputIdsText(ids.join('\n'));
+    const loaded = `Loaded ${ids.length} ${ids.length === 1 ? 'ID' : 'IDs'} from ${file.name}.`;
+    setIdFileMessage(
+      ids.length > MAX_ITEM_IDS
+        ? {
+            kind: 'error',
+            text: `${loaded} You can submit up to ${MAX_ITEM_IDS} at a time.`,
+          }
+        : { kind: 'status', text: loaded },
+    );
   };
 
   const policies = queryData?.myOrg?.policies;
@@ -162,7 +223,7 @@ export default function BulkActioningDashboard() {
   }
 
   const onExecuteBulkAction = async () => {
-    if (inputIds.length > 1000) {
+    if (inputIds.length > MAX_ITEM_IDS) {
       setShowSubmissionModal(true);
       return;
     }
@@ -215,16 +276,52 @@ export default function BulkActioningDashboard() {
 
   const idInput = (
     <div className="w-3/4">
-      <div className="mb-2 font-semibold">Input IDs</div>
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <label
+          htmlFor="bulk-actioning-item-ids"
+          className="font-semibold whitespace-nowrap"
+        >
+          Input IDs
+        </label>
+        <CoopButton
+          title="Upload CSV"
+          icon={Upload}
+          type="secondary"
+          size="small"
+          iconStyle="stroke"
+          onClick={() => idFileInputRef.current?.click()}
+        />
+        <input
+          ref={idFileInputRef}
+          type="file"
+          accept=".csv,.txt,text/csv,text/plain"
+          className="hidden"
+          aria-label="Upload a CSV file of Item IDs"
+          onChange={onIdFileSelected}
+        />
+      </div>
       <TextArea
+        id="bulk-actioning-item-ids"
         className="pt-1 pb-2 rounded-lg"
         rows={10}
-        placeholder="Enter comma-separated or newline-separated Item IDs here."
+        placeholder="Enter comma-separated or newline-separated Item IDs here, or upload a CSV file."
         autoSize={{ minRows: 5, maxRows: 20 }}
-        onChange={(event) =>
-          setInputIds(splitByWhitespaceAndCommas(event.target.value))
-        }
+        value={inputIdsText}
+        onChange={(event) => {
+          setInputIdsText(event.target.value);
+          setIdFileMessage(undefined);
+        }}
       />
+      {idFileMessage?.kind === 'error' ? (
+        <div role="alert" className="mt-1 text-coop-alert-red">
+          {idFileMessage.text}
+        </div>
+      ) : null}
+      {idFileMessage?.kind === 'status' ? (
+        <div role="status" className="mt-1 text-slate-500">
+          {idFileMessage.text}
+        </div>
+      ) : null}
     </div>
   );
 
@@ -336,10 +433,10 @@ export default function BulkActioningDashboard() {
   };
 
   const getSubmissionModalData = () => {
-    if (inputIds.length > 1000) {
+    if (inputIds.length > MAX_ITEM_IDS) {
       return {
         title: 'Too Many Item IDs',
-        body: 'Please enter fewer than 1000 Item IDs',
+        body: `Please enter ${MAX_ITEM_IDS} or fewer Item IDs`,
         success: false,
       };
     }
@@ -397,10 +494,6 @@ export default function BulkActioningDashboard() {
   const onHideSubmissionModal = () => {
     if (success) {
       resetPage();
-      setSelectedItemTypeId(undefined);
-      setInputIds([]);
-      setSelectedActionIds([]);
-      setSelectedPolicyIds([]);
     }
 
     setShowSubmissionModal(false);
@@ -454,7 +547,7 @@ export default function BulkActioningDashboard() {
       </div>
       <FormSectionHeader
         title="Items"
-        subtitle="Select an Item Type and input a list of up to 1000 Item IDs separated by commas or new lines."
+        subtitle="Select an Item Type and input a list of up to 1000 Item IDs separated by commas or new lines, or upload them as a CSV file."
       />
       {itemTypeSelector}
       {idInput}
