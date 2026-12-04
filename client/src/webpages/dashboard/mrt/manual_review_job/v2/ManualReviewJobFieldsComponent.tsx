@@ -81,6 +81,15 @@ function inferMediaKindFromUrl(url: string): ScalarType | null {
   return MEDIA_EXTENSION_TO_KIND[ext] ?? null;
 }
 
+function isHttpUrl(value: string): boolean {
+  if (!/^https?:\/\/\S+$/i.test(value)) return false;
+  try {
+    return Boolean(new URL(value).hostname);
+  } catch {
+    return false;
+  }
+}
+
 type FieldsComponentOptions = {
   hideLabels?: boolean;
   maxWidthImage?: number;
@@ -278,7 +287,13 @@ function TableRowComponent(props: {
               {label}
             </div>
           ) : null}
-          <CollapsibleText text={String(value)} />
+          {isHttpUrl(value) ? (
+            <a href={value} target="_blank" rel="noopener noreferrer">
+              {value}
+            </a>
+          ) : (
+            <CollapsibleText text={value} />
+          )}
         </div>
       );
     }
@@ -661,6 +676,18 @@ function ContainerComponent(props: {
       case 'ARRAY': {
         if (!Array.isArray(data.value)) {
           __throw(new Error('Data.value incorrectly assumed to be an array'));
+        }
+        // Keep URL entries separate so each link retains its own destination.
+        if (
+          data.container.valueScalarType === 'STRING' &&
+          data.value.some(
+            (value) => typeof value === 'string' && isHttpUrl(value),
+          )
+        ) {
+          return data.value.map((value) => ({
+            type: 'STRING' as const,
+            value,
+          }));
         }
         const valueCanBeStringified = (() => {
           switch (data.container.valueScalarType) {
