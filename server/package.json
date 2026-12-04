@@ -109,16 +109,16 @@
     "@types/latlon-geohash": "^2.0.4",
     "@types/lodash": "^4.17.27",
     "@types/morgan": "^1.9.3",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.4",
     "@types/passport": "^1.0.7",
     "@types/pg": "^8.23.1",
     "@types/pg-cursor": "^2.7.0",
     "@types/supertest": "^2.0.11",
     "@types/validator": "^13.7.0",
     "@types/yargs": "^17.0.32",
-    "@typescript-eslint/eslint-plugin": "^8.73.0",
-    "@typescript-eslint/parser": "^8.73.0",
-    "@vitest/coverage-v8": "^5.1.1",
+    "@typescript-eslint/eslint-plugin": "^8.74.0",
+    "@typescript-eslint/parser": "^8.74.0",
+    "@vitest/coverage-v8": "^5.1.2",
     "eslint": "^9.39.4",
     "eslint-import-resolver-typescript": "^3.6.0",
     "eslint-plugin-functional": "^9.0.4",
@@ -134,8 +134,8 @@
     "supertest": "^6.2.2",
     "tsc-watch": "^4.6.0",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.73.0",
+    "typescript-eslint": "^8.74.0",
     "vite": "^7.3.8",
-    "vitest": "^5.1.1"
+    "vitest": "^5.1.2"
   }
 }
