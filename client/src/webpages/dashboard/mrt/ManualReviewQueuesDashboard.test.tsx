@@ -146,3 +146,11 @@ describe('Delete All Jobs', () => {
     expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
   });
 });
+
+it('gives the queue description space to wrap while keeping the description visible', () => {
+  const description = 'Review reported content for a policy violation.';
+  reviewableQueues = [{ ...reportsQueue(3), description }];
+  renderDashboard();
+
+  expect(screen.getByText(description)).toHaveClass('min-w-[320px]');
+});
