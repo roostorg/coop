@@ -8,19 +8,17 @@ import { WebTracerProvider } from '@opentelemetry/sdk-trace-web';
 import { ATTR_SERVICE_NAME } from '@opentelemetry/semantic-conventions';
 
 const FrontendTracer = async () => {
+  const url = import.meta.env.VITE_OTEL_EXPORTER_OTLP_TRACES_ENDPOINT;
+  // A blank build argument must not send trace requests to the current page.
+  if (!url) return;
+
   const { ZoneContextManager } = await import('@opentelemetry/context-zone');
 
   const provider = new WebTracerProvider({
     resource: resourceFromAttributes({
       [ATTR_SERVICE_NAME]: 'coop-ui',
     }),
-    spanProcessors: [
-      new BatchSpanProcessor(
-        new OTLPTraceExporter({
-          url: import.meta.env.VITE_OTEL_EXPORTER_OTLP_TRACES_ENDPOINT,
-        }),
-      ),
-    ],
+    spanProcessors: [new BatchSpanProcessor(new OTLPTraceExporter({ url }))],
   });
 
   const contextManager = new ZoneContextManager();

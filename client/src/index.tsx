@@ -19,10 +19,7 @@ import FrontendTracer from './FrontendTracer';
 import reportWebVitals from './reportWebVitals';
 import App from './webpages/App';
 
-if (
-  typeof window !== 'undefined' &&
-  import.meta.env.VITE_OTEL_EXPORTER_OTLP_TRACES_ENDPOINT !== undefined
-) {
+if (typeof window !== 'undefined') {
   FrontendTracer();
 }
 
