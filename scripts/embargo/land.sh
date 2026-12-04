@@ -199,16 +199,18 @@ msg_file=$msg_dir/COMMIT_EDITMSG
 # Other authors join the last commit's trailer block, so its own trailers
 # stay trailers and duplicates are dropped.
 first_author=$(git log -1 --format='%an <%ae>' "${commits[0]}")
+authors=$(git log --format='%an <%ae>' "$upstream_sha..$branch_sha" | sort -u)
 trailer_args=()
 while IFS= read -r a; do
   [[ $a == "$first_author" ]] || trailer_args+=(--trailer "Co-authored-by: $a")
-done < <(git log --format='%an <%ae>' "$upstream_sha..$branch_sha" | sort -u)
+done <<<"$authors"
 {
   for c in "${commits[@]}"; do
     git log -1 --format='%B' "$c"
     echo
   done |
-    git interpret-trailers --no-divider --if-exists addIfDifferent "${trailer_args[@]}"
+    git -c trailer.separators=: interpret-trailers --no-divider \
+      --if-exists addIfDifferent ${trailer_args[@]+"${trailer_args[@]}"}
   cat <<EOF
 # WARNING: this message will be public. It becomes the commit message on
 # $target_repo, and anyone can read it once the work is published.

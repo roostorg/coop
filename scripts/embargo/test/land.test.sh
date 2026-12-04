@@ -37,7 +37,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 
 readonly GHSA=roostorg/coop-ghsa-abcd-2345-wxyz
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG_PARAMETERS
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG_PARAMETERS GIT_OBJECT_DIRECTORY \
+  GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_COMMON_DIR GIT_NAMESPACE
 export HOME=$tmp/home GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 export GIT_AUTHOR_NAME=Tester GIT_AUTHOR_EMAIL=tester@example.com
 export GIT_COMMITTER_NAME=Tester GIT_COMMITTER_EMAIL=tester@example.com
@@ -98,7 +99,7 @@ w=$tmp/work
 git -C "$w" switch --quiet -c fix
 GIT_AUTHOR_NAME=First GIT_AUTHOR_EMAIL=first@example.com \
   commit "$w" a.txt 'one fixed' 'private: fix part 1'
-commit "$w" c.txt new $'private: fix part 2\n\nSigned-off-by: Tester <tester@example.com>'
+commit "$w" c.txt new $'private: fix part 2\n\nSigned-off-by: Tester <tester@example.com>\nCo-Authored-By: Tester <tester@example.com>'
 git -C "$w" switch --quiet main
 # Upstream moves on after the branch was cut.
 commit "$tmp/seed" d.txt upstream 'upstream moves on'
@@ -226,7 +227,7 @@ if grep -qF 'WARNING: this message will be public' "$EDITOR_SAW" &&
 else
   fail 'editor is prefilled with the commit messages and a public warning' "$(cat "$EDITOR_SAW")"
 fi
-if grep -qF 'Co-authored-by: Tester <tester@example.com>' "$EDITOR_SAW" &&
+if [[ $(grep -ciF 'Co-authored-by: Tester <tester@example.com>' "$EDITOR_SAW") == 1 ]] &&
   ! grep -qF 'Co-authored-by: First' "$EDITOR_SAW"; then
   pass 'prefill credits the other authors as co-authors'
 else
@@ -235,7 +236,7 @@ fi
 trailers=$(git -c core.commentChar='#' stripspace --strip-comments <"$EDITOR_SAW" |
   git interpret-trailers --parse)
 if grep -qF 'Signed-off-by: Tester' <<<"$trailers" &&
-  grep -qF 'Co-authored-by: Tester' <<<"$trailers"; then
+  grep -qiF 'Co-authored-by: Tester' <<<"$trailers"; then
   pass "co-authors join the last commit's trailer block"
 else
   fail "co-authors join the last commit's trailer block" "$(cat "$EDITOR_SAW")"
@@ -252,7 +253,7 @@ GIT_CONFIG_PARAMETERS="'core.commentChar'=';'" \
 expect_rc "strips '#' lines whatever core.commentChar is" 1
 expect_out 'and so refuses the empty message' 'empty commit message'
 
-# Editor failure
+# Target branch check that can't reach the target
 land fix --ghsa "https://github.com/$MISSING_GHSA"
 expect_rc 'goes on when the target branch check fails' 0
 expect_out 'warns that it could not check the target branch' 'could not check whether'
@@ -262,13 +263,14 @@ mkdir "$tmp/shim"
 cat >"$tmp/shim/git" <<EOF
 #!/usr/bin/env bash
 [[ \$1 != merge-tree ]] || exit 129
-exec $(command -v git) "\$@"
+exec $(printf %q "$(command -v git)") "\$@"
 EOF
 chmod +x "$tmp/shim/git"
-PATH=$tmp/shim:$PATH land fix --ghsa "$ghsa_url" --yes
+PATH=$tmp/shim:$PATH land fix --ghsa "$ghsa_url"
 expect_rc 'aborts when merge-tree fails' 1
 expect_out 'reports a merge-tree error, not a conflict' 'git merge-tree failed (exit 129'
 
+# Editor failure
 GIT_EDITOR=false land fix --ghsa "$ghsa_url" --yes
 expect_rc 'aborts when the editor fails' 1
 expect_out 'says the editor failed' 'editor exited with an error'
@@ -349,6 +351,18 @@ before=$(snapshot)
 land noop --ghsa "$ghsa_url" --yes --remote-branch noop
 expect_rc 'refuses a branch that changes nothing' 1
 expect_out 'says nothing changes' 'makes no changes'
+
+# Single-author branch: no co-authors to add
+git -C "$w" switch --quiet -c solo "$up_main"
+commit "$w" e.txt solo 'private: solo change'
+git -C "$w" switch --quiet main
+land solo --ghsa "$ghsa_url" --remote-branch solo
+expect_rc 'lands a single-author branch' 0
+if ! git -c core.commentChar='#' stripspace --strip-comments <"$EDITOR_SAW" | grep -qi 'co-authored-by'; then
+  pass 'single-author prefill has no co-authors'
+else
+  fail 'single-author prefill has no co-authors' "$(cat "$EDITOR_SAW")"
+fi
 
 # --public
 land fix --public
