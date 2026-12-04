@@ -24,8 +24,7 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
 
       # Dependabot always capitalizes "Bump" in multi-ecosystem group titles
-      # (TitleBuilder#capitalize? in dependabot-core's
-      # common/lib/dependabot/pull_request_creator/message_builder/title_builder.rb),
+      # (TitleBuilder#capitalize?, https://github.com/dependabot/dependabot-core/blob/7d815eff0c6b43cc173f9dd4f777aa26ddb7b432/common/lib/dependabot/pull_request_creator/message_builder/title_builder.rb#L81-L85),
       # and dependabot.yml has no setting to change it.
       - name: Recognize Dependabot multi-ecosystem titles
         id: dependabot
