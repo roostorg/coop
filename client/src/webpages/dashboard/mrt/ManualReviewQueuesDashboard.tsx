@@ -416,6 +416,7 @@ export default function ManualReviewQueuesDashboard() {
           : `Delete All Jobs From '${deleteAllJobsTargetName}'`
       }
       visible={deleteAllJobsModalInfo?.visible ?? false}
+      onClose={() => setDeleteAllJobsModalInfo(null)}
       footer={[
         {
           title: 'Cancel',
@@ -771,7 +772,8 @@ export default function ManualReviewQueuesDashboard() {
                     ? {
                         deleteJobs: (
                           <Button
-                            className="flex items-center justify-center w-full p-4 text-sm text-gray-600 bg-white border border-gray-200 border-solid shadow-none cursor-pointer rounded-md drop-shadow-none hover:border-gray-200 focus:border-gray-200 hover:bg-gray-100 hover:text-gray-600 focus:text-gray-600"
+                            danger
+                            className="flex items-center justify-center w-full p-4 text-sm bg-white border border-solid shadow-none cursor-pointer rounded-md drop-shadow-none"
                             onClick={(event) => {
                               event.stopPropagation();
                               setDeleteAllJobsModalInfo({

@@ -1,8 +1,15 @@
 import { TooltipProvider } from '@/coop-ui/Tooltip';
-import { render, screen, within } from '@testing-library/react';
+import { GQLUserPermission } from '@/graphql/generated';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { HelmetProvider } from 'react-helmet-async';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import ManualReviewQueuesDashboard from './ManualReviewQueuesDashboard';
 
@@ -16,6 +23,14 @@ let reviewableQueues: {
   isAppealsQueue: boolean;
 }[] = [];
 
+let permissions: GQLUserPermission[] = [];
+const deleteAllJobs = vi.fn();
+
+beforeEach(() => {
+  permissions = [];
+  deleteAllJobs.mockClear();
+});
+
 vi.mock('../../../graphql/generated', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../../graphql/generated')>()),
   useGQLManualReviewQueuesQuery: () => ({
@@ -26,7 +41,7 @@ vi.mock('../../../graphql/generated', async (importOriginal) => ({
       myOrg: { hasAppealsEnabled: true, previewJobsViewEnabled: false },
       me: {
         id: 'user-1',
-        permissions: [],
+        permissions,
         favoriteMRTQueues: [],
         reviewableQueues,
       },
@@ -38,7 +53,7 @@ vi.mock('../../../graphql/generated', async (importOriginal) => ({
   useGQLAddFavoriteMrtQueueMutation: () => [vi.fn()],
   useGQLRemoveFavoriteMrtQueueMutation: () => [vi.fn()],
   useGQLDeleteManualReviewQueueMutation: () => [vi.fn()],
-  useGQLDeleteAllJobsFromQueueMutation: () => [vi.fn()],
+  useGQLDeleteAllJobsFromQueueMutation: () => [deleteAllJobs],
 }));
 
 function appealsQueue(pendingJobCount: number) {
@@ -91,5 +106,43 @@ describe('ManualReviewQueuesDashboard appeals tab indicator', () => {
     expect(
       screen.queryByRole('img', { name: 'Pending appeals' }),
     ).not.toBeInTheDocument();
+  });
+});
+
+describe('Delete All Jobs', () => {
+  it('dismisses the destructive confirmation with Escape and clears the queue name', async () => {
+    permissions = [GQLUserPermission.ManageOrg];
+    reviewableQueues = [reportsQueue(3)];
+    renderDashboard();
+
+    const deleteButton = screen.getByRole('button', {
+      name: 'Delete All Jobs',
+    });
+    expect(deleteButton).toHaveClass('ant-btn-dangerous');
+    fireEvent.click(deleteButton);
+
+    const dialog = screen.getByRole('dialog');
+    fireEvent.change(
+      within(dialog).getByRole('textbox', { name: /queue name/ }),
+      {
+        target: { value: 'Reports Queue' },
+      },
+    );
+    expect(
+      within(dialog).getByRole('button', { name: 'Confirm' }),
+    ).toBeEnabled();
+
+    fireEvent.keyDown(dialog, { key: 'Escape', keyCode: 27 });
+    // jsdom doesn't complete CSS transitions on the dialog.
+    await waitFor(() => expect(dialog).toHaveClass('ant-zoom-leave-active'));
+    fireEvent(dialog, new Event('webkitAnimationEnd', { bubbles: true }));
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+    expect(deleteAllJobs).not.toHaveBeenCalled();
+
+    fireEvent.click(deleteButton);
+    expect(screen.getByRole('textbox', { name: /queue name/ })).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Confirm' })).toBeDisabled();
   });
 });
