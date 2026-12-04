@@ -196,21 +196,26 @@ esac
 msg_dir=$(mktemp -d)
 trap 'rm -rf -- "$msg_dir"' EXIT
 msg_file=$msg_dir/COMMIT_EDITMSG
+# Other authors join the last commit's trailer block, so its own trailers
+# stay trailers and duplicates are dropped.
+first_author=$(git log -1 --format='%an <%ae>' "${commits[0]}")
+trailer_args=()
+while IFS= read -r a; do
+  [[ $a == "$first_author" ]] || trailer_args+=(--trailer "Co-authored-by: $a")
+done < <(git log --format='%an <%ae>' "$upstream_sha..$branch_sha" | sort -u)
 {
   for c in "${commits[@]}"; do
     git log -1 --format='%B' "$c"
     echo
-  done
-  first_author=$(git log -1 --format='%an <%ae>' "${commits[0]}")
-  git log --format='%an <%ae>' "$upstream_sha..$branch_sha" | sort -u |
-    while IFS= read -r a; do
-      [[ $a == "$first_author" ]] || printf 'Co-authored-by: %s\n' "$a"
-    done
+  done |
+    git interpret-trailers --no-divider --if-exists addIfDifferent "${trailer_args[@]}"
   cat <<EOF
 # WARNING: this message will be public. It becomes the commit message on
 # $target_repo, and anyone can read it once the work is published.
 # Remove anything that must stay private: vulnerability details beyond the
 # advisory, partner names, private repository names, internal links.
+# Co-authored-by lines publish those people's names and emails; remove any
+# that must stay private.
 #
 # Lines starting with '#' are dropped. An empty message aborts.
 # Squashing ${#commits[@]} commit(s) from '$branch' onto upstream main ${upstream_sha:0:12}.
@@ -237,13 +242,16 @@ log "squashed commit $new_sha"
   git --no-pager log -1 --format='Author: %an <%ae>%n%n%B' "$new_sha"
   git --no-pager diff --stat "$upstream_sha" "$new_sha"
   echo
-  echo "Target: $target_repo, new branch '$remote_branch'. The branch name and"
-  echo "commit become public when the work is published."
+  echo "Target: $target_repo, new branch '$remote_branch'."
+  if ((public)); then
+    echo "Pushing makes the branch name and commit public immediately."
+  else
+    echo "The branch name and commit become public when the advisory is published."
+  fi
   echo
 } >&2
 
 # 6. Push to a new branch on the target, by URL only.
-
 if ((public)); then
   cat >&2 <<EOF
 

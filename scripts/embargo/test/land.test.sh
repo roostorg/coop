@@ -37,14 +37,19 @@ tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 
 readonly GHSA=roostorg/coop-ghsa-abcd-2345-wxyz
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG_PARAMETERS
 export HOME=$tmp/home GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null
 export GIT_AUTHOR_NAME=Tester GIT_AUTHOR_EMAIL=tester@example.com
 export GIT_COMMITTER_NAME=Tester GIT_COMMITTER_EMAIL=tester@example.com
-export GIT_CONFIG_COUNT=4
+readonly MISSING_GHSA=roostorg/coop-ghsa-zzzz-zzzz-zzzz
+export GIT_CONFIG_COUNT=6
 export GIT_CONFIG_KEY_0=url.$tmp/up.git.insteadOf GIT_CONFIG_VALUE_0=https://github.com/roostorg/coop.git
 export GIT_CONFIG_KEY_1=url.$tmp/ghsa.git.insteadOf GIT_CONFIG_VALUE_1=https://github.com/$GHSA.git
 export GIT_CONFIG_KEY_2=url.$tmp/ghsa.git.insteadOf GIT_CONFIG_VALUE_2=git@github.com:$GHSA.git
 export GIT_CONFIG_KEY_3=init.defaultBranch GIT_CONFIG_VALUE_3=main
+export GIT_CONFIG_KEY_4=url.$tmp/ghsa.git.insteadOf GIT_CONFIG_VALUE_4=ssh://git@github.com/$GHSA.git
+# A GHSA fork that can't be reached, for the ls-remote failure path.
+export GIT_CONFIG_KEY_5=url.$tmp/missing.git.insteadOf GIT_CONFIG_VALUE_5=https://github.com/$MISSING_GHSA.git
 mkdir -p "$HOME"
 
 # land.sh next to a check-lineage.sh stub. The stub records its arguments,
@@ -93,7 +98,7 @@ w=$tmp/work
 git -C "$w" switch --quiet -c fix
 GIT_AUTHOR_NAME=First GIT_AUTHOR_EMAIL=first@example.com \
   commit "$w" a.txt 'one fixed' 'private: fix part 1'
-commit "$w" c.txt new 'private: fix part 2'
+commit "$w" c.txt new $'private: fix part 2\n\nSigned-off-by: Tester <tester@example.com>'
 git -C "$w" switch --quiet main
 # Upstream moves on after the branch was cut.
 commit "$tmp/seed" d.txt upstream 'upstream moves on'
@@ -227,6 +232,14 @@ if grep -qF 'Co-authored-by: Tester <tester@example.com>' "$EDITOR_SAW" &&
 else
   fail 'prefill credits the other authors as co-authors' "$(cat "$EDITOR_SAW")"
 fi
+trailers=$(git -c core.commentChar='#' stripspace --strip-comments <"$EDITOR_SAW" |
+  git interpret-trailers --parse)
+if grep -qF 'Signed-off-by: Tester' <<<"$trailers" &&
+  grep -qF 'Co-authored-by: Tester' <<<"$trailers"; then
+  pass "co-authors join the last commit's trailer block"
+else
+  fail "co-authors join the last commit's trailer block" "$(cat "$EDITOR_SAW")"
+fi
 land fix --ghsa "git@github.com:$GHSA.git" --dry-run
 expect_rc 'accepts an SSH GHSA URL with --dry-run' 0
 land fix --ghsa "ssh://git@github.com/$GHSA.git"
@@ -234,12 +247,28 @@ expect_rc 'accepts an ssh:// GHSA URL' 0
 expect_out 'rewrites ssh:// to the git@ form' "git@github.com:$GHSA.git"
 
 # A different core.commentChar must not leak the '#' template into the message
-GIT_CONFIG_COUNT=5 GIT_CONFIG_KEY_4=core.commentChar GIT_CONFIG_VALUE_4=';' \
+GIT_CONFIG_PARAMETERS="'core.commentChar'=';'" \
   TEST_MSG=$'# only a comment\n' land fix --ghsa "$ghsa_url"
 expect_rc "strips '#' lines whatever core.commentChar is" 1
 expect_out 'and so refuses the empty message' 'empty commit message'
 
 # Editor failure
+land fix --ghsa "https://github.com/$MISSING_GHSA"
+expect_rc 'goes on when the target branch check fails' 0
+expect_out 'warns that it could not check the target branch' 'could not check whether'
+
+# A merge-tree failure that isn't a conflict
+mkdir "$tmp/shim"
+cat >"$tmp/shim/git" <<EOF
+#!/usr/bin/env bash
+[[ \$1 != merge-tree ]] || exit 129
+exec $(command -v git) "\$@"
+EOF
+chmod +x "$tmp/shim/git"
+PATH=$tmp/shim:$PATH land fix --ghsa "$ghsa_url" --yes
+expect_rc 'aborts when merge-tree fails' 1
+expect_out 'reports a merge-tree error, not a conflict' 'git merge-tree failed (exit 129'
+
 GIT_EDITOR=false land fix --ghsa "$ghsa_url" --yes
 expect_rc 'aborts when the editor fails' 1
 expect_out 'says the editor failed' 'editor exited with an error'
