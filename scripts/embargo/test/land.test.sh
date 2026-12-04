@@ -98,7 +98,9 @@ w=$tmp/work
 
 git -C "$w" switch --quiet -c fix
 GIT_AUTHOR_NAME=First GIT_AUTHOR_EMAIL=first@example.com \
-  commit "$w" a.txt 'one fixed' 'private: fix part 1'
+  commit "$w" a.txt 'one half' 'private: fix part 1'
+GIT_AUTHOR_NAME=Middle GIT_AUTHOR_EMAIL=middle@example.com \
+  commit "$w" a.txt 'one fixed' 'private: fix part 1b'
 commit "$w" c.txt new $'private: fix part 2\n\nSigned-off-by: Tester <tester@example.com>\nCo-Authored-By: Tester <tester@example.com>'
 git -C "$w" switch --quiet main
 # Upstream moves on after the branch was cut.
@@ -236,10 +238,16 @@ fi
 trailers=$(git -c core.commentChar='#' stripspace --strip-comments <"$EDITOR_SAW" |
   git interpret-trailers --parse)
 if grep -qF 'Signed-off-by: Tester' <<<"$trailers" &&
-  grep -qiF 'Co-authored-by: Tester' <<<"$trailers"; then
+  grep -qxF 'Co-authored-by: Middle <middle@example.com>' <<<"$trailers"; then
   pass "co-authors join the last commit's trailer block"
 else
   fail "co-authors join the last commit's trailer block" "$(cat "$EDITOR_SAW")"
+fi
+GIT_CONFIG_PARAMETERS="'trailer.separators'='#'" land fix --ghsa "$ghsa_url"
+if grep -qxF 'Co-authored-by: Middle <middle@example.com>' "$EDITOR_SAW"; then
+  pass "co-author lines ignore the user's trailer.separators"
+else
+  fail "co-author lines ignore the user's trailer.separators" "$(cat "$EDITOR_SAW")"
 fi
 land fix --ghsa "git@github.com:$GHSA.git" --dry-run
 expect_rc 'accepts an SSH GHSA URL with --dry-run' 0
@@ -345,7 +353,7 @@ up_main=$(git -C "$tmp/up.git" rev-parse main)
 
 # Branch with no effect on upstream main
 git -C "$w" switch --quiet -c noop "$fix_sha"
-git -C "$w" revert --no-edit HEAD HEAD~1 >/dev/null
+git -C "$w" revert --no-edit HEAD HEAD~1 HEAD~2 >/dev/null
 git -C "$w" switch --quiet main
 before=$(snapshot)
 land noop --ghsa "$ghsa_url" --yes --remote-branch noop
@@ -353,7 +361,8 @@ expect_rc 'refuses a branch that changes nothing' 1
 expect_out 'says nothing changes' 'makes no changes'
 
 # Single-author branch: no co-authors to add
-git -C "$w" switch --quiet -c solo "$up_main"
+git -C "$w" fetch --quiet "$tmp/up.git" main
+git -C "$w" switch --quiet -c solo FETCH_HEAD
 commit "$w" e.txt solo 'private: solo change'
 git -C "$w" switch --quiet main
 land solo --ghsa "$ghsa_url" --remote-branch solo
