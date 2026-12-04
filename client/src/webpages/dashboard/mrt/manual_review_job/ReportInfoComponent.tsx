@@ -22,6 +22,7 @@ import CopyTextComponent from '@/components/common/CopyTextComponent';
 
 import InvalidateReportsButton from './InvalidateReportsButton';
 import { ManualReviewJobPayload } from './ManualReviewJobReview';
+import ReportReasonText from './ReportReasonText';
 import ManualReviewJobCommentSection from './v2/ManualReviewJobCommentSection';
 
 export default function ReportInfoComponent(props: {
@@ -252,7 +253,7 @@ export default function ReportInfoComponent(props: {
                       Reason
                     </th>
                     <td className="py-1 align-top text-start text-slate-500">
-                      {latestReportReason.reason}
+                      <ReportReasonText reason={latestReportReason.reason} />
                     </td>
                   </tr>
                 )}
@@ -262,7 +263,7 @@ export default function ReportInfoComponent(props: {
                     Reason for Appeal
                   </th>
                   <td className="py-1 align-top text-start text-slate-500">
-                    {payload.appealReason}
+                    <ReportReasonText reason={payload.appealReason} />
                   </td>
                 </tr>
               )}

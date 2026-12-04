@@ -14,6 +14,7 @@ import { dateSort, stringSort } from '../../components/table/sort';
 import Table from '../../components/table/Table';
 
 import InvalidateReportsButton from './InvalidateReportsButton';
+import ReportReasonText from './ReportReasonText';
 
 export default function MergedReportsComponent(props: {
   primaryReportId?: string | null;
@@ -223,7 +224,7 @@ export default function MergedReportsComponent(props: {
         ) : (
           '—'
         ),
-        reason,
+        reason: <ReportReasonText reason={reason} />,
         reportTime: parseDatetimeToReadableStringInCurrentTimeZone(
           report.reportedAt,
         ),
