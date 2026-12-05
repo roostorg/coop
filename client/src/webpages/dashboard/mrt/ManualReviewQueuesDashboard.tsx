@@ -1,8 +1,6 @@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/coop-ui/Tooltip';
 import { gql } from '@apollo/client';
-import Button from 'antd/lib/button';
-import Checkbox from 'antd/lib/checkbox';
-import Input from 'antd/lib/input';
+import { Button, Checkbox, Input } from 'antd';
 import {
   ChevronsRight as AngleDoubleRight,
   LayoutGrid as GridAlt,
