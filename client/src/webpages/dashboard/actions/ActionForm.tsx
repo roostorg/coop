@@ -1,7 +1,6 @@
 import { DOCS_URL } from '@/lib/config';
 import { gql } from '@apollo/client';
-import { Input, Select } from 'antd';
-import Link from 'antd/lib/typography/Link';
+import { Input, Select, Typography } from 'antd';
 import { useEffect, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { useNavigate, useParams } from 'react-router';
@@ -31,6 +30,8 @@ import ActionParametersEditor, {
   validateDrafts,
   type ActionParameterDraft,
 } from './ActionParametersEditor';
+
+const { Link } = Typography;
 
 const { Option } = Select;
 

@@ -7,8 +7,7 @@ import {
 } from '@/graphql/generated';
 import { assertUnreachable } from '@/utils/misc';
 import { gql } from '@apollo/client';
-import { Select } from 'antd';
-import Input from 'antd/lib/input/Input';
+import { Input, Select } from 'antd';
 import { useEffect, useState } from 'react';
 
 import CoopModal from '../../components/CoopModal';
