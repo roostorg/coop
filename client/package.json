@@ -75,9 +75,11 @@
     "web-vitals": "^1.0.1"
   },
   "devDependencies": {
+    "@babel/core": "^7.29.7",
     "@eslint/compat": "^2.1.1",
     "@eslint/eslintrc": "^3.3.7",
     "@faker-js/faker": "^10.6.0",
+    "@rolldown/plugin-babel": "^0.3.2",
     "@storybook/react": "^10.6.6",
     "@storybook/react-vite": "^10.6.6",
     "@testing-library/dom": "^10.4.2",

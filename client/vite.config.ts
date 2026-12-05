@@ -1,7 +1,8 @@
 /// <reference types="vitest/config" />
 import { fileURLToPath } from 'node:url';
 import path, { dirname } from 'path';
-import react from '@vitejs/plugin-react';
+import babel from '@rolldown/plugin-babel';
+import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 import svgr from 'vite-plugin-svgr';
 
@@ -26,11 +27,8 @@ export default defineConfig(({ mode }) => {
 
   return {
     plugins: [
-      react({
-        babel: {
-          plugins: [['babel-plugin-react-compiler', reactCompilerConfig]],
-        },
-      }),
+      react(),
+      babel({ presets: [reactCompilerPreset(reactCompilerConfig)] }),
       svgr(),
     ],
     resolve: {
