@@ -134,5 +134,9 @@ See `SignalEvaluationContext` in `@roostorg/coop-types` for the full shape.
   context to your backend.
 - User items are passed by ID and type only, never their data.
 - No context is loaded for an integration the organization hasn't configured.
+- `input.conditionInput` says which part of the item the rule condition reads,
+  for example `{ type: 'CONTENT_FIELD', name: 'text', itemTypeId: 'message' }`
+  or `{ type: 'CONTENT_COOP_INPUT', name: 'All text' }`. Read the same part of
+  each thread message so earlier messages match what is being scored.
 
 Evaluation context requires `@roostorg/coop-types >= 3.0.0`.

@@ -127,6 +127,67 @@ describe('LeafCondition handling', () => {
     expect(runSignal).toHaveBeenCalledTimes(1);
   });
 
+  test.each([
+    {
+      input: { type: 'CONTENT_FIELD', name: 'text', contentTypeId: 'type' },
+      expected: { type: 'CONTENT_FIELD', name: 'text', itemTypeId: 'type' },
+    },
+    {
+      input: { type: 'CONTENT_COOP_INPUT', name: CoopInput.ALL_TEXT },
+      expected: { type: 'CONTENT_COOP_INPUT', name: CoopInput.ALL_TEXT },
+    },
+  ])(
+    'tells the signal which condition input it scores: $input.type',
+    async ({ input, expected }) => {
+      const runSignal = vi.fn(async () => ({
+        score: true,
+        outputType: { scalarType: 'BOOLEAN' },
+      }));
+      await runLeafCondition(
+        {
+          input,
+          signal: {
+            id: jsonStringify({ type: SignalType.CUSTOM }),
+            subcategory: undefined,
+          },
+          comparator: 'EQUALS',
+          threshold: true,
+        } as unknown as LeafCondition,
+        {
+          input: {
+            itemId: 'item-1',
+            submissionId: 'submission-1',
+            data: { text: 'hello' },
+            itemType: {
+              id: 'type',
+              kind: 'CONTENT',
+              name: 'Post',
+              schema: [
+                {
+                  name: 'text',
+                  type: 'STRING',
+                  required: true,
+                  container: null,
+                },
+              ],
+              schemaFieldRoles: {},
+            },
+          },
+          org: { id: 'org-1' },
+          getSignalContext: vi.fn(async () => undefined),
+          runSignal,
+        } as unknown as RuleEvaluationContext,
+      );
+
+      expect(runSignal).toHaveBeenCalledWith(
+        expect.objectContaining({
+          value: { type: 'STRING', value: 'hello' },
+          conditionInput: expected,
+        }),
+      );
+    },
+  );
+
   test(
     'should return inapplicable if the condition references contentSubmission ' +
       "values, but there's no content, except if testing for IS_NOT_PROVIDED",

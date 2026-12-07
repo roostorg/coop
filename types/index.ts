@@ -333,6 +333,7 @@ export type {
   PluginSignalEntry,
   PluginSignalRunInput,
   SignalCatalog,
+  SignalConditionInput,
   SignalContextItem,
   SignalContextNeeds,
   SignalEvaluationContext,
