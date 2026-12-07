@@ -26,6 +26,7 @@ describe('Items submission (integration)', () => {
   let orgCleanup: (() => Promise<void>) | undefined;
   let itemTypeCleanup: (() => Promise<void>) | undefined;
   let itemTypeId: string;
+  let itemTypeName: string;
 
   beforeAll(async () => {
     harness = await makeIntegrationServer();
@@ -56,6 +57,7 @@ describe('Items submission (integration)', () => {
       },
     });
     itemTypeId = itemTypeFixture.itemTypes[0].id;
+    itemTypeName = itemTypeFixture.itemTypes[0].name;
     itemTypeCleanup = itemTypeFixture.cleanup;
   }, 60_000);
 
@@ -96,5 +98,27 @@ describe('Items submission (integration)', () => {
       itemIdentifier: { id: itemId, typeId: itemTypeId },
     });
     expect(chRow).toBeDefined();
+  }, 60_000);
+
+  test('item submitted to /content lands in Scylla', async () => {
+    if (!harness) throw new Error('harness was not initialized');
+    const itemId = uid();
+
+    await harness.request
+      .post('/api/v1/content')
+      .set('x-api-key', apiKey)
+      .send({
+        contentId: itemId,
+        contentType: itemTypeName,
+        content: { text: 'hello integ' },
+        sync: true,
+      })
+      .expect(200);
+
+    const scyllaRow = await waitForItemInScylla(harness.deps, {
+      orgId,
+      itemIdentifier: { id: itemId, typeId: itemTypeId },
+    });
+    expect(scyllaRow.org_id).toBe(orgId);
   }, 60_000);
 });
