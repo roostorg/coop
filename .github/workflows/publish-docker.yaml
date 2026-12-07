@@ -216,7 +216,7 @@ jobs:
           fi
           expected=$(for image in $images; do echo "$image-$TAG.cdx.json"; done)
           if grep -vxF -f <(echo "$expected") <<< "$sboms"; then
-            echo "::error::$TAG has SBOMs attached that aren't named for $TAG (listed above): the draft's tag changed after it was prepared, or SBOMs were added by hand. Nothing was tagged. $recover"
+            echo "::error::$TAG has SBOMs attached that aren't named for $TAG (listed above): the draft's tag changed after it was prepared, preparing it failed, or SBOMs were added by hand. Nothing was tagged. $recover"
             exit 1
           fi
           found=$(grep -c . <<< "$sboms")
@@ -558,8 +558,8 @@ jobs:
           for asset in $old; do
             gh api -X DELETE "repos/$GH_REPO/releases/assets/$asset"
           done
-          # Uploaded before the tag is set, so a failed upload doesn't leave a
-          # draft that looks prepared.
+          # Uploaded before the tag is set, so a failed upload doesn't leave the
+          # draft with the new tag.
           for dir in sboms/sbom-*; do
             name="${dir#sboms/sbom-}-$VERSION.cdx.json"
             gh api -X POST "https://uploads.github.com/repos/$GH_REPO/releases/$ids/assets?name=$name" \
