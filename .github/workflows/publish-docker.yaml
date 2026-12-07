@@ -206,7 +206,7 @@ jobs:
           IMAGE_BASE: ${{ env.REGISTRY }}/${{ github.repository_owner }}
         run: |
           images="coop-server coop-worker coop-client coop-migrations"
-          assets=$(gh api "repos/$GH_REPO/releases/$RELEASE_ID/assets" --jq '.[].name')
+          assets=$(gh api --paginate "repos/$GH_REPO/releases/$RELEASE_ID/assets" --jq '.[].name')
           recover="See \"If publishing fails\" in docs/development/releases.md."
           sboms=$(grep '\.cdx\.json$' <<< "$assets" || true)
           if [ -z "$sboms" ]; then
@@ -554,15 +554,18 @@ jobs:
             exit 1
           fi
           # SBOMs from an earlier preparation may carry another version's name.
-          old=$(gh api "repos/$GH_REPO/releases/$ids/assets" --jq '.[] | select(.name | endswith(".cdx.json")) | .id')
+          old=$(gh api --paginate "repos/$GH_REPO/releases/$ids/assets" --jq '.[] | select(.name | endswith(".cdx.json")) | .id')
           for asset in $old; do
             gh api -X DELETE "repos/$GH_REPO/releases/assets/$asset"
           done
-          gh api -X PATCH "repos/$GH_REPO/releases/$ids" -f tag_name="$VERSION" -f name="Coop $VERSION" --silent
+          # Uploaded before the tag is set, so a failed upload doesn't leave a
+          # draft that looks prepared.
           for dir in sboms/sbom-*; do
-            mv "$dir/sbom.cdx.json" "sboms/${dir#sboms/sbom-}-$VERSION.cdx.json"
+            name="${dir#sboms/sbom-}-$VERSION.cdx.json"
+            gh api -X POST "https://uploads.github.com/repos/$GH_REPO/releases/$ids/assets?name=$name" \
+              -H "Content-Type: application/json" --input "$dir/sbom.cdx.json" --silent
           done
-          gh release upload "$VERSION" sboms/*.cdx.json
+          gh api -X PATCH "repos/$GH_REPO/releases/$ids" -f tag_name="$VERSION" -f name="Coop $VERSION" --silent
 
   # Tags the images of a prepared release and scans them under its tag.
   promote:

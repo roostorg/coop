@@ -52,7 +52,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_ID: ${{ steps.drafter.outputs.id }}
         run: |
-          sboms=$(gh api "repos/$GH_REPO/releases/$RELEASE_ID/assets" --jq '.[] | select(.name | endswith(".cdx.json")) | .id')
-          for asset in $sboms; do
+          old=$(gh api --paginate "repos/$GH_REPO/releases/$RELEASE_ID/assets" --jq '.[] | select(.name | endswith(".cdx.json")) | .id')
+          for asset in $old; do
             gh api -X DELETE "repos/$GH_REPO/releases/assets/$asset"
           done
