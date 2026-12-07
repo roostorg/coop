@@ -40,7 +40,7 @@ Re-running a failed job that tags or scans images is safe. If the workflow stops
 
 Publishing a release triggers automations:
 
-- **Docker images**: adds the version tags to the `coop-server`, `coop-worker`, `coop-client`, and `coop-migrations` images built in step 2, each with SBOM and provenance attestations. A release published without step 2 has its images built at that point and carries no SBOMs.
+- **Docker images**: adds the version tags to the `coop-server`, `coop-worker`, `coop-client`, and `coop-migrations` images built in step 2, each with SBOM and provenance attestations. A release published without step 2 has its images built at that point and has no SBOMs attached; its images still carry their SBOM attestations.
 - **SBOMs**: the linux/amd64 CycloneDX SBOMs attached in step 2 (`<image>-x.y.z.cdx.json`) stay on the release; each image also carries its SBOM as a signed attestation
 - **Image scans**: scans each image with Trivy and reports findings to code scanning, which is visible only to maintainers; findings never block publishing. See [Vulnerability scanning](vulnerability-scanning.md)
 - **Docs**: adds a folder for the release to the [index](https://roostorg.github.io/coop/) with a snapshot of the docs

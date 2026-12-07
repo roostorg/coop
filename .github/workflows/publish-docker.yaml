@@ -208,21 +208,18 @@ jobs:
           images="coop-server coop-worker coop-client coop-migrations"
           assets=$(gh api "repos/$GH_REPO/releases/$RELEASE_ID/assets" --jq '.[].name')
           recover="See \"If publishing fails\" in docs/development/releases.md."
-          found=0
-          for image in $images; do
-            if grep -qxF "$image-$TAG.cdx.json" <<< "$assets"; then
-              found=$((found + 1))
-            fi
-          done
-          if [ "$found" = 0 ] && grep -q '\.cdx\.json$' <<< "$assets"; then
-            echo "::error::$TAG has SBOMs attached, but none for $TAG: the draft's tag changed after it was prepared. Nothing was tagged. $recover"
-            exit 1
-          fi
-          if [ "$found" = 0 ]; then
-            echo "::warning::$TAG has no SBOMs attached, so its images are built now and the release won't carry SBOMs. Prepare releases before publishing them; see docs/development/releases.md."
+          sboms=$(grep '\.cdx\.json$' <<< "$assets" || true)
+          if [ -z "$sboms" ]; then
+            echo "::warning::$TAG has no SBOMs attached, so its images are built now and the release won't have SBOMs attached. Prepare releases before publishing them; see docs/development/releases.md."
             echo "prepared=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
+          expected=$(for image in $images; do echo "$image-$TAG.cdx.json"; done)
+          if grep -vxF -f <(echo "$expected") <<< "$sboms"; then
+            echo "::error::$TAG has SBOMs attached that aren't named for $TAG (listed above): the draft's tag changed after it was prepared, or SBOMs were added by hand. Nothing was tagged. $recover"
+            exit 1
+          fi
+          found=$(grep -c . <<< "$sboms")
           if [ "$found" != 4 ]; then
             echo "::error::$TAG has SBOMs for only $found of the 4 images. Nothing was tagged. $recover"
             exit 1
@@ -231,7 +228,7 @@ jobs:
           for image in $images; do
             gh release download "$TAG" --pattern "$image-$TAG.cdx.json" --output sbom.json --clobber
             ref=$(jq -r --arg base "$IMAGE_BASE/$image@" '[.metadata.component.properties[]? | select(.name == "aquasecurity:trivy:RepoDigest") | .value | select(startswith($base))][0] // empty' sbom.json)
-            if ! grep -Eq '@sha256:[0-9a-f]{64}$' <<< "$ref"; then
+            if [[ ! $ref =~ ^"$IMAGE_BASE/$image"@sha256:[0-9a-f]{64}$ ]]; then
               echo "::error::The $image SBOM attached to $TAG doesn't name a $IMAGE_BASE/$image digest. Nothing was tagged. $recover"
               exit 1
             fi
@@ -545,7 +542,8 @@ jobs:
             echo "::error::Tag $VERSION already exists."
             exit 1
           fi
-          ids=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.draft) | [.id, .target_commitish] | @tsv' | jq -Rr --arg branch "$BRANCH" 'split("\t") | select(.[1] == $branch) | .[0]')
+          drafts=$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[] | select(.draft) | [.id, .target_commitish] | @tsv')
+          ids=$(jq -Rr --arg branch "$BRANCH" 'split("\t") | select(.[1] == $branch) | .[0]' <<< "$drafts")
           if [ "$(grep -c . <<< "$ids")" != 1 ]; then
             echo "::error::Expected one draft release targeting $BRANCH, found $(grep -c . <<< "$ids")."
             exit 1
@@ -555,12 +553,12 @@ jobs:
             echo "::error::$BRANCH moved to $head while the images were built from $GITHUB_SHA. Prepare the release again."
             exit 1
           fi
-          gh api -X PATCH "repos/$GH_REPO/releases/$ids" -f tag_name="$VERSION" -f name="Coop $VERSION" --silent
           # SBOMs from an earlier preparation may carry another version's name.
-          gh api "repos/$GH_REPO/releases/$ids/assets" --jq '.[] | select(.name | endswith(".cdx.json")) | .id' |
-            while read -r asset; do
-              gh api -X DELETE "repos/$GH_REPO/releases/assets/$asset"
-            done
+          old=$(gh api "repos/$GH_REPO/releases/$ids/assets" --jq '.[] | select(.name | endswith(".cdx.json")) | .id')
+          for asset in $old; do
+            gh api -X DELETE "repos/$GH_REPO/releases/assets/$asset"
+          done
+          gh api -X PATCH "repos/$GH_REPO/releases/$ids" -f tag_name="$VERSION" -f name="Coop $VERSION" --silent
           for dir in sboms/sbom-*; do
             mv "$dir/sbom.cdx.json" "sboms/${dir#sboms/sbom-}-$VERSION.cdx.json"
           done
