@@ -27,6 +27,14 @@ import {
 import { type SignalPricingStructure } from '../types/SignalPricingStructure.js';
 import { type SignalType } from '../types/SignalType.js';
 
+// Mirrors SignalConditionInput in @roostorg/coop-types, the shape plugins see.
+export type SignalConditionInput =
+  | { type: 'CONTENT_FIELD'; name: string; itemTypeId: string }
+  | { type: 'CONTENT_COOP_INPUT'; name: string }
+  | { type: 'CONTENT_DERIVED_FIELD' }
+  | { type: 'FULL_ITEM' }
+  | { type: 'USER_ID' };
+
 export type SignalDisabledInfo =
   | { disabled: false; disabledMessage?: undefined }
   | { disabled: true; disabledMessage: string };
@@ -102,6 +110,9 @@ export type SignalInput<
   runtimeArgs?: ReadonlyDeep<
     Type extends SignalType ? RuntimeSignalArgsByType[Type] : unknown
   >;
+
+  // The rule condition input `value` was read from.
+  conditionInput?: SignalConditionInput;
 
   // Only set when the signal or its integration's org settings need context.
   context?: SignalEvaluationContext;

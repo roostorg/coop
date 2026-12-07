@@ -297,6 +297,21 @@ export type SignalEvaluationContext = Readonly<{
 }>;
 
 /**
+ * The part of the item a rule condition reads. Plugins that score earlier
+ * messages from `context.thread` can use it to read the same part of each
+ * message.
+ */
+export type SignalConditionInput =
+  /** A field of the item type, by name. */
+  | Readonly<{ type: 'CONTENT_FIELD'; name: string; itemTypeId: string }>
+  /** A Coop-defined input, e.g. "All text" or "Any image". */
+  | Readonly<{ type: 'CONTENT_COOP_INPUT'; name: string }>
+  /** A value Coop derives from the item, e.g. a video transcript. */
+  | Readonly<{ type: 'CONTENT_DERIVED_FIELD' }>
+  | Readonly<{ type: 'FULL_ITEM' }>
+  | Readonly<{ type: 'USER_ID' }>;
+
+/**
  * Input passed to PluginSignalDescriptor.run(). `value` is a tagged scalar
  * (`{ type, value }`) or, for FULL_ITEM signals, the tagged item data.
  */
@@ -312,6 +327,8 @@ export type PluginSignalRunInput = Readonly<{
   contentType?: string;
   args?: unknown;
   runtimeArgs?: unknown;
+  /** The condition input `value` was read from, when run from a rule. */
+  conditionInput?: SignalConditionInput;
   /** Present only when the signal has effective context needs. */
   context?: SignalEvaluationContext;
 }>;
