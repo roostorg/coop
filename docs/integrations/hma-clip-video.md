@@ -63,6 +63,7 @@ A good value is about one per three CPU cores of HMA; the default of 2 suits a s
 Things to know:
 
 - **No match scores 0,** and so does a video whose frames are all junk. A video HMA cannot use (not a video, missing at its URL, an unsafe URL, over the size limit) is an error for that condition, with HMA's reason, and is not retried. Failures that may pass, such as the video's server being down, a timeout, or HMA's deadline, are retried by the rule engine.
+- **A field with several videos passes if any of them passes,** and the details show the first video that did. Each video is checked, so it costs one check per video.
 - **Only Video fields can use it.** Media fields that hold videos cannot yet be used by any image or video signal.
 - **Flat graphics may lose frames.** The junk filter was tuned on camera footage, so cartoons, slides and screen recordings can have frames dropped as "colour bars".
 
