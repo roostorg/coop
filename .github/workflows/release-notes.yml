@@ -38,6 +38,21 @@ jobs:
       pull-requests: read
     steps:
       - uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
+        id: drafter
         with:
           commitish: main
           publish: false
+
+      # Release Drafter has reset the draft's tag, and after a merge the SBOMs
+      # describe images built from an earlier head of main, which publishing
+      # would no longer tag. Preparing the release again attaches new ones.
+      - name: Remove outdated SBOMs from the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ steps.drafter.outputs.id }}
+        run: |
+          old=$(gh api --paginate "repos/$GH_REPO/releases/$RELEASE_ID/assets" --jq '.[] | select(.name | endswith(".cdx.json")) | .id')
+          for asset in $old; do
+            gh api -X DELETE "repos/$GH_REPO/releases/assets/$asset"
+          done
