@@ -216,6 +216,7 @@ Dependencies): RequestHandlerWithBodies<
         orgId,
         itemSubmission: {
           ...itemSubmissionOrError.itemSubmission,
+          // Always set for new submissions; the type marks it optional.
           submissionTime:
             itemSubmissionOrError.itemSubmission.submissionTime ?? new Date(),
         },

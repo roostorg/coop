@@ -1,16 +1,20 @@
 /**
  * Integration test for #339: end-to-end item submission.
  *
- * Submits an item via POST /api/v1/items/async against a real running stack
- * (Postgres, Scylla, ClickHouse, Redis) and asserts the item lands in both
- * Scylla (item_submission_by_thread) and ClickHouse (CONTENT_API_REQUESTS).
+ * Submits items via POST /api/v1/items/async and POST /api/v1/content against
+ * a real running stack (Postgres, Scylla, ClickHouse, Redis) and asserts they
+ * land in Scylla (item_submission_by_thread) and, for /items, ClickHouse
+ * (CONTENT_API_REQUESTS).
  *
  * Run with: pnpm run test:integ
  * Requires: `pnpm run up && pnpm run db:update`
  */
 import { ScalarTypes } from '@roostorg/coop-types';
 import { uid } from 'uid';
+import { vi } from 'vitest';
 
+import { getSyntheticThreadId } from '../../routes/items/submitItems.js';
+import { jsonParse } from '../../utils/encoding.js';
 import createContentItemTypes from '../fixtureHelpers/createContentItemTypes.js';
 import createOrg from '../fixtureHelpers/createOrg.js';
 import {
@@ -100,7 +104,60 @@ describe('Items submission (integration)', () => {
     expect(chRow).toBeDefined();
   }, 60_000);
 
-  test('item submitted to /content lands in Scylla', async () => {
+  test('item submitted to /content is in Scylla before rules run', async () => {
+    if (!harness) throw new Error('harness was not initialized');
+    const { RuleEngine, Scylla } = harness.deps;
+    const itemId = uid();
+    const itemIdentifier = { id: itemId, typeId: itemTypeId };
+
+    // Read the base table by partition key: the item_identifier index is
+    // updated asynchronously, so it could miss a row that was just written.
+    const readStoredRows = async () =>
+      Scylla.select({
+        from: 'item_submission_by_thread',
+        select: '*',
+        where: [
+          ['org_id', '=', orgId],
+          ['synthetic_thread_id', '=', getSyntheticThreadId(itemIdentifier)],
+        ],
+      }).then((rows) =>
+        rows.filter((row) => row.item_identifier.id === itemId),
+      );
+
+    const runEnabledRules = RuleEngine.runEnabledRules.bind(RuleEngine);
+    let rowsWhenRulesRan: Awaited<ReturnType<typeof readStoredRows>> = [];
+    const spy = vi
+      .spyOn(RuleEngine, 'runEnabledRules')
+      .mockImplementation(async (...args) => {
+        if (args[0].itemId === itemId) {
+          rowsWhenRulesRan = await readStoredRows();
+        }
+        return runEnabledRules(...args);
+      });
+
+    try {
+      await harness.request
+        .post('/api/v1/content')
+        .set('x-api-key', apiKey)
+        .send({
+          contentId: itemId,
+          contentType: itemTypeName,
+          content: { text: 'hello integ' },
+          sync: true,
+        })
+        .expect(200);
+    } finally {
+      spy.mockRestore();
+    }
+
+    expect(rowsWhenRulesRan).toHaveLength(1);
+    expect(rowsWhenRulesRan[0].item_type_name).toBe(itemTypeName);
+    expect(jsonParse(rowsWhenRulesRan[0].item_data)).toEqual({
+      text: 'hello integ',
+    });
+  }, 60_000);
+
+  test('item submitted to /content without sync lands in Scylla', async () => {
     if (!harness) throw new Error('harness was not initialized');
     const itemId = uid();
 
@@ -110,15 +167,15 @@ describe('Items submission (integration)', () => {
       .send({
         contentId: itemId,
         contentType: itemTypeName,
-        content: { text: 'hello integ' },
-        sync: true,
+        content: { text: 'hello async' },
       })
-      .expect(200);
+      .expect(202);
 
     const scyllaRow = await waitForItemInScylla(harness.deps, {
       orgId,
       itemIdentifier: { id: itemId, typeId: itemTypeId },
     });
     expect(scyllaRow.org_id).toBe(orgId);
+    expect(jsonParse(scyllaRow.item_data)).toEqual({ text: 'hello async' });
   }, 60_000);
 });
