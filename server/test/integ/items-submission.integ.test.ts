@@ -106,7 +106,7 @@ describe('Items submission (integration)', () => {
 
   test('item submitted to /content is in Scylla before rules run', async () => {
     if (!harness) throw new Error('harness was not initialized');
-    const { RuleEngine, Scylla } = harness.deps;
+    const { ItemInvestigationService, RuleEngine, Scylla } = harness.deps;
     const itemId = uid();
     const itemIdentifier = { id: itemId, typeId: itemTypeId };
 
@@ -124,6 +124,17 @@ describe('Items submission (integration)', () => {
         rows.filter((row) => row.item_identifier.id === itemId),
       );
 
+    // Delay the write so that rules starting before it completes (e.g. an
+    // insert that isn't awaited) can't see the row.
+    const insertItem = ItemInvestigationService.insertItem.bind(
+      ItemInvestigationService,
+    );
+    const insertSpy = vi
+      .spyOn(ItemInvestigationService, 'insertItem')
+      .mockImplementation(async (...args) => {
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        return insertItem(...args);
+      });
     const runEnabledRules = RuleEngine.runEnabledRules.bind(RuleEngine);
     let rowsWhenRulesRan: Awaited<ReturnType<typeof readStoredRows>> = [];
     const spy = vi
@@ -148,6 +159,7 @@ describe('Items submission (integration)', () => {
         .expect(200);
     } finally {
       spy.mockRestore();
+      insertSpy.mockRestore();
     }
 
     expect(rowsWhenRulesRan).toHaveLength(1);
