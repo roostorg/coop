@@ -30,7 +30,8 @@ import {
 import { type SignalPricingStructure } from '../types/SignalPricingStructure.js';
 import { type SignalType } from '../types/SignalType.js';
 
-// Mirrors SignalConditionInput in @roostorg/coop-types, the shape plugins see.
+// Mirrors SignalConditionInput in @roostorg/coop-types, the shape plugins see;
+// CoopInputName there mirrors CoopInput.
 export type SignalConditionInput =
   | { type: 'CONTENT_FIELD'; name: string; itemTypeId: string }
   | { type: 'CONTENT_COOP_INPUT'; name: CoopInput }
