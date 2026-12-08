@@ -191,5 +191,50 @@ describe('Signal Execution Service', () => {
         },
       ]);
     });
+
+    // Only plugin signals with evaluation context receive conditionInput; a
+    // built-in signal stands in here since the cache doesn't distinguish them.
+    test('runs the signal again for a different condition input', async () => {
+      const runSignalSpy = vi.spyOn(signalsService, 'runSignal');
+      try {
+        const runSignal = makeGetTransientRunSignalWithCache(
+          mockLocationsLoader,
+          mockTextBankStringsLoader,
+          getPolicyActionPenalties,
+          mockGetImageBank,
+          signalsService,
+          container.Tracer,
+        )();
+        const input = (conditionInput: {
+          type: 'CONTENT_FIELD';
+          name: string;
+          itemTypeId: string;
+        }) => ({
+          signal: { type: SignalType.TEXT_MATCHING_CONTAINS_REGEX },
+          value: { type: ScalarTypes.STRING, value: 'a' },
+          matchingValues: { strings: ['a'] },
+          orgId: 'dummy',
+          conditionInput,
+        });
+        const body = {
+          type: 'CONTENT_FIELD',
+          name: 'body',
+          itemTypeId: 't',
+        } as const;
+        const title = {
+          type: 'CONTENT_FIELD',
+          name: 'title',
+          itemTypeId: 't',
+        } as const;
+
+        await runSignal(input(body));
+        await runSignal(input(body));
+        await runSignal(input(title));
+
+        expect(runSignalSpy).toHaveBeenCalledTimes(2);
+      } finally {
+        runSignalSpy.mockRestore();
+      }
+    });
   });
 });

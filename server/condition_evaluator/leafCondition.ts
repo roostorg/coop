@@ -34,6 +34,7 @@ import {
 } from '../services/moderationConfigService/index.js';
 import {
   isSignalErrorResult,
+  type SignalConditionInput,
   type SignalOutputType,
   type SignalResult,
 } from '../services/signalsService/index.js';
@@ -201,7 +202,12 @@ export async function runLeafCondition(
               ? ruleInput.itemType.name
               : undefined,
             args: signal.args,
-            ...(signalContext === undefined ? {} : { context: signalContext }),
+            ...(signalContext === undefined
+              ? {}
+              : {
+                  context: signalContext,
+                  conditionInput: toSignalConditionInput(conditionInput),
+                }),
             runtimeArgs: isFullSubmission(ruleInput)
               ? await getSignalRuntimeArgs(evaluationContext, ruleInput, signal)
               : undefined,
@@ -380,6 +386,27 @@ export async function getSignalInputValueOrValues(
     }
     default:
       assertUnreachable(conditionInput);
+  }
+}
+
+function toSignalConditionInput(
+  input: ReadonlyDeep<ConditionInput>,
+): SignalConditionInput {
+  switch (input.type) {
+    case 'CONTENT_FIELD':
+      return {
+        type: input.type,
+        name: input.name,
+        itemTypeId: input.contentTypeId,
+      };
+    case 'CONTENT_COOP_INPUT':
+      return { type: input.type, name: input.name };
+    case 'CONTENT_DERIVED_FIELD':
+    case 'FULL_ITEM':
+    case 'USER_ID':
+      return { type: input.type };
+    default:
+      assertUnreachable(input);
   }
 }
 
