@@ -124,29 +124,32 @@ describe('Items submission (integration)', () => {
         rows.filter((row) => row.item_identifier.id === itemId),
       );
 
-    // Delay the write so that rules starting before it completes (e.g. an
-    // insert that isn't awaited) can't see the row.
     const insertItem = ItemInvestigationService.insertItem.bind(
       ItemInvestigationService,
     );
-    const insertSpy = vi
-      .spyOn(ItemInvestigationService, 'insertItem')
-      .mockImplementation(async (...args) => {
-        await new Promise((resolve) => setTimeout(resolve, 200));
-        return insertItem(...args);
-      });
     const runEnabledRules = RuleEngine.runEnabledRules.bind(RuleEngine);
+    let insertCalls = 0;
     let rowsWhenRulesRan: Awaited<ReturnType<typeof readStoredRows>> = [];
-    const spy = vi
-      .spyOn(RuleEngine, 'runEnabledRules')
-      .mockImplementation(async (...args) => {
-        if (args[0].itemId === itemId) {
-          rowsWhenRulesRan = await readStoredRows();
-        }
-        return runEnabledRules(...args);
-      });
 
     try {
+      // Delay the write so that rules starting before it completes (e.g. an
+      // insert that isn't awaited) can't see the row.
+      vi.spyOn(ItemInvestigationService, 'insertItem').mockImplementation(
+        async (...args) => {
+          insertCalls += 1;
+          await new Promise((resolve) => setTimeout(resolve, 200));
+          return insertItem(...args);
+        },
+      );
+      vi.spyOn(RuleEngine, 'runEnabledRules').mockImplementation(
+        async (...args) => {
+          if (args[0].itemId === itemId) {
+            rowsWhenRulesRan = await readStoredRows();
+          }
+          return runEnabledRules(...args);
+        },
+      );
+
       await harness.request
         .post('/api/v1/content')
         .set('x-api-key', apiKey)
@@ -158,10 +161,12 @@ describe('Items submission (integration)', () => {
         })
         .expect(200);
     } finally {
-      spy.mockRestore();
-      insertSpy.mockRestore();
+      vi.restoreAllMocks();
     }
 
+    // The route must go through the delayed insert for this test to mean
+    // anything.
+    expect(insertCalls).toBe(1);
     expect(rowsWhenRulesRan).toHaveLength(1);
     expect(rowsWhenRulesRan[0].item_type_name).toBe(itemTypeName);
     expect(jsonParse(rowsWhenRulesRan[0].item_data)).toEqual({
