@@ -109,6 +109,7 @@ export type ConditionInput =
 // and will also break exposed derived field specs. Similarly, the cases cannot
 // be renamed, as they must match the GQL schema definition of this type (for
 // the resolver to work), and the frontend is expecting the current names.
+// Mirrored as CoopInputName in @roostorg/coop-types for plugin signals.
 export const CoopInput = {
   ALL_TEXT: 'All text' as const,
   ANY_IMAGE: 'Any image' as const,

@@ -192,6 +192,8 @@ describe('Signal Execution Service', () => {
       ]);
     });
 
+    // Only plugin signals with evaluation context receive conditionInput; a
+    // built-in signal stands in here since the cache doesn't distinguish them.
     test('runs the signal again for a different condition input', async () => {
       const runSignalSpy = vi.spyOn(signalsService, 'runSignal');
       try {

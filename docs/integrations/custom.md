@@ -141,7 +141,8 @@ See `SignalEvaluationContext` in `@roostorg/coop-types` for the full shape.
   part of each thread message. Thread messages can have a different item type
   than the item, so the field may be missing from them. "All text" joins the
   item type's STRING fields with spaces; context items don't include their
-  schema, so plugins can only approximate it for earlier messages.
+  schema, so plugins can only approximate it for earlier messages. A derived
+  input (e.g. a video transcript) is `{ type: 'CONTENT_DERIVED_FIELD' }` only.
   The `SignalConditionInput` type requires `@roostorg/coop-types >= 3.1.0`.
 
 Evaluation context requires `@roostorg/coop-types >= 3.0.0`.

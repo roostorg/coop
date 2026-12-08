@@ -296,7 +296,10 @@ export type SignalEvaluationContext = Readonly<{
   unavailable?: ReadonlyArray<'item' | 'parent' | 'thread'>;
 }>;
 
-/** Names of the inputs Coop defines for rule conditions. */
+/**
+ * Names of the inputs Coop defines for rule conditions. Coop may add names;
+ * treat unknown ones as opaque.
+ */
 export type CoopInputName =
   | 'All text'
   | 'Any image'
@@ -320,7 +323,10 @@ export type SignalConditionInput =
    * maps of strings).
    */
   | Readonly<{ type: 'CONTENT_COOP_INPUT'; name: CoopInputName }>
-  /** A value Coop derives from the item, e.g. a video transcript. */
+  /**
+   * A value Coop derives from the item, e.g. a video transcript. Doesn't say
+   * which field it was derived from.
+   */
   | Readonly<{ type: 'CONTENT_DERIVED_FIELD' }>
   | Readonly<{ type: 'FULL_ITEM' }>
   | Readonly<{ type: 'USER_ID' }>;
