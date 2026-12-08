@@ -202,8 +202,12 @@ export async function runLeafCondition(
               ? ruleInput.itemType.name
               : undefined,
             args: signal.args,
-            conditionInput: toSignalConditionInput(conditionInput),
-            ...(signalContext === undefined ? {} : { context: signalContext }),
+            ...(signalContext === undefined
+              ? {}
+              : {
+                  context: signalContext,
+                  conditionInput: toSignalConditionInput(conditionInput),
+                }),
             runtimeArgs: isFullSubmission(ruleInput)
               ? await getSignalRuntimeArgs(evaluationContext, ruleInput, signal)
               : undefined,

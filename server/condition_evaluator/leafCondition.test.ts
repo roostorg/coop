@@ -127,18 +127,41 @@ describe('LeafCondition handling', () => {
     expect(runSignal).toHaveBeenCalledTimes(1);
   });
 
+  const twoFieldPost = {
+    itemId: 'item-1',
+    submissionId: 'submission-1',
+    data: { text: 'hello', title: 'greeting' },
+    itemType: {
+      id: 'type',
+      kind: 'CONTENT',
+      name: 'Post',
+      schema: [
+        { name: 'text', type: 'STRING', required: true, container: null },
+        { name: 'title', type: 'STRING', required: true, container: null },
+      ],
+      schemaFieldRoles: {},
+    },
+  };
+
   test.each([
     {
       input: { type: 'CONTENT_FIELD', name: 'text', contentTypeId: 'type' },
+      value: { type: 'STRING', value: 'hello' },
       expected: { type: 'CONTENT_FIELD', name: 'text', itemTypeId: 'type' },
     },
     {
       input: { type: 'CONTENT_COOP_INPUT', name: CoopInput.ALL_TEXT },
+      value: { type: 'STRING', value: 'hello greeting' },
       expected: { type: 'CONTENT_COOP_INPUT', name: CoopInput.ALL_TEXT },
     },
+    {
+      input: { type: 'FULL_ITEM', contentTypeIds: ['type'] },
+      value: expect.objectContaining({ data: twoFieldPost.data }),
+      expected: { type: 'FULL_ITEM' },
+    },
   ])(
-    'tells the signal which condition input it scores: $input.type',
-    async ({ input, expected }) => {
+    'tells a signal with context which condition input it scores: $input.type',
+    async ({ input, value, expected }) => {
       const runSignal = vi.fn(async () => ({
         score: true,
         outputType: { scalarType: 'BOOLEAN' },
@@ -154,39 +177,45 @@ describe('LeafCondition handling', () => {
           threshold: true,
         } as unknown as LeafCondition,
         {
-          input: {
-            itemId: 'item-1',
-            submissionId: 'submission-1',
-            data: { text: 'hello' },
-            itemType: {
-              id: 'type',
-              kind: 'CONTENT',
-              name: 'Post',
-              schema: [
-                {
-                  name: 'text',
-                  type: 'STRING',
-                  required: true,
-                  container: null,
-                },
-              ],
-              schemaFieldRoles: {},
-            },
-          },
+          input: twoFieldPost,
           org: { id: 'org-1' },
-          getSignalContext: vi.fn(async () => undefined),
+          getSignalContext: vi.fn(async () => ({ item: { itemId: 'item-1' } })),
           runSignal,
         } as unknown as RuleEvaluationContext,
       );
 
       expect(runSignal).toHaveBeenCalledWith(
-        expect.objectContaining({
-          value: { type: 'STRING', value: 'hello' },
-          conditionInput: expected,
-        }),
+        expect.objectContaining({ value, conditionInput: expected }),
       );
     },
   );
+
+  test('passes no condition input to a signal without context', async () => {
+    const runSignal = vi.fn(async (_input: Record<string, unknown>) => ({
+      score: true,
+      outputType: { scalarType: 'BOOLEAN' },
+    }));
+    await runLeafCondition(
+      {
+        input: { type: 'CONTENT_FIELD', name: 'text', contentTypeId: 'type' },
+        signal: {
+          id: jsonStringify({ type: SignalType.CUSTOM }),
+          subcategory: undefined,
+        },
+        comparator: 'EQUALS',
+        threshold: true,
+      } as unknown as LeafCondition,
+      {
+        input: twoFieldPost,
+        org: { id: 'org-1' },
+        getSignalContext: vi.fn(async () => undefined),
+        runSignal,
+      } as unknown as RuleEvaluationContext,
+    );
+
+    expect(runSignal).toHaveBeenCalledTimes(1);
+    expect(runSignal.mock.calls[0][0]).not.toHaveProperty('conditionInput');
+  });
 
   test(
     'should return inapplicable if the condition references contentSubmission ' +

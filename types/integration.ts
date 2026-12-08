@@ -296,16 +296,30 @@ export type SignalEvaluationContext = Readonly<{
   unavailable?: ReadonlyArray<'item' | 'parent' | 'thread'>;
 }>;
 
+/** Names of the inputs Coop defines for rule conditions. */
+export type CoopInputName =
+  | 'All text'
+  | 'Any image'
+  | 'Any geohash'
+  | 'Any video'
+  | 'Content author (user)'
+  | 'Relevant Policy'
+  | 'Source';
+
 /**
  * The part of the item a rule condition reads. Plugins that score earlier
  * messages from `context.thread` can use it to read the same part of each
- * message.
+ * message. Coop may add new `type` values; treat unknown ones as opaque.
  */
 export type SignalConditionInput =
   /** A field of the item type, by name. */
   | Readonly<{ type: 'CONTENT_FIELD'; name: string; itemTypeId: string }>
-  /** A Coop-defined input, e.g. "All text" or "Any image". */
-  | Readonly<{ type: 'CONTENT_COOP_INPUT'; name: string }>
+  /**
+   * An input Coop defines. "All text" joins, with spaces, the values of every
+   * field the item type's schema declares as STRING (including arrays and
+   * maps of strings).
+   */
+  | Readonly<{ type: 'CONTENT_COOP_INPUT'; name: CoopInputName }>
   /** A value Coop derives from the item, e.g. a video transcript. */
   | Readonly<{ type: 'CONTENT_DERIVED_FIELD' }>
   | Readonly<{ type: 'FULL_ITEM' }>
@@ -327,7 +341,10 @@ export type PluginSignalRunInput = Readonly<{
   contentType?: string;
   args?: unknown;
   runtimeArgs?: unknown;
-  /** The condition input `value` was read from, when run from a rule. */
+  /**
+   * The condition input `value` was read from. Present only with `context`,
+   * when the signal runs from a rule condition.
+   */
   conditionInput?: SignalConditionInput;
   /** Present only when the signal has effective context needs. */
   context?: SignalEvaluationContext;
