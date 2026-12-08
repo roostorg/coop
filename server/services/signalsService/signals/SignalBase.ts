@@ -11,7 +11,10 @@ import { type ReadonlyDeep, type Simplify } from 'type-fest';
 import { type CoopError } from '../../../utils/errors.js';
 import { type Language } from '../../../utils/language.js';
 import { type NonEmptyArray } from '../../../utils/typescript-types.js';
-import { type TaggedItemData } from '../../moderationConfigService/index.js';
+import {
+  type CoopInput,
+  type TaggedItemData,
+} from '../../moderationConfigService/index.js';
 import { type PolicyActionPenalties } from '../../policyActionPenalties.js';
 import { type Integration } from '../types/Integration.js';
 import { type RecommendedThresholds } from '../types/RecommendedThresholds.js';
@@ -30,7 +33,7 @@ import { type SignalType } from '../types/SignalType.js';
 // Mirrors SignalConditionInput in @roostorg/coop-types, the shape plugins see.
 export type SignalConditionInput =
   | { type: 'CONTENT_FIELD'; name: string; itemTypeId: string }
-  | { type: 'CONTENT_COOP_INPUT'; name: string }
+  | { type: 'CONTENT_COOP_INPUT'; name: CoopInput }
   | { type: 'CONTENT_DERIVED_FIELD' }
   | { type: 'FULL_ITEM' }
   | { type: 'USER_ID' };
@@ -111,10 +114,9 @@ export type SignalInput<
     Type extends SignalType ? RuntimeSignalArgsByType[Type] : unknown
   >;
 
-  // The rule condition input `value` was read from.
-  conditionInput?: SignalConditionInput;
-
   // Only set when the signal or its integration's org settings need context.
+  // conditionInput is the rule condition input `value` was read from.
+  conditionInput?: SignalConditionInput;
   context?: SignalEvaluationContext;
 };
 

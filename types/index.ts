@@ -318,6 +318,7 @@ export type {
   CoopIntegrationConfigEntry,
   CoopIntegrationPlugin,
   CoopIntegrationsConfig,
+  CoopInputName,
   IntegrationConfigField,
   IntegrationConfigFieldOption,
   IntegrationContextDefault,
