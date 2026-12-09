@@ -28,7 +28,6 @@ class TestDedupeConfig:
         assert DedupeConfig.from_env() == DedupeConfig(pixel_diff_max=4.0, embedding_distance_max=0.05)
 
     def test_from_env_keeps_defaults_when_unset_or_empty(self, monkeypatch):
-        monkeypatch.delenv("HMA_VIDEO_DEDUPE_PIXEL_DIFF_MAX", raising=False)
         monkeypatch.setenv("HMA_VIDEO_DEDUPE_EMBEDDING_DISTANCE_MAX", "")
         assert DedupeConfig.from_env() == DedupeConfig()
 

@@ -133,8 +133,6 @@ class TestQualityConfig:
         assert QualityConfig.from_env() == QualityConfig(128, 3.0, 0.5, 40.0)
 
     def test_from_env_keeps_defaults_when_unset_or_empty(self, monkeypatch):
-        for name in ("HMA_VIDEO_QUALITY_ANALYSIS_WIDTH", "HMA_VIDEO_FLAT_STD_MAX", "HMA_VIDEO_BARS_ROW_DIFF_MAX"):
-            monkeypatch.delenv(name, raising=False)
         monkeypatch.setenv("HMA_VIDEO_BLUR_MIN", " ")
         assert QualityConfig.from_env() == QualityConfig()
 

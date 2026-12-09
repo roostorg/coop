@@ -2,6 +2,7 @@
 
 import inspect
 import random
+import sys
 
 import cv2
 import numpy as np
@@ -85,13 +86,6 @@ class TestSamplingConfig:
         assert SamplingConfig.from_env() == SamplingConfig("adaptive", 4.5, 0.5, 2.0, 0.5)
 
     def test_from_env_ignores_unset_and_empty_values(self, monkeypatch):
-        for name in (
-            "HMA_VIDEO_SCENE_DETECTOR",
-            "HMA_VIDEO_MIN_SCENE_SECONDS",
-            "HMA_VIDEO_MAX_FRAME_GAP_SECONDS",
-            "HMA_VIDEO_CANDIDATE_WINDOW_SECONDS",
-        ):
-            monkeypatch.delenv(name, raising=False)
         monkeypatch.setenv("HMA_VIDEO_SCENE_THRESHOLD", "  ")
         assert SamplingConfig.from_env() == SamplingConfig()
 
@@ -236,7 +230,8 @@ class TestDetectScenes:
         path = make_video(tmp_path / "still.avi", [(RED, 30)])
         assert detect_scenes(path, probe_video(path), SamplingConfig()) == [(0, 30)]
 
-    def test_detector_none_is_one_scene_without_scenedetect(self, two_scenes):
+    def test_detector_none_is_one_scene_without_scenedetect(self, two_scenes, monkeypatch):
+        monkeypatch.setitem(sys.modules, "scenedetect", None)  # importing it now fails
         scenes = detect_scenes(two_scenes, probe_video(two_scenes), SamplingConfig(scene_detector="none"))
         assert scenes == [(0, 60)]
 

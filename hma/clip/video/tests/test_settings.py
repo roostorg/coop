@@ -6,7 +6,6 @@ from video.settings import env_value
 
 
 def test_unset_or_empty_keeps_the_default(monkeypatch):
-    monkeypatch.delenv("HMA_VIDEO_TEST", raising=False)
     assert env_value("HMA_VIDEO_TEST", 7) == 7
     monkeypatch.setenv("HMA_VIDEO_TEST", "  ")
     assert env_value("HMA_VIDEO_TEST", 7) == 7
