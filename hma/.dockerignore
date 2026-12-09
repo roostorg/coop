@@ -1,0 +1,4 @@
+# Python bytecode from running the hma/clip tests on the host
+**/__pycache__
+# The privacy tests run from the source tree, not from the image
+clip/privacy/tests
