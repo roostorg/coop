@@ -26,8 +26,9 @@ Options:
   --yes              Push. Without it, nothing is pushed.
   -h, --help         Show this help.
 
-Exit status: 0 when the private copy is (or would be) in sync, 1 when the
-branch has diverged, a tag conflicts or the push fails, 2 on a usage error.
+Exit status: 0 when the private copy is (or would be) in sync; 1 when the
+branch has diverged, a tag conflicts, or a fetch or the push fails; 2 on a
+usage error or when not run inside a git repository.
 EOF
 }
 
@@ -97,7 +98,9 @@ error() {
   fi
 }
 
-git rev-parse --git-dir >/dev/null
+if ! git rev-parse --git-dir >/dev/null 2>&1; then
+  usage_error "Run this from a clone of the private copy."
+fi
 
 # Work in a temporary ref namespace so nothing touches the clone's own
 # branches, tags or remote-tracking refs, and remove it on exit.
@@ -142,10 +145,14 @@ else
 fi
 
 # Tags: copy the ones the private copy lacks, report the ones that differ.
+if ! remote_tags=$(git ls-remote --tags --refs "$remote"); then
+  error "Could not list tags in the private copy ($remote)."
+  exit 1
+fi
 declare -A private_tags=()
 while read -r sha ref; do
-  private_tags[${ref#refs/tags/}]=$sha
-done < <(git ls-remote --tags --refs "$remote")
+  [[ -n $ref ]] && private_tags[${ref#refs/tags/}]=$sha
+done <<<"$remote_tags"
 
 new_tags=()
 conflicts=()

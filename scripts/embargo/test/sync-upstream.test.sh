@@ -23,7 +23,9 @@ trap 'rm -rf "$tmp"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
-unset GITHUB_ACTIONS GITHUB_STEP_SUMMARY
+unset GITHUB_ACTIONS GITHUB_STEP_SUMMARY GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE \
+  GIT_OBJECT_DIRECTORY GIT_COMMON_DIR GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT
+export LC_ALL=C
 
 real_git=$(command -v git)
 failures=0
@@ -112,6 +114,7 @@ git -C priv push --quiet origin main
 before=$(ref private.git main)
 expect_exit 1 'diverged' --yes
 expect_eq 'diverged leaves main alone' "$(ref private.git main)" "$before"
+expect_eq 'diverged keeps no temporary refs' "$(git -C runner for-each-ref refs/embargo-sync/)" ''
 if grep -q 'mirror-change' "$tmp/out"; then
   pass 'diverged lists the mirror-only commit'
 else
@@ -190,23 +193,22 @@ else
 fi
 expect_eq 'race copies no tags' "$(ref private.git refs/tags/1.2.0)" none
 
-# The private copy rejects one ref (like a tag ruleset): the atomic push
-# leaves main alone too.
+# The private copy rejects one ref (like a tag ruleset, which rejects per ref
+# as the update hook does): the atomic push leaves main alone too.
 setup
 commit up upstream-change
 git -C up tag 1.2.0
 git -C up push --quiet origin main --tags
 before=$(ref private.git main)
-cat >private.git/hooks/pre-receive <<'EOF'
+cat >private.git/hooks/update <<'EOF'
 #!/bin/sh
-while read -r old new ref; do
-  [ "$ref" = refs/tags/1.2.0 ] && exit 1
-done
+[ "$1" = refs/tags/1.2.0 ] && exit 1
 exit 0
 EOF
-chmod +x private.git/hooks/pre-receive
+chmod +x private.git/hooks/update
 expect_exit 1 'private copy rejects a tag' --yes
 expect_eq 'rejected tag leaves main alone' "$(ref private.git main)" "$before"
+expect_eq 'rejected tag is not created' "$(ref private.git refs/tags/1.2.0)" none
 
 # Upstream has the branch, the private copy doesn't.
 setup
