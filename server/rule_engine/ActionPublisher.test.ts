@@ -1194,6 +1194,20 @@ describe('ActionPublisher', () => {
         expect(call.headers['webhook-id']).toBe(sentBody.webhookId);
       });
 
+      it('gives each attempt 30 seconds before it times out', async () => {
+        const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
+        const { publisher } = makeIsolatedPublisher({ fetchHTTP });
+
+        const results = await publisher.publishActions(
+          [makeWebhookAction('action-timeout-limit')],
+          makeExecutionContext('webhook-id-timeout-limit'),
+        );
+
+        expect(results).toEqual([expect.objectContaining({ success: true })]);
+        expect(fetchHTTP).toHaveBeenCalledTimes(1);
+        expect(fetchHTTP.mock.calls[0][0].timeoutMs).toBe(30_000);
+      });
+
       it('keeps the same webhook-id across retry attempts of one logical dispatch', async () => {
         // Two 500s then a 200: three attempts of one delivery.
         const fetchHTTP = vi

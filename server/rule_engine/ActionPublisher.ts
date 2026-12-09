@@ -552,6 +552,7 @@ class ActionPublisher {
                   // body in a way that would change the content type.
                   'Content-Type': 'application/json',
                 },
+                timeoutMs: WEBHOOK_ATTEMPT_TIMEOUT_MS,
                 handleResponseBody: 'discard',
                 signWith: this.signingKeyPairService.sign.bind(
                   this.signingKeyPairService,
@@ -788,6 +789,8 @@ class ActionPublisher {
     );
   }
 }
+
+export const WEBHOOK_ATTEMPT_TIMEOUT_MS = 30_000;
 
 export default inject(
   [
