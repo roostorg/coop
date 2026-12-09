@@ -5,6 +5,8 @@ served from memory; one test runs the real CLIP model.
 import hashlib
 import inspect
 import io
+import time
+from types import SimpleNamespace
 
 import cv2
 import numpy as np
@@ -370,6 +372,20 @@ class TestBank:
         monkeypatch.setattr(routes, "remove_frame", fake.remove_frame)
         assert bank_upload(client, three_scenes).status_code == 500
         assert list(fake.items) == [100]  # only the frame that could not be removed is left
+
+    def test_running_out_of_time_while_adding_removes_the_frames(self, client, three_scenes, banks, monkeypatch):
+        late = {"by": 0}
+        real = time.monotonic
+        monkeypatch.setattr(routes, "time", SimpleNamespace(monotonic=lambda: real() + late["by"]))
+        add = banks.add_frame
+
+        def add_then_run_late(*args):
+            late["by"] = 3600
+            return add(*args)
+
+        monkeypatch.setattr(routes, "add_frame", add_then_run_late)
+        assert bank_upload(client, three_scenes).status_code == 504
+        assert banks.items == {}
 
     def test_needs_a_video(self, client, banks):
         response = client.post("/v/bank/BANK")

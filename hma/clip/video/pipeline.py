@@ -110,6 +110,7 @@ def select_video_frames(
             return
         check_deadline()
         vectors = embed([image for *_, image in pending])
+        check_deadline()
         if len(vectors) != len(pending):
             raise ValueError(f"embed returned {len(vectors)} vectors for {len(pending)} frames")
         for (index, seconds, quality, _), vector in zip(pending, vectors):
@@ -125,6 +126,7 @@ def select_video_frames(
             check_deadline()
             yield group
 
+    check_deadline()  # the download may have used it up; scene detection reads the whole video
     groups = checked(sample_frame_groups(Path(path), config.sampling))  # detects scenes now
     for selected in iter_selected_frames(groups, config.quality, report.quality):
         if deduper.pixel_duplicate(thumbnail(selected.frame.image, config.dedupe.thumbnail_size)):

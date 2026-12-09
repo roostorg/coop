@@ -1,9 +1,13 @@
 """Tests for video.pipeline, on synthetic videos with a stand-in embedding."""
 
+import time
+from types import SimpleNamespace
+
 import cv2
 import numpy as np
 import pytest
 
+from video import pipeline
 from video.dedupe import DedupeConfig
 from video.frames import SamplingConfig
 from video.pipeline import (
@@ -153,6 +157,25 @@ class TestSelectVideoFrames:
         video = write_video(tmp_path / "black.avi", [flat] * 30)
         with pytest.raises(DeadlineExceeded):
             select_video_frames(video, Embedder(), config(), deadline=0.0)
+
+    def test_a_passed_deadline_stops_before_scene_detection(self, tmp_path, monkeypatch):
+        video = scenes_video(tmp_path / "v.avi", [(1, 10)])
+        monkeypatch.setattr(pipeline, "sample_frame_groups", lambda *a: pytest.fail("decoded"))
+        with pytest.raises(DeadlineExceeded):
+            select_video_frames(video, Embedder(), config(), deadline=0.0)
+
+    def test_a_deadline_passed_during_the_last_embedding_stops(self, tmp_path, monkeypatch):
+        video = scenes_video(tmp_path / "v.avi", [(1, 10), (2, 10)])
+        late = {"by": 0}
+        real = time.monotonic
+        monkeypatch.setattr(pipeline, "time", SimpleNamespace(monotonic=lambda: real() + late["by"]))
+
+        def slow_embed(images):
+            late["by"] = 3600
+            return Embedder()(images)
+
+        with pytest.raises(DeadlineExceeded):
+            select_video_frames(video, slow_embed, config(), deadline=real() + 60)
 
     def test_an_unreadable_file(self, tmp_path):
         with pytest.raises(ValueError):

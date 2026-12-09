@@ -246,6 +246,7 @@ def bank_video(bank_name: str):
     added: t.List[t.Tuple[int, t.Any]] = []
     try:
         for frame in result.frames:
+            check_deadline(deadline)
             frame_json = {"frame_index": frame.index, "seconds": round(frame.seconds, 3)}
             if file_name:
                 frame_json["file_name"] = file_name
