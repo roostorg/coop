@@ -98,7 +98,7 @@ error() {
   fi
 }
 
-if ! git rev-parse --git-dir >/dev/null 2>&1; then
+if ! git rev-parse --git-dir >/dev/null; then
   usage_error "Run this from a clone of the private copy."
 fi
 
