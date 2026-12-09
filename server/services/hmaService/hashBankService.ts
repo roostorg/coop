@@ -19,6 +19,7 @@ export class HashBankService {
         description: input.description ?? null,
         enabled_ratio: input.enabled_ratio,
         org_id: input.org_id,
+        is_private: input.is_private ?? false,
       })
       .returningAll()
       .executeTakeFirstOrThrow();

@@ -154,6 +154,7 @@ const Mutation: GQLMutationResolvers<Context> = {
         description?: string | null;
         enabled_ratio: number;
         exchange?: ExchangeConfigInput | null;
+        is_private?: boolean | null;
       };
     },
     context: Context,
@@ -188,6 +189,7 @@ const Mutation: GQLMutationResolvers<Context> = {
         input.description ?? '',
         input.enabled_ratio,
         exchangeConfig,
+        input.is_private ?? false,
       );
 
       return gqlSuccessResult({ data: bank }, 'MutateHashBankSuccessResponse');

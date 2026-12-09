@@ -290,6 +290,13 @@ export class HmaService {
     this.hmaServiceUrl =
       process.env.HMA_SERVICE_URL ?? 'http://localhost:9876/';
     this.hashBankService = new HashBankService(kyselyPg);
+    // Private hashing is served by the HMA image with CLIP, so a deployment
+    // that claims one without the other is misconfigured.
+    if (this.isPrivacyEnabled() && !this.isClipEnabled()) {
+      throw new Error(
+        'HMA_PRIVACY_ENABLED requires HMA_CLIP_ENABLED; see docs/integrations/hma-privacy.md',
+      );
+    }
   }
 
   private getHmaName(orgId: string, name: string): string {
@@ -357,7 +364,18 @@ export class HmaService {
       apiJson: Record<string, unknown>;
       credentialJson?: ExchangeCredentialJson;
     },
+    isPrivate = false,
   ): Promise<HashBank> {
+    if (isPrivate && !this.isPrivacyEnabled()) {
+      throw new HashBankUserError(
+        'Private banks are not available: this deployment has not turned on private hashing.',
+      );
+    }
+    if (isPrivate && exchange) {
+      throw new HashBankUserError(
+        'A bank filled from an exchange cannot be private: exchanges send hashes, not images, so there is nothing to redact.',
+      );
+    }
     if (await this.hashBankService.findByName(name, orgId)) {
       throw makeMatchingBankNameExistsError({ shouldErrorSpan: false });
     }
@@ -441,6 +459,7 @@ export class HmaService {
         description,
         enabled_ratio,
         org_id: orgId,
+        is_private: isPrivate,
       });
 
       return bank;
@@ -1060,6 +1079,15 @@ export class HmaService {
    */
   isClipEnabled(): boolean {
     return process.env.HMA_CLIP_ENABLED === 'true';
+  }
+
+  /**
+   * Whether this deployment's HMA serves private hashing (/p/hash, /p/bank),
+   * as declared by the operator with HMA_PRIVACY_ENABLED. Requires CLIP; see
+   * docs/integrations/hma-privacy.md.
+   */
+  isPrivacyEnabled(): boolean {
+    return process.env.HMA_PRIVACY_ENABLED === 'true';
   }
 
   /**
