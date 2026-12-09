@@ -2,6 +2,8 @@
 
 [HMA](hma.md) hashes images with PDQ, which finds near-duplicates of a known image: the same picture, resized, cropped or re-encoded. [CLIP](https://github.com/mlfoundations/open_clip) embeddings instead capture what an image depicts, so visually different images of the same subject can be close to each other. This guide shows how to run HMA with the CLIP signal and how to turn on the matching signal in Coop.
 
+The same image can also match videos; see [video matching](hma-clip-video.md).
+
 CLIP is optional and is not part of the default setup. It makes HMA much heavier (a vision model in memory, a larger image, and slower hashing), so Coop's `docker-compose.yaml` still runs the stock HMA, and nothing changes for you unless you follow this guide.
 
 > [!NOTE]
@@ -20,7 +22,7 @@ HMA with CLIP loads a vision model into memory, which is much heavier than stock
 | Resource | Guidance                                                                                                                                                                                                                                                                                           |
 | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Memory   | Plan for 4 GiB or more for the HMA container. One CPU container used about 2.5 GiB after hashing a few images (measured on Docker Desktop with Apple silicon); treat it as a floor, not a sizing guide.                                                                                            |
-| Disk     | The image is about 3.9 GB (as built), against about 1.3 GB for stock HMA, because PyTorch and the CLIP model weights (about 1.4 GB) are large. The weights are built into the image.                                                                                                               |
+| Disk     | The image is about 4.0 GB (as built), against about 1.3 GB for stock HMA, because PyTorch and the CLIP model weights (about 1.4 GB) are large. The weights are built into the image.                                                                                                               |
 | Network  | Outbound access to GitHub, the PyTorch wheel index and Hugging Face at build time. The CLIP model is fetched at a pinned revision during the build, and the running container needs no access to Hugging Face.                                                                                     |
 | GPU      | Optional. Hashing is much faster on an NVIDIA GPU; CPU works and is fine for development. GPU needs Linux with an NVIDIA driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). macOS can't pass a GPU to Docker. |
 
@@ -53,7 +55,7 @@ The list should include `{"enabled_ratio": 1.0, "name": "clip_float"}`.
 The image uses the same entrypoint and configuration as the stock `hma` service, which are set up for local development. For a real deployment:
 
 - **Keep HMA on a private network.** HMA has no authentication, and one HMA holds the banks of every organization and the credentials of any exchange you connected (for example NCMEC), so anyone who can reach it can read or delete the banks and read or replace the credentials. Only Coop's servers should be able to connect. The stock Compose file publishes HMA's port 9876 on all interfaces and the entrypoint runs Flask's development server in debug mode, so on a shared machine bind the port to `127.0.0.1` or remove the `ports` mapping.
-- **Set `HMA_ALLOWED_HOSTNAMES`** to the hosts your images are served from. HMA fetches whatever URL it is given (including following redirects), so without it anything that can reach HMA can make it request internal addresses. The value is a comma-separated list of hostnames, subdomains included, for example `HMA_ALLOWED_HOSTNAMES=images.example.com`. When empty, any http(s) URL is allowed. The list is checked against the initial URL only, so an allowed host that redirects elsewhere is still followed, and `github.com` and `raw.githubusercontent.com` are always allowed.
+- **Set `HMA_ALLOWED_HOSTNAMES`** to the hosts your images are served from. HMA fetches whatever URL it is given (including following redirects), so without it anything that can reach HMA can make it request internal addresses. The value is a comma-separated list of hostnames, subdomains included, for example `HMA_ALLOWED_HOSTNAMES=images.example.com`. When empty, any http(s) URL is allowed. For images the list is checked against the initial URL only, so an allowed host that redirects elsewhere is still followed (video URLs are checked on every redirect), and `github.com` and `raw.githubusercontent.com` are always allowed.
 - **Change the database password.** The compose files use the development password.
 - **Treat embeddings like the images they came from.** An embedding stored with an item (about 4 KB per image) is derived from the image, so give it the same retention and access rules.
 
@@ -165,7 +167,7 @@ The first hash request loads the model into memory, so it can take a few seconds
 
 The HMA web UI at `http://localhost:9876/ui/` can also add images to a bank.
 
-To run the same kind of check automatically, use the smoke test. It adds one fixture image to a temporary bank and checks that three edited copies of it match, with scores between 0.90 and 1.00, and that two different images do not. It needs no internet access. It prints each command and a results table, exits nonzero on failure, and deletes its temporary bank. HMA indexes a new bank on a timer, so it waits about 2 to 3 minutes before the lookups. A score is 1 minus the cosine distance between the two embeddings. It uses `http://localhost:9876` unless you set `HMA_URL`.
+To run the same kind of check automatically, use the smoke test. It adds one fixture image to a temporary bank and checks that three edited copies of it match, with scores between 0.90 and 1.00, and that two different images do not. It then checks [video](hma-clip-video.md) frame selection on a fixture video. It needs no internet access. It prints each command and a results table, exits nonzero on failure, and deletes its temporary bank. HMA indexes a new bank on a timer, so it waits about 2 to 3 minutes before the lookups. A score is 1 minus the cosine distance between the two embeddings. It uses `http://localhost:9876` unless you set `HMA_URL`.
 
 ```bash
 hma/clip/smoke-test.sh
@@ -320,8 +322,9 @@ This keeps the data.
 
 ## How it's built
 
-`hma/clip/Dockerfile` starts from the same digest-pinned HMA release as `hma/Dockerfile`, installs PyTorch (CPU by default) and the [tx-extension-clip](https://github.com/UMass-Rescue/tx-extension-clip) extension (pinned to a commit), and swaps in `hma/clip/omm_config.py`, which is the stock configuration with the `clip_float` signal added and an optional hostname allowlist (`HMA_ALLOWED_HOSTNAMES`, which HMA applies when it fetches an image URL). It uses the stock entrypoint. The HMA release and the extension are pinned; the CLIP model weights and tokenizer files are fetched at build time at pinned Hugging Face revisions and built into the image, so the running container does not download anything. The extension's own Python requirements are installed from PyPI at build time and can differ between builds. Keep the `FROM` line in step with `hma/Dockerfile` when you update HMA.
+`hma/clip/Dockerfile` starts from the same digest-pinned HMA release as `hma/Dockerfile`, installs PyTorch (CPU by default) and the [tx-extension-clip](https://github.com/UMass-Rescue/tx-extension-clip) extension (pinned to a commit), and swaps in `hma/clip/omm_config.py`, which is the stock configuration with the `clip_float` signal added, an optional hostname allowlist (`HMA_ALLOWED_HOSTNAMES`, which HMA applies when it fetches an image URL), and the [video routes](hma-clip-video.md#how-its-built) (with OpenCV and PySceneDetect, also pinned). It uses the stock entrypoint. The HMA release and the extension are pinned; the CLIP model weights and tokenizer files are fetched at build time at pinned Hugging Face revisions and built into the image, so the running container does not download anything. The extension's own Python requirements are installed from PyPI at build time and can differ between builds. Keep the `FROM` line in step with `hma/Dockerfile` when you update HMA.
 
 ## See also
 
+- [HMA with CLIP: video matching](hma-clip-video.md)
 - [Hasher-Matcher-Actioner (HMA)](hma.md)

@@ -42,6 +42,7 @@ import OpenAiWhisperTranscriptionSignal from '../signals/third_party_signals/ope
 import ZentropiLabelerSignal from '../signals/third_party_signals/zentropi/ZentropiLabelerSignal.js';
 import UserScoreSignal from '../signals/UserScoreSignal.js';
 import UserStrikesSignal from '../signals/UserStrikesSignal.js';
+import VideoClipMatchSignal from '../signals/VideoClipMatch.js';
 import { SignalType, type BuiltInSignalType } from '../types/SignalType.js';
 import { type CredentialGetters } from './makeCachedCredentialsGetters.js';
 import { type CachedFetchers } from './makeCachedFetchers.js';
@@ -84,6 +85,7 @@ export function instantiateBuiltInSignals(
       hmaService,
     ),
     [SignalType.IMAGE_CLIP_MATCH]: new ImageClipMatchSignal(hmaService),
+    [SignalType.VIDEO_CLIP_MATCH]: new VideoClipMatchSignal(hmaService),
     [SignalType.GOOGLE_CONTENT_SAFETY_API_IMAGE]:
       new GoogleContentSafetyImageSignal(
         credentialGetters.GOOGLE_CONTENT_SAFETY_API,

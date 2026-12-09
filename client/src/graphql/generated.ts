@@ -4833,6 +4833,7 @@ export const GQLSignalType = {
   TextSimilarityScore: 'TEXT_SIMILARITY_SCORE',
   UserScore: 'USER_SCORE',
   UserStrikeValue: 'USER_STRIKE_VALUE',
+  VideoClipMatch: 'VIDEO_CLIP_MATCH',
   ZentropiLabeler: 'ZENTROPI_LABELER',
 } as const;
 
