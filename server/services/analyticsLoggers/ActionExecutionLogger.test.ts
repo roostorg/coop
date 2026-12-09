@@ -112,4 +112,53 @@ describe('ActionExecutionLogger', () => {
     expect(jsonParse(asJsonOf(rows[1].parameters))).toEqual({ y: 2 });
     expect(rows[1].actor_note).toBe('second');
   });
+
+  it('records why a failed dispatch failed and how many attempts it took', async () => {
+    const { logger, bulkWrite } = makeLogger();
+
+    await logger.logActionExecutions({
+      executions: [baseExecution],
+      failed: true,
+      dispatch: { attempts: 6, responseStatus: 503, failureReason: 'HTTP 503' },
+    });
+
+    expect(actionRows(bulkWrite)[0]).toMatchObject({
+      failed: true,
+      failure_reason: 'HTTP 503',
+      response_status: 503,
+      attempts: 6,
+    });
+  });
+
+  it('keeps the status and attempts of a successful dispatch but no reason', async () => {
+    const { logger, bulkWrite } = makeLogger();
+
+    await logger.logActionExecutions({
+      executions: [baseExecution],
+      failed: false,
+      // A failed first attempt followed by a success.
+      dispatch: { attempts: 2, responseStatus: 200, failureReason: 'stale' },
+    });
+
+    expect(actionRows(bulkWrite)[0]).toMatchObject({
+      failure_reason: null,
+      response_status: 200,
+      attempts: 2,
+    });
+  });
+
+  it('leaves the dispatch columns null for actions without a webhook call', async () => {
+    const { logger, bulkWrite } = makeLogger();
+
+    await logger.logActionExecutions({
+      executions: [baseExecution],
+      failed: false,
+    });
+
+    expect(actionRows(bulkWrite)[0]).toMatchObject({
+      failure_reason: null,
+      response_status: null,
+      attempts: null,
+    });
+  });
 });

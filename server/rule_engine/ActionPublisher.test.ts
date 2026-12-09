@@ -11,7 +11,7 @@ import { vi, type Mock } from 'vitest';
 import getBottle, { type Dependencies } from '../iocContainer/index.js';
 import { ActionType } from '../services/moderationConfigService/index.js';
 import { type CorrelationId } from '../utils/correlationIds.js';
-import { jsonParse } from '../utils/encoding.js';
+import { jsonParse, type JsonOf } from '../utils/encoding.js';
 import {
   ActionPublisher,
   WEBHOOK_DELIVERY_BUDGET_MS,
@@ -1322,8 +1322,46 @@ describe('ActionPublisher', () => {
         expect(fetchHTTP).toHaveBeenCalledTimes(2);
         expect(logActionExecutions).toHaveBeenCalledTimes(1);
         expect(logActionExecutions).toHaveBeenCalledWith(
-          expect.objectContaining({ failed: false }),
+          expect.objectContaining({
+            failed: false,
+            // A later success clears the earlier attempt's failure.
+            dispatch: { attempts: 2, responseStatus: 200 },
+          }),
         );
+      });
+
+      it('records a network failure with its error code after the retries run out', async () => {
+        const fetchHTTP = vi.fn().mockRejectedValue(
+          new TypeError('fetch failed', {
+            cause: Object.assign(new Error('connect ECONNREFUSED'), {
+              code: 'ECONNREFUSED',
+            }),
+          }),
+        );
+        const consoleSpy = vi
+          .spyOn(console, 'error')
+          .mockImplementation(() => {});
+        const { publisher, logActionExecutions } = makeIsolatedPublisher({
+          fetchHTTP,
+        });
+
+        await publishWithFakeTimers(
+          publisher,
+          [makeWebhookAction('action-network-down')],
+          makeExecutionContext('webhook-id-network-down'),
+        );
+
+        expect(logActionExecutions).toHaveBeenCalledWith(
+          expect.objectContaining({
+            failed: true,
+            dispatch: {
+              attempts: 6,
+              responseStatus: undefined,
+              failureReason: 'fetch failed (ECONNREFUSED)',
+            },
+          }),
+        );
+        consoleSpy.mockRestore();
       });
 
       it('does not retry a 4xx response: one attempt, permanent failure, one analytics record', async () => {
@@ -1344,9 +1382,29 @@ describe('ActionPublisher', () => {
         expect(fetchHTTP).toHaveBeenCalledTimes(1);
         expect(logActionExecutions).toHaveBeenCalledTimes(1);
         expect(logActionExecutions).toHaveBeenCalledWith(
-          expect.objectContaining({ failed: true }),
+          expect.objectContaining({
+            failed: true,
+            dispatch: {
+              attempts: 1,
+              responseStatus: 400,
+              failureReason: 'HTTP 400',
+            },
+          }),
         );
-        expect(consoleSpy).not.toHaveBeenCalled();
+        // A 4xx isn't retried, but operators still get one failure log
+        // naming the status.
+        const failureLogs = consoleSpy.mock.calls.filter((call) =>
+          String(call[0]).includes('actionPublisher.publishAction.failed'),
+        );
+        expect(failureLogs).toHaveLength(1);
+        expect(
+          jsonParse(String(failureLogs[0]?.[0]) as JsonOf<unknown>),
+        ).toMatchObject({
+          actionId: 'action-4xx',
+          error: 'HTTP 400',
+          responseStatus: 400,
+          attempts: 1,
+        });
       });
 
       it('exhausts retries on persistent 5xx: initial attempt + 5 retries, one failure log, one analytics record', async () => {
@@ -1374,13 +1432,26 @@ describe('ActionPublisher', () => {
           String(call[0]).includes('actionPublisher.publishAction.failed'),
         );
         expect(failureLogs).toHaveLength(1);
-        expect(String(failureLogs[0]?.[0])).toContain('action-all-5xx');
-        expect(String(failureLogs[0]?.[0])).toContain(
-          `"webhookId":"${headerIds[0]}"`,
-        );
+        expect(
+          jsonParse(String(failureLogs[0]?.[0]) as JsonOf<unknown>),
+        ).toMatchObject({
+          actionId: 'action-all-5xx',
+          webhookId: headerIds[0],
+          error: 'HTTP 500',
+          responseStatus: 500,
+          attempts: 6,
+        });
+        // Exactly one analytics record, marked failed, with the reason.
         expect(logActionExecutions).toHaveBeenCalledTimes(1);
         expect(logActionExecutions).toHaveBeenCalledWith(
-          expect.objectContaining({ failed: true }),
+          expect.objectContaining({
+            failed: true,
+            dispatch: {
+              attempts: 6,
+              responseStatus: 500,
+              failureReason: 'HTTP 500',
+            },
+          }),
         );
       });
 

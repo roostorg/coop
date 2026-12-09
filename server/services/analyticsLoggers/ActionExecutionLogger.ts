@@ -48,14 +48,29 @@ export type MatchingRule = Omit<
 // can supply a narrower stub without casting.
 type AnalyticsDep = Pick<Dependencies['DataWarehouseAnalytics'], 'bulkWrite'>;
 
+/**
+ * How one logical action dispatch went, across its retries. Filled in by
+ * ActionPublisher.publishAction and written next to the execution.
+ */
+export type DispatchOutcome = {
+  /** Webhook attempts made so far; 0 for actions that aren't webhooks. */
+  attempts: number;
+  /** HTTP status of the last webhook attempt, if it got a response. */
+  responseStatus?: number;
+  /** Short reason for the last failure, e.g. "HTTP 500". */
+  failureReason?: string;
+};
+
 class ActionExecutionLogger {
   constructor(private readonly analytics: AnalyticsDep) {}
   async logActionExecutions<T extends ActionExecutionCorrelationId>(opts: {
     executions: ActionExecutionData<T>[];
     failed: boolean;
+    /** How a webhook dispatch went; omitted for actions without one. */
+    dispatch?: DispatchOutcome;
     sync?: boolean;
   }) {
-    const { executions, failed, sync } = opts;
+    const { executions, failed, dispatch, sync } = opts;
     const now = new Date();
     await this.analytics.bulkWrite(
       'ACTION_EXECUTIONS',
@@ -104,6 +119,10 @@ class ActionExecutionLogger {
           parameters: jsonStringify(data.parameterValues ?? {}),
           actor_note: data.actorNote,
           failed,
+          failure_reason: failed ? (dispatch?.failureReason ?? null) : null,
+          response_status: dispatch?.responseStatus ?? null,
+          attempts:
+            dispatch && dispatch.attempts > 0 ? dispatch.attempts : null,
         };
       }),
       { batchTimeout: sync ? 0 : undefined },

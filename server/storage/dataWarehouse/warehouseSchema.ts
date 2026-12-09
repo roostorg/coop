@@ -307,6 +307,12 @@ type ActionExecutionsRow = {
    * cross-referencing other systems.
    */
   ACTOR_NOTE: string | null;
+  /** Why the action failed, e.g. "HTTP 500"; null when it succeeded. */
+  FAILURE_REASON: string | null;
+  /** HTTP status of the last webhook attempt; null without a response. */
+  RESPONSE_STATUS: number | null;
+  /** Webhook attempts made, retries included; null for other actions. */
+  ATTEMPTS: number | null;
   TS: ColumnType<WarehouseDate, number, never>;
   DS: ColumnType<FilterableWarehouseDate, string, never>;
 };
