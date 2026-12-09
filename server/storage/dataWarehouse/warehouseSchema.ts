@@ -313,6 +313,8 @@ type ActionExecutionsRow = {
   RESPONSE_STATUS: number | null;
   /** Webhook attempts made, retries included; null for other actions. */
   ATTEMPTS: number | null;
+  /** The `webhook-id` sent with every attempt; links to the attempts. */
+  WEBHOOK_ID: string | null;
   TS: ColumnType<WarehouseDate, number, never>;
   DS: ColumnType<FilterableWarehouseDate, string, never>;
 };

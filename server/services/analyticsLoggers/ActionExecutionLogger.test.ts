@@ -161,4 +161,91 @@ describe('ActionExecutionLogger', () => {
       attempts: null,
     });
   });
+
+  it('writes each webhook attempt and links the execution to them', async () => {
+    const { logger, bulkWrite } = makeLogger();
+    const first = new Date('2026-12-09T23:59:59.900Z');
+    const second = new Date('2026-12-10T00:00:00.100Z');
+
+    await logger.logActionExecutions({
+      executions: [baseExecution],
+      failed: true,
+      dispatch: {
+        attempts: 2,
+        responseStatus: 400,
+        failureReason: 'HTTP 400',
+        webhookId: 'wh-1',
+        attemptLog: [
+          {
+            attempt: 1,
+            startedAt: first,
+            durationMs: 12,
+            outcome: 'timeout',
+            error: 'The operation was aborted due to timeout',
+          },
+          {
+            attempt: 2,
+            startedAt: second,
+            durationMs: 30,
+            outcome: 'http_error',
+            responseStatus: 400,
+            responseContentType: 'application/json',
+            responseBody: '{"error":"missing user_id"}',
+            responseBodyTruncated: false,
+          },
+        ],
+      },
+    });
+
+    expect(actionRows(bulkWrite)[0]).toMatchObject({ webhook_id: 'wh-1' });
+    expect(bulkWrite.mock.calls[1]?.[0]).toBe('ACTION_EXECUTION_ATTEMPTS');
+    expect(bulkWrite.mock.calls[1]?.[1]).toEqual([
+      {
+        ds: '2026-12-09',
+        ts: first.valueOf(),
+        org_id: 'org-1',
+        webhook_id: 'wh-1',
+        action_id: 'action-1',
+        attempt: 1,
+        duration_ms: 12,
+        outcome: 'timeout',
+        response_status: null,
+        response_content_type: null,
+        retry_after: null,
+        error: 'The operation was aborted due to timeout',
+        response_body: null,
+        response_body_truncated: false,
+      },
+      {
+        // Dated by when the attempt started, not when the dispatch began.
+        ds: '2026-12-10',
+        ts: second.valueOf(),
+        org_id: 'org-1',
+        webhook_id: 'wh-1',
+        action_id: 'action-1',
+        attempt: 2,
+        duration_ms: 30,
+        outcome: 'http_error',
+        response_status: 400,
+        response_content_type: 'application/json',
+        retry_after: null,
+        error: null,
+        response_body: '{"error":"missing user_id"}',
+        response_body_truncated: false,
+      },
+    ]);
+  });
+
+  it('writes no attempts and no webhook id for an action that made no call', async () => {
+    const { logger, bulkWrite } = makeLogger();
+
+    await logger.logActionExecutions({
+      executions: [baseExecution],
+      failed: false,
+      dispatch: { attempts: 0, webhookId: 'unused', attemptLog: [] },
+    });
+
+    expect(bulkWrite).toHaveBeenCalledTimes(1);
+    expect(actionRows(bulkWrite)[0]).toMatchObject({ webhook_id: null });
+  });
 });

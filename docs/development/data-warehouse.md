@@ -142,6 +142,7 @@ All warehouses need these tables. Schema types defined in `/server/storage/dataW
 
 - `RULE_EXECUTIONS` - Rule evaluation logs
 - `ACTION_EXECUTIONS` - Moderation action logs
+- `ACTION_EXECUTION_ATTEMPTS` - Every HTTP attempt of an action's webhook call, with failed attempts' response bodies (up to 64 KiB). Rows are kept until deleted; bodies come from the receiving system and may hold personal data, so set a retention period that fits your policy, e.g. `ALTER TABLE analytics.ACTION_EXECUTION_ATTEMPTS MODIFY TTL ds + INTERVAL 90 DAY`.
 - `ITEM_MODEL_SCORES_LOG` - ML model prediction logs
 - `CONTENT_API_REQUESTS` - API request logs
 

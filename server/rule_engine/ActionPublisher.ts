@@ -24,6 +24,7 @@ import {
   type Action,
   type ItemType,
 } from '../services/moderationConfigService/index.js';
+import { cancelReadableStream } from '../services/networkingService/index.js';
 import { asyncIterableToArray } from '../utils/collections.js';
 import { getSourceType, type CorrelationId } from '../utils/correlationIds.js';
 import { jsonStringify } from '../utils/encoding.js';
@@ -34,6 +35,11 @@ import {
   withRetries,
 } from '../utils/misc.js';
 import { type RuleEnvironment } from './RuleEngine.js';
+import {
+  isTimeoutError,
+  readResponseBodyPrefix,
+  type WebhookAttempt,
+} from './webhookAttempts.js';
 
 export type ActionExecutionData<
   T extends ActionExecutionCorrelationId = ActionExecutionCorrelationId,
@@ -242,7 +248,11 @@ class ActionPublisher {
           const webhookId = randomUUID();
           // Shared by every attempt of this dispatch; publishAction records
           // each attempt's status and failure in it.
-          const dispatch: DispatchOutcome = { attempts: 0 };
+          const dispatch: DispatchOutcome = {
+            attempts: 0,
+            webhookId,
+            attemptLog: [],
+          };
 
           const publishActionWithRetries = withRetries(
             {
@@ -560,6 +570,22 @@ class ActionPublisher {
                 dispatch.responseStatus = undefined;
                 dispatch.failureReason = undefined;
               }
+              const startedAt = new Date();
+              const startMs = performance.now();
+              const recordAttempt = (
+                attempt: Omit<
+                  WebhookAttempt,
+                  'attempt' | 'startedAt' | 'durationMs'
+                >,
+                durationMs: number,
+              ) => {
+                dispatch?.attemptLog?.push({
+                  attempt: dispatch.attempts,
+                  startedAt,
+                  durationMs,
+                  ...attempt,
+                });
+              };
               const response = await this.fetchHTTP({
                 url: action.callbackUrl,
                 isUntrustedUrl: false,
@@ -583,17 +609,59 @@ class ActionPublisher {
                   'Content-Type': 'application/json',
                 },
                 timeoutMs: WEBHOOK_ATTEMPT_TIMEOUT_MS,
-                handleResponseBody: 'discard',
+                // Read below: failed bodies are kept, others cancelled.
+                handleResponseBody: 'as-readable-stream',
+                iWillConsumeTheResponseBodyStreamQuicklyToAvoidACrash: true,
                 signWith: this.signingKeyPairService.sign.bind(
                   this.signingKeyPairService,
                   orgId,
                 ),
+              }).catch((e: unknown) => {
+                recordAttempt(
+                  {
+                    outcome: isTimeoutError(e) ? 'timeout' : 'network_error',
+                    error: describeDispatchError(e),
+                  },
+                  Math.round(performance.now() - startMs),
+                );
+                throw e;
               });
+              const durationMs = Math.round(performance.now() - startMs);
 
               span.setAttribute('response.status', response.status);
               if (dispatch) {
                 dispatch.responseStatus = response.status;
               }
+              const responseHeaders = {
+                responseContentType:
+                  response.headers.get('content-type') ?? undefined,
+                retryAfter: response.headers.get('retry-after') ?? undefined,
+              };
+              if (response.ok) {
+                await cancelReadableStream(response.body);
+                recordAttempt(
+                  {
+                    outcome: 'success',
+                    responseStatus: response.status,
+                    ...responseHeaders,
+                  },
+                  durationMs,
+                );
+                return true;
+              }
+
+              const failedBody = await readResponseBodyPrefix(response.body);
+              recordAttempt(
+                {
+                  outcome: 'http_error',
+                  responseStatus: response.status,
+                  ...responseHeaders,
+                  responseBody:
+                    failedBody.text === '' ? undefined : failedBody.text,
+                  responseBodyTruncated: failedBody.truncated,
+                },
+                durationMs,
+              );
               if (
                 response.status >= 400 &&
                 response.status < 500 &&
@@ -604,14 +672,10 @@ class ActionPublisher {
                 }
                 return false;
               }
-              if (!response.ok) {
-                throw new WebhookRetryableResponseError(
-                  response.status,
-                  parseRetryAfterMs(response.headers.get('retry-after')),
-                );
-              }
-
-              return true;
+              throw new WebhookRetryableResponseError(
+                response.status,
+                parseRetryAfterMs(response.headers.get('retry-after')),
+              );
             case ActionType.ENQUEUE_TO_MRT: {
               const fullItemForMrt =
                 await getFullItemOrSyntheticUserForUserTarget();

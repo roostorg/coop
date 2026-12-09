@@ -3,8 +3,8 @@
 --
 --   failure_reason   Short description of the last failed attempt, e.g.
 --                    "HTTP 500" or "fetch failed (ECONNREFUSED)". NULL when
---                    the action succeeded. Never holds the receiver's response
---                    body or the callback URL, which can carry secrets.
+--                    the action succeeded. Response bodies are kept per attempt
+--                    in ACTION_EXECUTION_ATTEMPTS, not here.
 --   response_status  HTTP status of the last webhook attempt. NULL when there
 --                    was no response (network error) or no webhook.
 --   attempts         Webhook attempts made, retries included. NULL for actions

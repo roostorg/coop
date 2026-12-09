@@ -61,6 +61,29 @@ export type AnalyticsSchema = {
     parameters: string;
     actor_note?: string;
     failed: boolean;
+    failure_reason?: string | null;
+    response_status?: number | null;
+    attempts?: number | null;
+    /** The `webhook-id` sent with every attempt; links to the attempts. */
+    webhook_id?: string | null;
+  };
+
+  /** One row per HTTP attempt of an action's webhook call. */
+  ACTION_EXECUTION_ATTEMPTS: {
+    ds: string;
+    ts: number;
+    org_id: string;
+    webhook_id: string;
+    action_id: string;
+    attempt: number;
+    duration_ms: number;
+    outcome: 'success' | 'http_error' | 'network_error' | 'timeout';
+    response_status: number | null;
+    response_content_type: string | null;
+    retry_after: string | null;
+    error: string | null;
+    response_body: string | null;
+    response_body_truncated: boolean;
   };
 
   ITEM_MODEL_SCORES_LOG: {
@@ -242,6 +265,13 @@ export const ANALYTICS_SCHEMA_DOCS = {
     partitionKey: 'ds',
     sortKey: 'ts',
     indexes: ['org_id', 'action_id', 'item_id'],
+  },
+  ACTION_EXECUTION_ATTEMPTS: {
+    description:
+      "Logs every HTTP attempt of an action's webhook call, retries included",
+    partitionKey: 'ds',
+    sortKey: 'org_id, webhook_id, attempt',
+    indexes: ['org_id', 'webhook_id'],
   },
   ITEM_MODEL_SCORES_LOG: {
     description: 'Logs ML model scores for content',

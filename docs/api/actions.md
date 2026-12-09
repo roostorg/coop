@@ -35,6 +35,8 @@ To verify that an incoming request actually came from Coop, check the `Coop-Sign
 
 Each attempt times out after 30 seconds. A timeout, a network error, a 5xx, a 408 or a 429 response is retried up to five times, waiting about 1, 2, 4, 8 and 16 seconds between attempts, or as long as your `Retry-After` header asks, up to 30 seconds. All attempts of one delivery finish within 2 minutes. Any other 4xx response is not retried. Every attempt of one delivery carries the same `webhook-id` header, so your endpoint can drop duplicates.
 
+For every attempt Coop records when it started, how long it took and the response status. For failed attempts it also keeps the first 64 KiB of your response body and its `Content-Type` and `Retry-After` headers. Org admins can see these in **Settings → Action Log**. Return a short error message that says what was wrong, and leave secrets and personal data out of error responses.
+
 ## Request body
 
 ```json

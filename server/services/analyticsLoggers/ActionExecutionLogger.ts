@@ -6,6 +6,7 @@ import {
   isFullSubmission,
   type ActionExecutionData,
 } from '../../rule_engine/ActionPublisher.js';
+import { type WebhookAttempt } from '../../rule_engine/webhookAttempts.js';
 import {
   type ActionExecutionMatchingRule,
   type ActionExecutionPolicy,
@@ -55,6 +56,10 @@ type AnalyticsDep = Pick<Dependencies['DataWarehouseAnalytics'], 'bulkWrite'>;
 export type DispatchOutcome = {
   /** Webhook attempts made so far; 0 for actions that aren't webhooks. */
   attempts: number;
+  /** The `webhook-id` sent with every attempt of this dispatch. */
+  webhookId?: string;
+  /** Every webhook attempt, in order. */
+  attemptLog?: WebhookAttempt[];
   /** HTTP status of the last webhook attempt, if it got a response. */
   responseStatus?: number;
   /** Short reason for the last failure, e.g. "HTTP 500". */
@@ -123,10 +128,41 @@ class ActionExecutionLogger {
           response_status: dispatch?.responseStatus ?? null,
           attempts:
             dispatch && dispatch.attempts > 0 ? dispatch.attempts : null,
+          webhook_id:
+            dispatch && dispatch.attempts > 0
+              ? (dispatch.webhookId ?? null)
+              : null,
         };
       }),
       { batchTimeout: sync ? 0 : undefined },
     );
+
+    // A dispatch belongs to exactly one execution; its attempts are keyed by
+    // that execution's org and action.
+    const [execution] = executions;
+    const { webhookId, attemptLog } = dispatch ?? {};
+    if (execution && webhookId && attemptLog && attemptLog.length > 0) {
+      await this.analytics.bulkWrite(
+        'ACTION_EXECUTION_ATTEMPTS',
+        attemptLog.map((attempt) => ({
+          ds: getUtcDateOnlyString(attempt.startedAt),
+          ts: attempt.startedAt.valueOf(),
+          org_id: execution.orgId,
+          webhook_id: webhookId,
+          action_id: execution.action.id,
+          attempt: attempt.attempt,
+          duration_ms: attempt.durationMs,
+          outcome: attempt.outcome,
+          response_status: attempt.responseStatus ?? null,
+          response_content_type: attempt.responseContentType ?? null,
+          retry_after: attempt.retryAfter ?? null,
+          error: attempt.error ?? null,
+          response_body: attempt.responseBody ?? null,
+          response_body_truncated: attempt.responseBodyTruncated ?? false,
+        })),
+        { batchTimeout: sync ? 0 : undefined },
+      );
+    }
   }
 }
 

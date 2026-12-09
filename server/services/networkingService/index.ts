@@ -492,3 +492,6 @@ function utf8DecodeBytes(buffer: Uint8Array) {
 export type FetchHTTP = <T extends HandleResponseBody>(
   query: CoopRequestQuery<T>,
 ) => Promise<CoopResponse<T>>;
+
+export { bodyCancellationReason } from './bodyCancellationReason.js';
+export { cancelReadableStream } from './cancelReadableStream.js';
