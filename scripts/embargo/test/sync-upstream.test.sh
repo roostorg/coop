@@ -227,6 +227,11 @@ EOF
 chmod +x shim/git
 PATH="$tmp/case/shim:$PATH" expect_exit 1 'tag listing fails' --yes
 expect_eq 'failed tag listing leaves main alone' "$(ref private.git main)" "$before"
+if grep -q 'Could not list tags' "$tmp/out"; then
+  pass 'failed tag listing says so'
+else
+  fail 'failed tag listing says so'
+fi
 
 # Upstream has the branch, the private copy doesn't.
 setup
@@ -242,8 +247,14 @@ fi
 setup
 mkdir norepo
 got=0
-(cd norepo && GIT_CEILING_DIRECTORIES="$tmp" bash "$sync" >/dev/null 2>&1) || got=$?
+(cd norepo && GIT_CEILING_DIRECTORIES="$tmp" bash "$sync" >"$tmp/out" 2>&1) || got=$?
 expect_eq 'outside a git repository exits 2' "$got" 2
+if grep -q 'Run this from a clone' "$tmp/out"; then
+  pass 'outside a git repository says so'
+else
+  fail 'outside a git repository says so'
+  sed 's/^/    /' "$tmp/out"
+fi
 expect_exit 2 'unknown argument' --bogus
 expect_exit 2 'missing option value' --remote
 expect_exit 2 'option value that looks like an option' --remote --yes
