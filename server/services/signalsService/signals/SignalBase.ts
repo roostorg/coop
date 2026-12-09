@@ -56,6 +56,15 @@ export interface ImageValue {
   embeddings?: {
     clip_float?: string;
   };
+  // The same, computed after HMA blacked out the image's faces, tattoos and
+  // text; only these are checked against private banks. Kept out of `hashes`
+  // so they never reach NCMEC reports.
+  privateHashes?: {
+    pdq?: string;
+  };
+  privateEmbeddings?: {
+    clip_float?: string;
+  };
   // Matched hash banks populated during rule execution
   matchedBanks?: string[];
 }

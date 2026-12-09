@@ -1152,6 +1152,30 @@ export class HmaService {
     return response.body as unknown as Record<string, string>;
   }
 
+  /**
+   * Hashes the image at url after HMA blacks out its faces, tattoos and text,
+   * for checking against private banks. HMA hashes nothing if redaction fails.
+   */
+  async hashContentPrivatelyFromUrl(
+    url: string,
+  ): Promise<Record<string, string>> {
+    const response = await this.fetchHTTP({
+      url: `${this.hmaServiceUrl}/p/hash?url=${encodeURIComponent(url)}`,
+      isUntrustedUrl: false,
+      method: 'get',
+      handleResponseBody: 'as-json',
+    });
+
+    if (!response.ok) {
+      throw new HmaRequestError(
+        'Failed to hash content privately from URL',
+        response.status,
+      );
+    }
+
+    return response.body as unknown as Record<string, string>;
+  }
+
   async addContentToBank(
     bankName: string,
     options: {

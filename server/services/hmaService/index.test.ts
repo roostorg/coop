@@ -677,6 +677,31 @@ describe('HmaService', () => {
       ).rejects.toThrow(/exchange cannot be private/);
       expect(fetchHTTP).not.toHaveBeenCalled();
     });
+
+    it('hashes an image privately through GET /p/hash', async () => {
+      const fetchHTTP = routeFetch({
+        'GET /p/hash': ok({ pdq: 'redacted' }),
+      });
+      const svc = makeService(fetchHTTP);
+
+      const hashes = await svc.hashContentPrivatelyFromUrl(
+        'https://x.test/a b.png',
+      );
+
+      expect(hashes).toEqual({ pdq: 'redacted' });
+      const [call] = callsTo(fetchHTTP, 'get', '/p/hash');
+      expect(new URL(call.url).searchParams.get('url')).toBe(
+        'https://x.test/a b.png',
+      );
+    });
+
+    it('fails with the status HMA answered when it cannot hash privately', async () => {
+      const svc = makeService(routeFetch({ 'GET /p/hash': fail(500) }));
+
+      await expect(
+        svc.hashContentPrivatelyFromUrl('https://x.test/a.png'),
+      ).rejects.toMatchObject({ name: 'HmaRequestError', status: 500 });
+    });
   });
 
   describe('setBankExchangeCredentials', () => {
