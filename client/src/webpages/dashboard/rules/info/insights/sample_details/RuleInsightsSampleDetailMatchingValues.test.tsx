@@ -93,11 +93,13 @@ describe('RuleInsightsSampleDetailMatchingValues for VIDEO_CLIP_MATCH', () => {
         }),
       }),
     );
-    expect(await screen.findByText('Show 2 more')).toBeTruthy();
+    const button = await screen.findByRole('button', { name: 'Show 2 more' });
+    expect(button.getAttribute('aria-expanded')).toBe('false');
     expect(screen.getAllByRole('row')).toHaveLength(1 + 3);
-    fireEvent.click(screen.getByText('Show 2 more'));
+    fireEvent.click(button);
     expect(screen.getAllByRole('row')).toHaveLength(1 + 5);
-    expect(screen.getByText('Show fewer')).toBeTruthy();
+    expect(button.textContent).toBe('Show fewer');
+    expect(button.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('falls back to the plain value when the details cannot be read', async () => {

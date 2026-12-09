@@ -70,6 +70,7 @@ function VideoMatchValue(props: {
         <button
           type="button"
           className="mt-1 text-xs bg-transparent border-none cursor-pointer text-primary"
+          aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}
         >
           {expanded ? 'Show fewer' : `Show ${rows.length - VISIBLE_ROWS} more`}
