@@ -1,5 +1,6 @@
 import { vi } from 'vitest';
 
+import { HmaRequestError } from '../../services/hmaService/index.js';
 import { type ItemType } from '../../services/moderationConfigService/index.js';
 import {
   addHashesToImageFields,
@@ -490,6 +491,21 @@ describe('addHashesToImageFields with private banks', () => {
       embeddings: { clip_float: CLIP },
     });
   });
+
+  it.each([
+    [1, 'HMA rejected the image (4xx)', new HmaRequestError('rejected', 400)],
+    [3, 'HMA failed (5xx)', new HmaRequestError('failed', 500)],
+    [3, 'the request itself failed', new Error('connection reset')],
+  ])(
+    'tries private hashing %i time(s) when %s',
+    async (attempts, _name, error) => {
+      HMAHashBankService.hashContentPrivatelyFromUrl.mockRejectedValue(error);
+      await run({ cover: { url: 'https://x.test/c.png' } });
+      expect(
+        HMAHashBankService.hashContentPrivatelyFromUrl,
+      ).toHaveBeenCalledTimes(attempts);
+    },
+  );
 
   it('drops private hashes the client sent, even when it hashes nothing privately', async () => {
     HMAHashBankService.isPrivacyEnabled.mockReturnValue(false);

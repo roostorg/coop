@@ -181,6 +181,9 @@ class TestHash:
         monkeypatch.setattr(routes, "redact", broken)
         response = upload(client, "/p/hash", image_bytes())
         assert response.status_code == 500
+        # JSON, like the other errors, without the exception's details.
+        assert "message" in response.get_json()
+        assert "model failed" not in response.get_data(as_text=True)
 
     def test_a_missing_image_is_a_bad_request(self, client):
         response = client.post("/p/hash", data={}, content_type="multipart/form-data")

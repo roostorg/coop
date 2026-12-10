@@ -19,16 +19,14 @@ const BANK = {
 
 function makeService(overrides: Partial<Record<keyof Service, unknown>> = {}) {
   const addContentToBank = vi.fn(async () => ({ id: 7 }));
-  const addContentToBankPrivately = vi.fn(async () => ({ id: 8 }));
   const service = {
     getBank: vi.fn(async () => BANK),
     isClipEnabled: vi.fn(() => true),
     isPrivacyEnabled: vi.fn(() => true),
     addContentToBank,
-    addContentToBankPrivately,
     ...overrides,
   } as unknown as Service;
-  return { service, addContentToBank, addContentToBankPrivately };
+  return { service, addContentToBank };
 }
 
 async function makeDir(files: Record<string, string>) {
@@ -88,15 +86,15 @@ describe('seedClipBank', () => {
 
     expect(result).toEqual({ added: ['a.jpg', 'b.png'], failed: [] });
     expect(addContentToBank).toHaveBeenCalledTimes(2);
-    const [bankName, options] = addContentToBank.mock.calls[0] as unknown as [
-      string,
+    const [bank, options] = addContentToBank.mock.calls[0] as unknown as [
+      typeof BANK,
       {
         contentType: string;
         file: File;
         metadata: { content_id: string; json: unknown };
       },
     ];
-    expect(bankName).toBe('COOP_ORG1_MEMES');
+    expect(bank).toBe(BANK);
     expect(options.contentType).toBe('photo');
     expect(options.file.name).toBe('a.jpg');
     expect(options.file.type).toBe('image/jpeg');
@@ -164,31 +162,41 @@ describe('seedClipBank', () => {
   describe('private banks', () => {
     const privateBank = { ...BANK, is_private: true };
 
-    it('adds each image through the private route, with the same metadata', async () => {
+    it('passes the private bank to the service, which has HMA redact each image', async () => {
       const dir = await makeDir({ 'a.jpg': 'first' });
-      const { service, addContentToBank, addContentToBankPrivately } =
-        makeService({ getBank: vi.fn(async () => privateBank) });
+      const { service, addContentToBank } = makeService({
+        getBank: vi.fn(async () => privateBank),
+      });
 
       expect(await seed(service, dir)).toEqual({
         added: ['a.jpg'],
         failed: [],
       });
-      expect(addContentToBank).not.toHaveBeenCalled();
-      expect(addContentToBankPrivately).toHaveBeenCalledWith(
-        'COOP_ORG1_MEMES',
-        expect.objectContaining({
-          metadata: {
-            content_id: expect.any(String),
-            json: { file_name: 'a.jpg' },
-          },
-        }),
+      expect(addContentToBank).toHaveBeenCalledWith(
+        privateBank,
+        expect.objectContaining({ contentType: 'photo' }),
       );
+    });
+
+    it('sends no file hash or file name, which would identify the original image', async () => {
+      const dir = await makeDir({ 'a.jpg': 'first' });
+      const { service, addContentToBank } = makeService({
+        getBank: vi.fn(async () => privateBank),
+      });
+
+      await seed(service, dir);
+
+      const [, options] = addContentToBank.mock.calls[0] as unknown as [
+        unknown,
+        { metadata?: unknown },
+      ];
+      expect(options.metadata).toBeUndefined();
     });
 
     it('warns, but still adds the images, when privacy is not enabled for the deployment', async () => {
       const dir = await makeDir({ 'a.jpg': 'x' });
       const log = vi.fn();
-      const { service, addContentToBankPrivately } = makeService({
+      const { service, addContentToBank } = makeService({
         getBank: vi.fn(async () => privateBank),
         isPrivacyEnabled: vi.fn(() => false),
       });
@@ -205,7 +213,7 @@ describe('seedClipBank', () => {
       expect(log).toHaveBeenCalledWith(
         expect.stringContaining('HMA_PRIVACY_ENABLED is not set'),
       );
-      expect(addContentToBankPrivately).toHaveBeenCalledTimes(1);
+      expect(addContentToBank).toHaveBeenCalledTimes(1);
     });
   });
 

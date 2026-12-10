@@ -103,8 +103,6 @@ export default class ImageSimilarityMatchSignal extends SignalBase<
       throw new Error('No banks provided for matching');
     }
 
-    // Plain banks are checked with the image's hashes, private banks with
-    // its private hashes
     const allMatchedBanks = await findMatchedBanks(
       this.hmaService,
       banks,

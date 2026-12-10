@@ -1,6 +1,6 @@
 import { makeSignalPermanentError } from '../../../utils/errors.js';
 import type { HashBank } from '../../hmaService/dbTypes.js';
-import type { HmaService } from '../../hmaService/index.js';
+import { matchHashes, type HmaService } from '../../hmaService/index.js';
 import type { ImageValue } from './SignalBase.js';
 
 /** Appended to the description of each signal that checks hash banks. */
@@ -64,12 +64,10 @@ export async function findMatchedBanks(
     nonEmpty(image.privateHashes),
     () => new Error('No hashes found in image value'),
   );
-  const results = await Promise.all(
-    groups.flatMap(({ hmaNames, hashes }) =>
-      Object.entries(hashes).map(async ([signalType, hash]) =>
-        hmaService.checkImageMatchWithDetails(hmaNames, signalType, hash),
-      ),
+  const matched = await Promise.all(
+    groups.map(async ({ hmaNames, hashes }) =>
+      matchHashes(hmaService, hmaNames, hashes),
     ),
   );
-  return new Set(results.flatMap((result) => result.matchedBanks));
+  return new Set(matched.flatMap((names) => [...names]));
 }

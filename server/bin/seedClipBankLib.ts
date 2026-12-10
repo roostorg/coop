@@ -50,11 +50,7 @@ export async function listImageFiles(dir: string): Promise<string[]> {
 export async function seedClipBank(args: {
   hmaService: Pick<
     HmaService,
-    | 'getBank'
-    | 'isClipEnabled'
-    | 'isPrivacyEnabled'
-    | 'addContentToBank'
-    | 'addContentToBankPrivately'
+    'getBank' | 'isClipEnabled' | 'isPrivacyEnabled' | 'addContentToBank'
   >;
   orgId: string;
   bankName: string;
@@ -107,20 +103,18 @@ export async function seedClipBank(args: {
       const file = new File([bytes], name, {
         type: IMAGE_TYPES[path.extname(name).toLowerCase()],
       });
-      const metadata = {
-        content_id: createHash('sha256').update(bytes).digest('hex'),
-        json: { file_name: name },
-      };
-      const content = bank.is_private
-        ? await hmaService.addContentToBankPrivately(bank.hma_name, {
-            file,
-            metadata,
-          })
-        : await hmaService.addContentToBank(bank.hma_name, {
-            file,
-            contentType: 'photo',
-            metadata,
-          });
+      // HMA redacts the image first when the bank is private. A private bank
+      // also gets no file hash or name, which would identify the original.
+      const content = await hmaService.addContentToBank(bank, {
+        file,
+        contentType: 'photo',
+        metadata: bank.is_private
+          ? undefined
+          : {
+              content_id: createHash('sha256').update(bytes).digest('hex'),
+              json: { file_name: name },
+            },
+      });
       result.added.push(name);
       log(`  ${name}  added (HMA content id ${content.id})`);
     } catch (error) {

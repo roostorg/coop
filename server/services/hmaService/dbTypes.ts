@@ -8,7 +8,6 @@ export type HmaServicePg = {
     description: string | null;
     enabled_ratio: number;
     org_id: string;
-    // Generated: the column defaults to false.
     is_private: Generated<boolean>;
     created_at: GeneratedAlways<Date>;
     updated_at: GeneratedAlways<Date>;

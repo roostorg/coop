@@ -45,13 +45,15 @@ Private banks are tagged **Private** in the bank list, and marked "(private)" in
 
 ## Add images to a private bank
 
-Use the seed script described in [Add images to a bank](hma-clip.md#add-images-to-a-bank). For a private bank it sends each image to HMA's private route (`/p/bank`, see [The routes](#the-routes)), so the bank only ever holds hashes of redacted images. The first line it prints says the bank is private:
+Use the seed script described in [Add images to a bank](hma-clip.md#add-images-to-a-bank). Coop adds images to a private bank only through HMA's private route (`/p/bank`, see [The routes](#the-routes)), and only as uploaded photos, so the bank only ever holds hashes of redacted images. The first line it prints says the bank is private:
 
 ```
 Bank "Private test" (COOP_..._PRIVATE_TEST), private: images are redacted before hashing
   rose-tattoo.jpg  added (HMA content id 37)
 1 added, 0 failed
 ```
+
+For a plain bank the script also stores each file's name and SHA-256 with it. For a private bank it stores neither, because both identify the original image. To trace a private match back to a file, keep the script's output, which pairs each file with its HMA content id, with the original images.
 
 If `HMA_PRIVACY_ENABLED` is not set in `server/.env`, it adds the images anyway and prints a note, since Coop would not yet check submitted images against them.
 
@@ -107,7 +109,7 @@ curl -X POST -F "photo=@hma/clip/fixtures/privacy/rose-tattoo.jpg" \
 # {"id": 42, "signals": {"clip_float": "...", "pdq": "..."}}
 ```
 
-Errors are JSON, `{"message": "..."}`, except 500, which is HMA's plain error page:
+Errors are JSON, `{"message": "..."}`. A 500 carries only a generic message, never the error's details:
 
 | Status   | Meaning                                                                                |
 | -------- | -------------------------------------------------------------------------------------- |
@@ -133,7 +135,9 @@ An empty variable keeps the default; an invalid one stops HMA from starting, wit
 
 - **Redaction is best-effort.** On the test photo, the defaults black out the sailor's face and his rose tattoo and leave the rest untouched. On other photos they missed things: a face seen in profile, and some tattoos on a heavily tattooed body. They can also black out things that are none of the three, such as a cap, or the sun in the test drawing.
 - **Private matches are looser.** Redaction does not land in exactly the same place on two copies of an image. Resized copies of the test photo, 400 to 512 pixels wide, are a CLIP distance of about 0.02 to 0.06 from the original when both are redacted, against under 0.01 without redaction; copies 320 pixels wide or smaller are over 0.10 and do not match. CLIP's match threshold is 0.10, so changed copies match a private bank less often than a plain one, especially when much of the image is blacked out.
+- **PDQ still tells copies apart.** The redacted resized copy is 6 bits from the redacted original (PDQ matches up to 31), against 122 bits for the unrelated test drawing, and the plain and private hashes of one image are 60 or more bits apart, so they never match each other. An image that is almost entirely blacked out gets no PDQ hash, because PDQ does not hash flat images, so only CLIP can compare it.
 - **Hashes from exchanges cannot be private.** Banks filled from an exchange receive hashes, not images, so their content cannot be redacted.
+- **HMA does not know which banks are private.** Coop only adds to a private bank through `/p/bank`, but HMA's own `/c/bank/<bank>/content` route would still accept an unredacted image for any bank. Keep HMA reachable only by Coop, as for any HMA deployment.
 
 ## Check that it works
 

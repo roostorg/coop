@@ -1,4 +1,5 @@
 import { ScalarTypes } from '@roostorg/coop-types';
+import _ from 'lodash';
 
 import type { Dependencies } from '../../../iocContainer/index.js';
 import { jsonStringify } from '../../../utils/encoding.js';
@@ -157,11 +158,10 @@ export default class ImageClipMatchSignal extends SignalBase<
       ),
     );
     const matchedBanks = results.flatMap((result) => result.matchedBanks);
-    const distances = results
-      .map((result) => result.closestDistance)
-      .filter((distance): distance is number => distance !== undefined);
-    const closestDistance =
-      distances.length > 0 ? Math.min(...distances) : undefined;
+    // _.min skips the groups with no match, and is undefined if none matched.
+    const closestDistance = _.min(
+      results.map((result) => result.closestDistance),
+    );
 
     // Cosine distance 0 is identical and 1 is unrelated, so 1 - distance reads
     // as a similarity. Nothing close enough to any bank is a 0.

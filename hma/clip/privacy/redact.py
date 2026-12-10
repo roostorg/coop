@@ -95,9 +95,9 @@ def label_probabilities(image: Image.Image) -> np.ndarray:
     import torch
 
     processor, model = load_model()
-    inputs = processor(
-        text=list(LABELS), images=[image] * len(LABELS), padding=True, return_tensors="pt"
-    )
+    # Preprocess the image once and share its pixels across the labels.
+    inputs = processor(text=list(LABELS), images=image, padding=True, return_tensors="pt")
+    inputs["pixel_values"] = inputs["pixel_values"].expand(len(LABELS), -1, -1, -1)
     with torch.inference_mode():
         logits = model(**inputs).logits
     return torch.sigmoid(logits).reshape(len(LABELS), *logits.shape[-2:]).numpy()

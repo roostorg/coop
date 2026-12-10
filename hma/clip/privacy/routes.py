@@ -125,9 +125,10 @@ def private_hashes(image: Image.Image) -> dict[str, str]:
     redacted = redact(image, current_app.config["PRIVACY_SETTINGS"])
     signal_types = get_storage().get_enabled_signal_types_for_content_type(PhotoContent)
     with tempfile.TemporaryDirectory() as tmp_dir:
-        # PNG, so the hashers read exactly the redacted pixels.
+        # PNG, so the hashers read exactly the redacted pixels; light compression is
+        # enough for a file that is read once.
         path = Path(tmp_dir) / "redacted.png"
-        redacted.save(path)
+        redacted.save(path, compress_level=1)
         return {
             name: st.hash_from_file(path)
             for name, st in signal_types.items()

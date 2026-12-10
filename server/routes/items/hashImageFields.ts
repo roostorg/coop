@@ -3,7 +3,9 @@ import _ from 'lodash';
 
 import { type Dependencies } from '../../iocContainer/index.js';
 import {
+  HmaRequestError,
   isClipEmbedding,
+  matchHashes,
   type HashBank,
 } from '../../services/hmaService/index.js';
 import { type ItemType } from '../../services/moderationConfigService/index.js';
@@ -116,8 +118,8 @@ export async function addHashesToImageFields({
       // themselves, so a failed lookup must not discard the hashes we have.
       const matchedBankNames = (
         await Promise.all([
-          findMatchedBanks(HMAHashBankService, plainBanks, hashes),
-          findMatchedBanks(
+          exactlyMatchedBankNames(HMAHashBankService, plainBanks, hashes),
+          exactlyMatchedBankNames(
             HMAHashBankService,
             privateBanks,
             privateResult?.hashes ?? {},
@@ -177,12 +179,18 @@ const RETRIES = {
   maxTimeMsBetweenRetries: 500,
   jitter: true,
 };
-// Each private hash runs a segmentation model in HMA, so it is retried less.
-const PRIVATE_RETRIES = { ...RETRIES, maxRetries: 2 };
+// Each private hash runs a segmentation model in HMA, so it is retried less,
+// and not at all when HMA rejected the image (a 4xx cannot succeed later).
+const PRIVATE_RETRIES = {
+  ...RETRIES,
+  maxRetries: 2,
+  isRetryableError: (error: unknown) =>
+    !(error instanceof HmaRequestError && error.status < 500),
+};
 
 /** HMA's hashes for an image, or undefined if every attempt failed. */
 async function hashWithRetries(
-  options: typeof RETRIES,
+  options: Parameters<typeof withRetries>[0],
   hash: () => Promise<Record<string, string>>,
 ): Promise<Record<string, string> | undefined> {
   try {
@@ -212,23 +220,20 @@ function splitHashes(hmaHashes: Record<string, string>, clipEnabled: boolean) {
  * matchedBanks is shown to reviewers as an exact hash match, so similar images
  * must not appear in it. The CLIP signal scores them instead.
  */
-async function findMatchedBanks(
+async function exactlyMatchedBankNames(
   service: HashService,
   banks: HashBank[],
   hashes: Record<string, string>,
 ): Promise<string[]> {
-  const entries = Object.entries(hashes);
-  if (banks.length === 0 || entries.length === 0) {
+  if (banks.length === 0 || Object.keys(hashes).length === 0) {
     return [];
   }
   try {
-    const bankNames = banks.map((bank) => bank.hma_name);
-    const results = await Promise.all(
-      entries.map(async ([signalType, hash]) =>
-        service.checkImageMatchWithDetails(bankNames, signalType, hash),
-      ),
+    const matched = await matchHashes(
+      service,
+      banks.map((bank) => bank.hma_name),
+      hashes,
     );
-    const matched = new Set(results.flatMap((result) => result.matchedBanks));
     return banks
       .filter((bank) => matched.has(bank.hma_name))
       .map((bank) => bank.name);
