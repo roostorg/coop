@@ -43,13 +43,18 @@ export async function listImageFiles(dir: string): Promise<string[]> {
 /**
  * Adds every image in `dir` to a hash bank. HMA hashes each image with every
  * signal type it has enabled, so with CLIP enabled the bank gets CLIP
- * embeddings too. Throws if the bank does not exist; a failure on one image is
- * recorded and the rest still run.
+ * embeddings too; images for a private bank are redacted first. Throws if the
+ * bank does not exist; a failure on one image is recorded and the rest still
+ * run.
  */
 export async function seedClipBank(args: {
   hmaService: Pick<
     HmaService,
-    'getBank' | 'isClipEnabled' | 'addContentToBank'
+    | 'getBank'
+    | 'isClipEnabled'
+    | 'isPrivacyEnabled'
+    | 'addContentToBank'
+    | 'addContentToBankPrivately'
   >;
   orgId: string;
   bankName: string;
@@ -68,10 +73,18 @@ export async function seedClipBank(args: {
   if (files.length === 0) {
     throw new Error(`No image files (jpg, png, gif, webp) found in ${dir}.`);
   }
-  log(`Bank "${bank.name}" (${bank.hma_name})`);
+  log(
+    `Bank "${bank.name}" (${bank.hma_name})` +
+      (bank.is_private ? ', private: images are redacted before hashing' : ''),
+  );
   if (!hmaService.isClipEnabled()) {
     log(
       'Note: HMA_CLIP_ENABLED is not set, so CLIP matching is off for this deployment.',
+    );
+  }
+  if (bank.is_private && !hmaService.isPrivacyEnabled()) {
+    log(
+      'Note: HMA_PRIVACY_ENABLED is not set, so submitted images are not checked against private banks.',
     );
   }
 
@@ -91,16 +104,23 @@ export async function seedClipBank(args: {
         );
       }
       const bytes = await readFile(filePath);
-      const content = await hmaService.addContentToBank(bank.hma_name, {
-        file: new File([bytes], name, {
-          type: IMAGE_TYPES[path.extname(name).toLowerCase()],
-        }),
-        contentType: 'photo',
-        metadata: {
-          content_id: createHash('sha256').update(bytes).digest('hex'),
-          json: { file_name: name },
-        },
+      const file = new File([bytes], name, {
+        type: IMAGE_TYPES[path.extname(name).toLowerCase()],
       });
+      const metadata = {
+        content_id: createHash('sha256').update(bytes).digest('hex'),
+        json: { file_name: name },
+      };
+      const content = bank.is_private
+        ? await hmaService.addContentToBankPrivately(bank.hma_name, {
+            file,
+            metadata,
+          })
+        : await hmaService.addContentToBank(bank.hma_name, {
+            file,
+            contentType: 'photo',
+            metadata,
+          });
       result.added.push(name);
       log(`  ${name}  added (HMA content id ${content.id})`);
     } catch (error) {

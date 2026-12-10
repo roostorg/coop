@@ -24,6 +24,13 @@ export interface BankContentResponse {
   signals: Record<string, string>;
 }
 
+/** The metadata HMA stores with an item added to a bank. */
+export interface BankContentMetadata {
+  content_id?: string;
+  content_uri?: string;
+  json?: Record<string, unknown>;
+}
+
 export interface BankMatch {
   bank_content_id: number;
   distance: string;
@@ -1182,11 +1189,7 @@ export class HmaService {
       file?: File | Blob;
       contentType?: ContentType;
       url?: string;
-      metadata?: {
-        content_id?: string;
-        content_uri?: string;
-        json?: Record<string, unknown>;
-      };
+      metadata?: BankContentMetadata;
     },
   ): Promise<BankContentResponse> {
     const { file, contentType, url, metadata } = options;
@@ -1223,24 +1226,10 @@ export class HmaService {
           'addContentToBank reached file-upload branch without file/contentType',
         );
       }
-      const formData = new FormData();
-      formData.append(contentType, file);
-
-      // HMA reads one `metadata` form field holding a JSON object with exactly
-      // these keys, and rejects any other key with a 400.
-      if (metadata) {
-        formData.append('metadata', jsonStringify(metadata));
-      }
-
-      response = await this.fetchHTTP({
-        url: `${this.hmaServiceUrl}/c/bank/${bankName}/content`,
-        isUntrustedUrl: false,
-        method: 'post',
-        // Don't set Content-Type explicitly: undici needs to add the multipart
-        // boundary parameter itself when serializing the FormData.
-        body: formData,
-        handleResponseBody: 'as-json',
-      });
+      response = await this.postFile(
+        `${this.hmaServiceUrl}/c/bank/${bankName}/content`,
+        { file, contentType, metadata },
+      );
     }
 
     if (!response.ok) {
@@ -1248,6 +1237,57 @@ export class HmaService {
     }
 
     return response.body as unknown as BankContentResponse;
+  }
+
+  /**
+   * Adds an image to a private bank through HMA's /p/bank route, which blacks
+   * out faces, tattoos and text before hashing. See
+   * docs/integrations/hma-privacy.md.
+   */
+  async addContentToBankPrivately(
+    bankName: string,
+    options: { file: File | Blob; metadata?: BankContentMetadata },
+  ): Promise<BankContentResponse> {
+    const response = await this.postFile(
+      `${this.hmaServiceUrl}/p/bank/${bankName}`,
+      { ...options, contentType: 'photo' },
+    );
+    if (!response.ok) {
+      throw new HmaRequestError(
+        'Failed to add content to bank privately',
+        response.status,
+      );
+    }
+    return response.body as unknown as BankContentResponse;
+  }
+
+  /** Posts a file, with optional bank metadata, as the form HMA reads. */
+  private async postFile(
+    url: string,
+    options: {
+      file: File | Blob;
+      contentType: ContentType;
+      metadata?: BankContentMetadata;
+    },
+  ) {
+    const formData = new FormData();
+    formData.append(options.contentType, options.file);
+
+    // HMA reads one `metadata` form field holding a JSON object with exactly
+    // these keys, and rejects any other key with a 400.
+    if (options.metadata) {
+      formData.append('metadata', jsonStringify(options.metadata));
+    }
+
+    return this.fetchHTTP({
+      url,
+      isUntrustedUrl: false,
+      method: 'post',
+      // Don't set Content-Type explicitly: undici needs to add the multipart
+      // boundary parameter itself when serializing the FormData.
+      body: formData,
+      handleResponseBody: 'as-json',
+    });
   }
 
   async lookupContent(options: {

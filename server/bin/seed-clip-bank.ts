@@ -3,7 +3,8 @@
 /**
  * Adds the images in a directory to a hash bank. HMA hashes each image with
  * every signal type it has enabled, so with CLIP enabled the bank gets CLIP
- * embeddings as well.
+ * embeddings as well. Images for a private bank have their faces, tattoos and
+ * text blacked out before hashing (docs/integrations/hma-privacy.md).
  *
  * The bank must already exist (create it under Automated Enforcement, Matching
  * Banks). Images are only compared with CLIP if they were added while CLIP was

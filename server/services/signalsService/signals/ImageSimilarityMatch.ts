@@ -5,7 +5,7 @@ import { jsonStringify } from '../../../utils/encoding.js';
 import type { HashBank } from '../../hmaService/dbTypes.js';
 import { SignalPricingStructure as SignalPricingStructureType } from '../types/SignalPricingStructure.js';
 import { SignalType } from '../types/SignalType.js';
-import { findMatchedBanks } from './hashBankMatching.js';
+import { findMatchedBanks, PRIVATE_BANKS_NOTE } from './hashBankMatching.js';
 import SignalBase, {
   type SignalInput,
   type SignalResult,
@@ -43,7 +43,8 @@ export default class ImageSimilarityMatchSignal extends SignalBase<
     return (
       'Detects whether any images in the content match any images in selected hash banks.' +
       'If the content has multiple images, the maximum similarity score of all the images' +
-      ' will be used.'
+      ' will be used.' +
+      PRIVATE_BANKS_NOTE
     );
   }
 

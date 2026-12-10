@@ -7,7 +7,7 @@ import type { HashBank } from '../../hmaService/dbTypes.js';
 import { isClipEmbedding } from '../../hmaService/index.js';
 import { SignalPricingStructure as SignalPricingStructureType } from '../types/SignalPricingStructure.js';
 import { SignalType } from '../types/SignalType.js';
-import { pairBanksWithHashes } from './hashBankMatching.js';
+import { pairBanksWithHashes, PRIVATE_BANKS_NOTE } from './hashBankMatching.js';
 import SignalBase, {
   type ImageValue,
   type SignalInput,
@@ -42,7 +42,8 @@ export default class ImageClipMatchSignal extends SignalBase<
       'By default only images that are at least 90% similar get a score, so ' +
       'a rule can ask for a closer match than that, but not a looser one. ' +
       'Only images submitted, and added to a bank, while CLIP is enabled on ' +
-      'the deployment can be compared.'
+      'the deployment can be compared.' +
+      PRIVATE_BANKS_NOTE
     );
   }
 

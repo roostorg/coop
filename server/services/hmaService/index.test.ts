@@ -695,6 +695,40 @@ describe('HmaService', () => {
       );
     });
 
+    it('adds an image to a bank privately through POST /p/bank, with its metadata', async () => {
+      const fetchHTTP = routeFetch({
+        'POST /p/bank/COOP_ORG1_PRIVATE': ok({ id: 9, signals: {} }),
+      });
+      const file = new File([new Uint8Array([1])], 'a.jpg', {
+        type: 'image/jpeg',
+      });
+
+      const result = await makeService(fetchHTTP).addContentToBankPrivately(
+        'COOP_ORG1_PRIVATE',
+        { file, metadata: { content_id: 'abc' } },
+      );
+
+      expect(result).toEqual({ id: 9, signals: {} });
+      const [call] = callsTo(fetchHTTP, 'post', '/p/bank/COOP_ORG1_PRIVATE');
+      const form = call.body as unknown as FormData;
+      expect([...form.keys()].sort()).toEqual(['metadata', 'photo']);
+      expect(
+        jsonParse(form.get('metadata') as Parameters<typeof jsonParse>[0]),
+      ).toEqual({ content_id: 'abc' });
+    });
+
+    it('fails with the status HMA answered when it cannot add an image privately', async () => {
+      const svc = makeService(
+        routeFetch({ 'POST /p/bank/COOP_ORG1_PRIVATE': fail(500) }),
+      );
+
+      await expect(
+        svc.addContentToBankPrivately('COOP_ORG1_PRIVATE', {
+          file: new File([new Uint8Array([1])], 'a.jpg'),
+        }),
+      ).rejects.toMatchObject({ name: 'HmaRequestError', status: 500 });
+    });
+
     it('fails with the status HMA answered when it cannot hash privately', async () => {
       const svc = makeService(routeFetch({ 'GET /p/hash': fail(500) }));
 

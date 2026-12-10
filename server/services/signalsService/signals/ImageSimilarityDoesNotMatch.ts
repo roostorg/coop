@@ -5,7 +5,7 @@ import { jsonStringify } from '../../../utils/encoding.js';
 import type { HashBank } from '../../hmaService/dbTypes.js';
 import { SignalPricingStructure as SignalPricingStructureType } from '../types/SignalPricingStructure.js';
 import { SignalType } from '../types/SignalType.js';
-import { findMatchedBanks } from './hashBankMatching.js';
+import { findMatchedBanks, PRIVATE_BANKS_NOTE } from './hashBankMatching.js';
 import SignalBase, {
   type SignalInput,
   type SignalResult,
@@ -40,7 +40,10 @@ export default class ImageSimilarityDoesNotMatchSignal extends SignalBase<
   }
 
   override get description() {
-    return 'Detects whether any images in the content do not match any images in a hash bank.';
+    return (
+      'Detects whether any images in the content do not match any images in a hash bank.' +
+      PRIVATE_BANKS_NOTE
+    );
   }
 
   override async getDisabledInfo() {

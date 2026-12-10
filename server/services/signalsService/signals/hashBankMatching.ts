@@ -3,6 +3,11 @@ import type { HashBank } from '../../hmaService/dbTypes.js';
 import type { HmaService } from '../../hmaService/index.js';
 import type { ImageValue } from './SignalBase.js';
 
+/** Appended to the description of each signal that checks hash banks. */
+export const PRIVATE_BANKS_NOTE =
+  ' Private banks are compared with a copy of the image in which faces, ' +
+  'tattoos and text were blacked out.';
+
 const noPrivateHashes = () =>
   makeSignalPermanentError('This image has no private hashes', {
     detail:
