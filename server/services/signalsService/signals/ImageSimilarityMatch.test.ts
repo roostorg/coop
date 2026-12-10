@@ -24,6 +24,7 @@ const mockBanks = [
     description: null,
     enabled_ratio: 1,
     org_id: 'org-1',
+    is_private: false,
     created_at: new Date(),
     updated_at: new Date(),
   },
