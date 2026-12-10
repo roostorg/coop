@@ -141,6 +141,13 @@ const Query: GQLQueryResolvers<Context> = {
 
     return context.services.HMAHashBankService.getExchangeApiSchema(apiName);
   },
+
+  hashBankPrivacyEnabled(_: unknown, __: unknown, context: Context) {
+    if (!context.getUser()?.orgId) {
+      throw unauthenticatedError('User required.');
+    }
+    return context.services.HMAHashBankService.isPrivacyEnabled();
+  },
 };
 
 const Mutation: GQLMutationResolvers<Context> = {

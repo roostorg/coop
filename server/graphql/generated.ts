@@ -3839,6 +3839,8 @@ export type GQLQuery = {
   readonly getUserStrikeCountDistribution: ReadonlyArray<GQLUserStrikeBucket>;
   readonly hashBank?: Maybe<GQLHashBank>;
   readonly hashBankById?: Maybe<GQLHashBank>;
+  /** Whether this deployment can create private hash banks (HMA_PRIVACY_ENABLED). */
+  readonly hashBankPrivacyEnabled: Scalars['Boolean']['output'];
   readonly hashBanks: ReadonlyArray<GQLHashBank>;
   readonly integrationConfig: GQLIntegrationConfigQueryResponse;
   readonly inviteUserToken: GQLInviteUserTokenResponse;
@@ -13632,6 +13634,11 @@ export type GQLQueryResolvers<
     ParentType,
     ContextType,
     RequireFields<GQLQueryHashBankByIdArgs, 'id'>
+  >;
+  hashBankPrivacyEnabled?: Resolver<
+    GQLResolversTypes['Boolean'],
+    ParentType,
+    ContextType
   >;
   hashBanks?: Resolver<
     ReadonlyArray<GQLResolversTypes['HashBank']>,

@@ -104,6 +104,10 @@ export const typeDefs = /* GraphQL */ `
     hashBankById(id: ID!): HashBank
     exchangeApis: [ExchangeApiInfo!]!
     exchangeApiSchema(apiName: String!): ExchangeApiSchema
+    """
+    Whether this deployment can create private hash banks (HMA_PRIVACY_ENABLED).
+    """
+    hashBankPrivacyEnabled: Boolean!
   }
 
   type Mutation {

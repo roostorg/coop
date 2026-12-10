@@ -18,6 +18,7 @@ import {
   useGQLExchangeApiSchemaLazyQuery,
   useGQLExchangeApisQuery,
   useGQLHashBankByIdQuery,
+  useGQLHashBankPrivacyEnabledQuery,
   useGQLPermissionsQuery,
   useGQLUpdateHashBankExchangeCredentialsMutation,
   useGQLUpdateHashBankMutation,
@@ -79,6 +80,9 @@ const EXCHANGE_DISPLAY_NAMES: Record<string, string> = {
 function formatEnumChoice(value: string): string {
   return value;
 }
+
+const PRIVATE_BANK_EXPLANATION =
+  'Faces, tattoos and text are blacked out of images before they are hashed, both when they are added to this bank and when they are checked against it.';
 
 const getSliderColor = (value: number) => {
   if (value === 0) return '#ff4d4f';
@@ -228,6 +232,7 @@ export default function HashBankForm() {
   const [bankName, setBankName] = useState('');
   const [bankDescription, setBankDescription] = useState('');
   const [enabledRatio, setEnabledRatio] = useState(1.0);
+  const [isPrivate, setIsPrivate] = useState(false);
 
   const [selectedExchangeApi, setSelectedExchangeApi] = useState<string | null>(
     null,
@@ -256,6 +261,9 @@ export default function HashBankForm() {
   const hideModal = () => setModalVisible(false);
 
   const exchangeApisQuery = useGQLExchangeApisQuery({ skip: !isCreating });
+  const privacyEnabled =
+    useGQLHashBankPrivacyEnabledQuery({ skip: !isCreating }).data
+      ?.hashBankPrivacyEnabled ?? false;
   const exchangeApis = useMemo(
     () => exchangeApisQuery.data?.exchangeApis ?? [],
     [exchangeApisQuery.data?.exchangeApis],
@@ -458,6 +466,7 @@ export default function HashBankForm() {
           description: bankDescription,
           enabled_ratio: enabledRatio,
           exchange: exchangeInput,
+          is_private: isPrivate,
         },
       },
       refetchQueries: [namedOperations.Query.HashBanks],
@@ -733,6 +742,35 @@ export default function HashBankForm() {
 
       <div className="mt-5 divider mb-9" />
 
+      {isCreating && privacyEnabled && (
+        <>
+          <div className="flex flex-col justify-start">
+            <FormSectionHeader
+              title="Private Bank"
+              subtitle={`${PRIVATE_BANK_EXPLANATION} A private bank cannot be connected to an exchange, and this cannot be changed after the bank is created.`}
+            />
+            <Switch
+              className="self-start"
+              aria-label="Private bank"
+              checked={isPrivate}
+              disabled={selectedExchangeApi != null}
+              onChange={setIsPrivate}
+            />
+          </div>
+          <div className="mt-5 divider mb-9" />
+        </>
+      )}
+
+      {!isCreating && bank?.is_private && (
+        <>
+          <FormSectionHeader
+            title="Private Bank"
+            subtitle={`${PRIVATE_BANK_EXPLANATION} This was chosen when the bank was created and cannot be changed.`}
+          />
+          <div className="mt-5 divider mb-9" />
+        </>
+      )}
+
       {isCreating && (
         <>
           <div className="flex flex-col justify-start">
@@ -744,6 +782,7 @@ export default function HashBankForm() {
               value={selectedExchangeApi ?? undefined}
               placeholder="No exchange (standalone bank)"
               allowClear
+              disabled={isPrivate}
               onChange={(val) => setSelectedExchangeApi(val ?? null)}
               loading={exchangeApisQuery.loading}
               className="max-w-md"

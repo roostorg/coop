@@ -320,6 +320,29 @@ describe('hashBanks resolvers', () => {
     });
   });
 
+  describe('Query.hashBankPrivacyEnabled', () => {
+    it.each([true, false])(
+      'reports whether the deployment has privacy enabled (%s)',
+      (enabled) => {
+        const ctx = makeContext({
+          isPrivacyEnabled: vi.fn().mockReturnValue(enabled),
+        });
+
+        expect(
+          (resolvers.Query as any).hashBankPrivacyEnabled({}, {}, ctx),
+        ).toBe(enabled);
+      },
+    );
+
+    it('requires a signed-in user', () => {
+      const ctx = { ...makeContext(), getUser: () => undefined };
+
+      expect(() =>
+        (resolvers.Query as any).hashBankPrivacyEnabled({}, {}, ctx),
+      ).toThrow('User required.');
+    });
+  });
+
   describe('HashBank.exchange', () => {
     it('resolves exchange info for a bank', async () => {
       const exchangeInfo = {
