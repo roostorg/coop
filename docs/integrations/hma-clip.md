@@ -260,9 +260,9 @@ Create an API key under **Settings, API Keys** if you do not have one. Serve the
 python3 -m http.server 8765 --bind 0.0.0.0 --directory "$(git rev-parse --show-toplevel)/hma/clip/fixtures/probe"
 ```
 
-Leave it running and watch its log: each image should be requested with `200`. A `404` means it is serving the wrong directory.
+Leave it running and watch its log: each image should be requested with `200`. A `404` means it is serving the wrong directory. `--bind 0.0.0.0` serves the folder to your network too, which is fine for these test images; with Docker Desktop, `--bind 127.0.0.1` keeps it on this machine and HMA can still reach it, but then your machine's address (below) does not work.
 
-**Pick an image host that three things can reach.** The image URL is fetched by the HMA containers (to hash the image), and later loaded by your browser when you open the item in the review console. `host.docker.internal` resolves inside Docker containers, but often not in your browser or shell on the host. Check before submitting: open `http://<host>:8765/scene-resized.jpg` in your browser. If it loads, use that host. If not, use your machine's address (on a Mac, `ipconfig getifaddr en0`), or add `127.0.0.1 host.docker.internal` to `/etc/hosts` (this changes a system file, so only do it if you are comfortable with that). If the browser cannot load the URL, matching still works, but the review console shows "Image failed to load".
+**Pick an image host that three things can reach.** The image URL is fetched by the HMA containers (to hash the image), and later loaded by your browser when you open the item in the review console. `host.docker.internal` resolves inside Docker containers, but often not in your browser or shell on the host. Check before submitting: open `http://<host>:8765/scene-resized.jpg` in your browser. If it loads, use that host. If not, use your machine's address (on a Mac, `ipconfig getifaddr en0`), unless a firewall blocks incoming connections (the macOS firewall does when it is on), or add `127.0.0.1 host.docker.internal` to `/etc/hosts` (this changes a system file, so only do it if you are comfortable with that). If the browser cannot load the URL, matching still works, but the review console shows "Image failed to load".
 
 In a second terminal, set the host and submit all five images. Each call prints the HTTP status:
 
