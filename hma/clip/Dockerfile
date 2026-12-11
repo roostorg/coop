@@ -32,9 +32,9 @@ RUN pip install --no-cache-dir "git+https://github.com/UMass-Rescue/tx-extension
 
 # The CLIP and CLIPSeg model weights and tokenizer configs are fetched here at
 # pinned revisions, so every build gets the same models and nothing is
-# downloaded when the container runs. The weights add about 1.4 GB (CLIP) and
-# 0.6 GB (CLIPSeg, used by privacy/redact.py, which names the same revision) to
-# the image.
+# downloaded when the container runs. The weights add approximately 1.4 GB
+# (CLIP) and 0.6 GB (CLIPSeg, used by privacy/redact.py, which names the same
+# revision) to the image.
 ENV HF_HOME=/root/.cache/huggingface
 RUN python - <<'EOF'
 from pathlib import Path
