@@ -1,51 +1,51 @@
 # Private hash banks (redacted hashing)
 
-A hash bank holds hashes of known images. Semantic hashes such as the [CLIP](hma-clip.md) embedding keep much of what an image shows, so a bank of them can carry identifying details, such as faces, tattoos and text, that the bank is not meant to match. A **private** bank holds only hashes of images in which those details were blacked out first, so it is safer to store and to share.
+A hash bank stores hashes of known images. Semantic hashes, such as the [CLIP](hma-clip.md) embedding, may latently retain personally identifying details, such as faces, which can potentially be recovered using [un-CLIPing techniques](https://github.com/Stability-AI/stablediffusion/blob/main/doc/UNCLIP.MD). A **private** bank holds only hashes of images in which faces, tattoos and text are blacked out first, so it retains less identifying information and is safer to store and to share.
 
-Private hashing runs in the optional HMA image with CLIP (`hma/clip/`), and an operator turns it on in Coop. An organization then chooses, bank by bank, which banks are private. It does not change anything else: plain banks, and the hashes HMA computes through `/h/hash`, stay exactly as they are.
+Private hashing requires Coop's HMA image with CLIP (`hma/clip/`), which a deployment builds only when it uses CLIP matching. It remains disabled until an operator sets `HMA_PRIVACY_ENABLED` in Coop. Once it is enabled, each organization designates individual banks as private. Plain banks, and the hashes HMA computes through `/h/hash`, are unchanged.
 
 ## How it works
 
-1. **Redaction.** [CLIPSeg](https://huggingface.co/CIDAS/clipseg-rd64-refined) (a model that finds the parts of an image that match a text prompt) scores every pixel for "face", "tattoo" and "text". Pixels that score above a threshold for any of them are filled with black. The mask is widened a little and its edges are softened. The method and its default settings follow the image anonymizer in [RescueBox](https://github.com/UMass-Rescue/RescueBox), which is based on Bissias, Bagdasarian and Levine, ["Contrastive Privacy: A Semantic Approach to Measuring Privacy of AI-based Sanitization"](https://arxiv.org/abs/2605.02977) (2026).
-2. **Hashing.** The redacted image is hashed with every photo signal HMA has enabled (PDQ and CLIP), exactly as `/h/hash` hashes a photo.
-3. **Banking.** The hashes are added to the bank as one item. The item's metadata records the redaction settings under `privacy_protocol`, so you can see how each item was made.
+1. **Redaction.** [CLIPSeg](https://huggingface.co/CIDAS/clipseg-rd64-refined), a model that locates the regions of an image that match a text prompt, scores every pixel against the prompts "face", "tattoo" and "text". Every pixel whose score exceeds a threshold for any prompt is set to black. The resulting mask is dilated by a few pixels and its edges are feathered (see [Settings](#settings)). The prompts and default settings are those of the image anonymizer in [RescueBox](https://github.com/UMass-Rescue/RescueBox).
+2. **Hashing.** HMA hashes the redacted image with every photo signal type it has enabled (PDQ and CLIP), in the same way that `/h/hash` hashes a photo.
+3. **Banking.** HMA adds the hashes to the bank as a single item and records the redaction settings in the item's metadata under `privacy_protocol`, which identifies how each item was produced.
 
-Images added to a private bank and images checked against it must both go through redaction, because a redacted image hashes differently from the original. So the two kinds of hash are kept apart: plain hashes are looked up only in plain banks and private hashes only in private banks, and an organization with both kinds of bank gets both hashes for each submitted image.
+A redacted image hashes differently from its original, so images added to a private bank and images checked against it must both be redacted. Coop therefore keeps the two kinds of hash separate: plain hashes are compared only with plain banks, and private hashes only with private banks. An organization with both kinds of bank receives both kinds of hash for each submitted image.
 
-If redaction fails, HMA answers with an error and hashes nothing. It never falls back to hashing the original image.
+If redaction fails, HMA returns an error and hashes nothing. It never falls back to hashing the original image.
 
 ## Build and run
 
-Private hashing is part of the HMA image with CLIP. Build and run that image as described in [HMA with CLIP](hma-clip.md#build-and-run). The CLIPSeg model is downloaded at a pinned revision while the image is built, so the running container needs no network access for it.
+Private hashing is part of the HMA image with CLIP. Build and run that image as described in [HMA with CLIP](hma-clip.md#build-and-run). The CLIPSeg model is downloaded at a pinned revision during the image build, so the running container does not need network access to obtain it.
 
-| Resource | Guidance                                                                                                                                                            |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Disk     | CLIPSeg adds about 0.6 GB, so the image is about 4.5 GB.                                                                                                            |
-| Memory   | With both models loaded, one CPU container used about 2.3 GiB (Docker Desktop on Apple silicon). Plan for 4 GiB or more, as for CLIP.                               |
-| Time     | Redaction takes about 0.9 seconds per image on CPU (Apple M2 Max), on top of hashing. The model loads on the first private request, which takes a few seconds more. |
+| Resource | Guidance                                                                                                                                                          |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Disk     | CLIPSeg adds approximately 0.6 GB, for an image of approximately 4.5 GB.                                                                                          |
+| Memory   | With both models loaded, one CPU container used approximately 2.3 GiB (Docker Desktop on Apple silicon). Allocate at least 4 GiB, as for CLIP.                    |
+| Time     | Redaction adds approximately 0.9 seconds per image on CPU (Apple M2 Max). The model loads on the first private request, which adds a few seconds to that request. |
 
 ## Turn it on in Coop
 
-Run HMA with the CLIP image and point Coop at it, with `HMA_CLIP_ENABLED=true`, as described in [HMA with CLIP](hma-clip.md#point-coop-at-it). Then add this to `server/.env` and restart the Coop server:
+Run HMA with the CLIP image and configure Coop to use it, with `HMA_CLIP_ENABLED=true`, as described in [HMA with CLIP](hma-clip.md#point-coop-at-it). Then add the following line to `server/.env` and restart the Coop server:
 
 ```bash
 HMA_PRIVACY_ENABLED=true
 ```
 
-The Coop server does not start with `HMA_PRIVACY_ENABLED` set and `HMA_CLIP_ENABLED` unset, because only the CLIP image can hash privately. Set it in `server/.env`, not only on the command that starts the server: the seed script (below) reads the same file.
+The Coop server refuses to start when `HMA_PRIVACY_ENABLED` is set and `HMA_CLIP_ENABLED` is not, because only the CLIP image supports private hashing. Set the variable in `server/.env`, not only in the environment of the command that starts the server, because the seed script (below) reads the same file.
 
 ## Create a private bank
 
-Go to **Automated Enforcement, Matching Banks** and create a hash bank. With privacy on, the form has a **Private Bank** switch. Turn it on and save.
+Open **Automated Enforcement, Matching Banks** and create a hash bank. When private hashing is enabled, the form shows a **Private Bank** switch. Turn it on and save.
 
-- **Private is chosen once.** It cannot be turned on or off after the bank is created, because the hashes already in the bank would no longer fit.
-- **A private bank cannot be connected to an exchange.** An exchange sends hashes, not images, so there is nothing to redact. The form disables one choice while the other is on.
+- **The private setting is fixed at creation.** It cannot be changed after the bank is created, because the hashes already in the bank would no longer correspond to it.
+- **A private bank cannot be connected to an exchange.** An exchange supplies hashes rather than images, so there is no image to redact. The form disables each option while the other is selected.
 
-Private banks are tagged **Private** in the bank list, and marked "(private)" in the bank pickers of the rule builder and of routing rules.
+The bank list tags private banks **Private**, and the bank pickers in the rule builder and in routing rules mark them "(private)".
 
 ## Add images to a private bank
 
-Use the seed script described in [Add images to a bank](hma-clip.md#add-images-to-a-bank). Coop adds images to a private bank only through HMA's private route (`/p/bank`, see [The routes](#the-routes)), and only as uploaded photos, so the bank only ever holds hashes of redacted images. The first line it prints says the bank is private:
+Use the seed script described in [Add images to a bank](hma-clip.md#add-images-to-a-bank). Coop adds images to a private bank only through HMA's private route (`/p/bank`, see [The routes](#the-routes)) and only as uploaded photos, so a private bank contains only hashes of redacted images. The first line of the script's output states that the bank is private:
 
 ```
 Bank "Private test" (COOP_..._PRIVATE_TEST), private: images are redacted before hashing
@@ -53,13 +53,13 @@ Bank "Private test" (COOP_..._PRIVATE_TEST), private: images are redacted before
 1 added, 0 failed
 ```
 
-For a plain bank the script also stores each file's name and SHA-256 with it. For a private bank it stores neither, because both identify the original image. To trace a private match back to a file, keep the script's output, which pairs each file with its HMA content id, with the original images.
+For a plain bank, the script also stores each file's name and SHA-256 digest. For a private bank it stores neither, because both identify the original image. To trace a private match to its source file, retain the script's output, which pairs each file with its HMA content id, together with the original images.
 
-If `HMA_PRIVACY_ENABLED` is not set in `server/.env`, it adds the images anyway and prints a note, since Coop would not yet check submitted images against them.
+If `HMA_PRIVACY_ENABLED` is not set in `server/.env`, the script still adds the images and prints a note, because Coop does not check submitted images against private banks until the setting is enabled.
 
 ## How submitted images are hashed
 
-When an organization has at least one private bank, Coop hashes each submitted image twice: once as usual and once privately, through HMA's `/p/hash`. The private hashes are stored with the item next to the plain ones, under their own names:
+When an organization has at least one private bank, Coop sends each submitted image to HMA twice, in parallel: once to `/h/hash` for the plain hashes and once to `/p/hash` for the private hashes. Coop stores the private hashes with the item, alongside the plain hashes, under separate keys:
 
 ```json
 {
@@ -72,35 +72,35 @@ When an organization has at least one private bank, Coop hashes each submitted i
 }
 ```
 
-Plain hashes are only looked up in plain banks, and private hashes only in private banks; `matchedBanks` lists the banks either kind matched. Things to know:
+Plain hashes are compared only with plain banks, and private hashes only with private banks. `matchedBanks` lists the banks that either kind matched exactly. This has four consequences:
 
-- **Private hashing costs time.** Redaction adds about 0.9 seconds per image on a CPU (see [Build and run](#build-and-run)), and the submission request waits for it. Organizations without a private bank are not affected.
-- **Failures fail closed.** If private hashing fails after its retries, the image gets no private hashes. It is never hashed unredacted in their place.
-- **The private hashes stay out of NCMEC reports.** They are kept apart from `hashes`, which NCMEC reports include. Like CLIP embeddings, they are stored with the item and sent to the review console with a review job.
-- **A client cannot supply private hashes.** Any `privateHashes` or `privateEmbeddings` in a submission is removed; only HMA's answer is stored.
+- **Private hashing adds latency.** Redaction adds approximately 0.9 seconds per image on CPU (see [Build and run](#build-and-run)), and the submission request waits for it to complete. Organizations without a private bank are unaffected.
+- **Failures fail closed.** If private hashing still fails after its retries, the image receives no private hashes. Coop never substitutes hashes of the unredacted image.
+- **Private hashes are excluded from NCMEC reports.** They are stored separately from `hashes`, which NCMEC reports include. Like CLIP embeddings, they are stored with the item and sent to the review console with each review job.
+- **Clients cannot supply private hashes.** Coop removes any `privateHashes` or `privateEmbeddings` field from a submission and stores only the values HMA returns.
 
 ## Use it in rules
 
-Pick a private bank in any image bank signal: **Image matches hash bank**, **Image does not match hash bank** or **Image similarity (CLIP)**. A condition can mix plain and private banks; each is checked with the matching kind of hash.
+Private banks can be selected in every image bank signal: **Image matches hash bank**, **Image does not match hash bank** and **Image similarity (CLIP)**. A single condition can include both plain and private banks; Coop checks each bank with the corresponding kind of hash.
 
-If an image has no private hashes but the condition selects a private bank, the signal reports an error ("This image has no private hashes"), and the condition counts as unknown rather than as a match or a non-match. That happens for images submitted before the organization had a private bank, images whose private hashing failed, and every image while `HMA_PRIVACY_ENABLED` is off. It matters most for **Image does not match hash bank**: an image that could not be checked is never reported as not matching.
+If a condition selects a private bank and the image has no private hashes, the signal returns the error "This image has no private hashes", and the condition evaluates to unknown rather than to a match or a non-match. This applies to images submitted before the organization created its first private bank, to images whose private hashing failed, and to all images while `HMA_PRIVACY_ENABLED` is unset. It is most significant for **Image does not match hash bank**: an image that could not be checked is never reported as a non-match.
 
-## Turning it off
+## Turn it off
 
-Unset `HMA_PRIVACY_ENABLED` and restart the Coop server. Coop stops hashing images privately, the **Private Bank** switch disappears from the form, and rules that select a private bank report "This image has no private hashes" for new images, so move them to Draft first. Nothing is deleted: private banks, their contents in HMA, and the private hashes stored with items stay.
+Unset `HMA_PRIVACY_ENABLED` and restart the Coop server. Coop then stops hashing images privately, the form no longer shows the **Private Bank** switch, and rules that select a private bank return "This image has no private hashes" for every new image. Move such rules to Draft before turning private hashing off. Nothing is deleted: private banks, their contents in HMA, and the private hashes already stored with items are retained.
 
 ## The routes
 
-Both routes take the image as a `url` parameter or as a `photo` file upload, the same as HMA's `/h/hash`. URLs must pass HMA's URL checks, including the `HMA_ALLOWED_HOSTNAMES` allowlist, at every redirect. The size limit is HMA's `MAX_REMOTE_FILE_SIZE` (100 MB by default).
+Both routes accept the image as a `url` parameter or as a `photo` file upload, as HMA's `/h/hash` does. URLs must pass HMA's URL checks, including the `HMA_ALLOWED_HOSTNAMES` allowlist, at every redirect. The size limit is HMA's `MAX_REMOTE_FILE_SIZE` (100 MB by default).
 
-**Hash privately**: `GET` or `POST /p/hash` answers like `/h/hash`, with the hashes of the redacted image.
+**Hash privately:** `GET` or `POST /p/hash` returns the hashes of the redacted image, in the same format as `/h/hash`.
 
 ```bash
 curl -F "photo=@hma/clip/fixtures/privacy/rose-tattoo.jpg" http://localhost:9876/p/hash
 # {"clip_float": "...", "pdq": "..."}
 ```
 
-**Add to a bank privately**: `POST /p/bank/<bank>` answers like `POST /c/bank/<bank>/content`. It accepts the same optional `metadata` field and adds `privacy_protocol` to its `json`.
+**Add to a bank privately:** `POST /p/bank/<bank>` responds in the same format as `POST /c/bank/<bank>/content`. It accepts the same optional `metadata` field and adds `privacy_protocol` to its `json`.
 
 ```bash
 curl -X POST -F "photo=@hma/clip/fixtures/privacy/rose-tattoo.jpg" \
@@ -109,76 +109,76 @@ curl -X POST -F "photo=@hma/clip/fixtures/privacy/rose-tattoo.jpg" \
 # {"id": 42, "signals": {"clip_float": "...", "pdq": "..."}}
 ```
 
-Errors are JSON, `{"message": "..."}`. A 500 carries only a generic message, never the error's details:
+Errors are returned as JSON, `{"message": "..."}`. A 500 response carries only a generic message, never the error's details:
 
-| Status   | Meaning                                                                                |
-| -------- | -------------------------------------------------------------------------------------- |
-| 400      | No image, more than one, an unreadable file, an unsafe URL, or a URL that answered 4xx |
-| 404      | The bank does not exist (`/p/bank` only)                                               |
-| 413      | The image is over the size limit, or has too many pixels                               |
-| 500      | Redaction or hashing failed; nothing was hashed or banked                              |
-| 502, 504 | The URL's server failed, the connection broke, or it timed out; retrying may help      |
+| Status   | Meaning                                                                                                  |
+| -------- | -------------------------------------------------------------------------------------------------------- |
+| 400      | No image, more than one image, an unreadable file, an unsafe URL, or a URL that returned a 4xx status    |
+| 404      | The bank does not exist (`/p/bank` only)                                                                 |
+| 413      | The image exceeds the size limit or the pixel limit                                                      |
+| 500      | Redaction or hashing failed; nothing was hashed or banked                                                |
+| 502, 504 | The URL's server returned an error, the connection failed, or the request timed out; a retry may succeed |
 
 ## Settings
 
-The defaults are RescueBox's, which were chosen by testing on a wide variety of images. Change them only with a reason: hashes made with different settings do not match each other well, so keep one setting for the life of a bank.
+The defaults are those of RescueBox, which were selected by testing on a wide variety of images. Change them only for a specific reason: hashes produced with different settings do not match each other reliably, so use a single configuration for the lifetime of a bank.
 
-| Variable                     | Default | Meaning                                                                                                      |
-| ---------------------------- | ------- | ------------------------------------------------------------------------------------------------------------ |
-| `HMA_PRIVACY_THRESHOLD`      | `0.3`   | A pixel is blacked out when its score for any prompt is above this (between 0 and 1). Lower blacks out more. |
-| `HMA_PRIVACY_DILATE_PIXELS`  | `5`     | Widens the blacked-out area by this many pixels.                                                             |
-| `HMA_PRIVACY_FEATHER_RADIUS` | `5`     | Blur radius that softens the edge of the blacked-out area.                                                   |
+| Variable                     | Default | Meaning                                                                                                                       |
+| ---------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `HMA_PRIVACY_THRESHOLD`      | `0.3`   | A pixel is blacked out when its score for any prompt exceeds this value (0 to 1). A lower value blacks out more of the image. |
+| `HMA_PRIVACY_DILATE_PIXELS`  | `5`     | Extends the blacked-out area by this many pixels.                                                                             |
+| `HMA_PRIVACY_FEATHER_RADIUS` | `5`     | Blur radius applied to the edge of the blacked-out area.                                                                      |
 
-An empty variable keeps the default; an invalid one stops HMA from starting, with an error naming it. The compose override (`hma/clip/docker-compose.clip.yaml`) passes all three through. With the defaults, items record `privacy_protocol` as `clipseg-blackout-v1:face,tattoo,text`, as RescueBox does. With any other setting the values are added, for example `clipseg-blackout-v1:face,tattoo,text;threshold=0.2,dilate=5,feather=5`.
+An empty variable selects the default; an invalid value prevents HMA from starting and produces an error that names the variable. The compose override (`hma/clip/docker-compose.clip.yaml`) passes all three variables to the container. With the default settings, items record `privacy_protocol` as `clipseg-blackout-v1:face,tattoo,text`, the value RescueBox records. With any other setting, the values are appended, for example `clipseg-blackout-v1:face,tattoo,text;threshold=0.2,dilate=5,feather=5`.
 
-## What to expect
+## Limitations
 
-- **Redaction is best-effort.** On the test photo, the defaults black out the sailor's face and his rose tattoo and leave the rest untouched. On other photos they missed things: a face seen in profile, and some tattoos on a heavily tattooed body. They can also black out things that are none of the three, such as a cap, or the sun in the test drawing.
-- **Private matches are looser.** Redaction does not land in exactly the same place on two copies of an image. Resized copies of the test photo, 400 to 512 pixels wide, are a CLIP distance of about 0.02 to 0.06 from the original when both are redacted, against under 0.01 without redaction; copies 320 pixels wide or smaller are over 0.10 and do not match. CLIP's match threshold is 0.10, so changed copies match a private bank less often than a plain one, especially when much of the image is blacked out.
-- **PDQ still tells copies apart.** The redacted resized copy is 6 bits from the redacted original (PDQ matches up to 31), against 122 bits for the unrelated test drawing, and the plain and private hashes of one image are 60 or more bits apart, so they never match each other. An image that is almost entirely blacked out gets no PDQ hash, because PDQ does not hash flat images, so only CLIP can compare it.
-- **Hashes from exchanges cannot be private.** Banks filled from an exchange receive hashes, not images, so their content cannot be redacted.
-- **HMA does not know which banks are private.** Coop only adds to a private bank through `/p/bank`, but HMA's own `/c/bank/<bank>/content` route would still accept an unredacted image for any bank. Keep HMA reachable only by Coop, as for any HMA deployment.
+- **Redaction is best-effort.** On the test photo, the default settings black out the sailor's face and his rose tattoo and leave the rest of the image unchanged. On other photos they missed a face seen in profile and some tattoos on a heavily tattooed body. They can also black out regions that are none of the three, such as a cap, or the sun in the test drawing.
+- **Private matches are less precise.** Redaction does not fall in exactly the same place on two copies of an image. Resized copies of the test photo, 400 to 512 pixels wide, are at a CLIP distance of approximately 0.02 to 0.06 from the original when both are redacted, compared with under 0.01 without redaction. Copies 320 pixels wide or smaller are at more than 0.10 and do not match. CLIP's match threshold is 0.10, so modified copies match a private bank less often than a plain bank, particularly when much of the image is blacked out.
+- **PDQ still distinguishes copies.** The redacted resized copy is 6 bits from the redacted original (PDQ matches at up to 31 bits), compared with 122 bits for the unrelated test drawing. The plain and private hashes of the same image differ by 60 bits or more, so they never match each other. An image that is almost entirely blacked out receives no PDQ hash, because PDQ does not hash images with too little detail; only CLIP can compare it.
+- **Exchange hashes cannot be private.** Banks populated from an exchange receive hashes rather than images, so their content cannot be redacted.
+- **HMA does not know which banks are private.** Coop adds to a private bank only through `/p/bank`, but HMA's own `/c/bank/<bank>/content` route accepts an unredacted image for any bank. Restrict network access to HMA to Coop, as for any HMA deployment.
 
 ## Check that it works
 
 ### HMA
 
-The CLIP smoke test also checks private hashing. With HMA running on `localhost:9876`:
+The CLIP smoke test also tests private hashing. With HMA running on `localhost:9876`:
 
 ```bash
 hma/clip/smoke-test.sh
 ```
 
-After the CLIP checks, it adds `hma/clip/fixtures/privacy/rose-tattoo.jpg` to a temporary bank through `/p/bank`. It then looks up a resized copy hashed through `/p/hash`, which must match with a score of 0.93 or more (about 0.99), and the same copy hashed through `/h/hash`, which must not match. It prints each command and a table, exits nonzero on failure, and deletes its temporary banks.
+After the CLIP checks, the script adds `hma/clip/fixtures/privacy/rose-tattoo.jpg` to a temporary bank through `/p/bank`. It then looks up a resized copy hashed through `/p/hash`, which must match with a score of at least 0.93 (the observed score is approximately 0.99), and the same copy hashed through `/h/hash`, which must not match. The script prints each command and a results table, exits with a nonzero status on failure, and deletes its temporary banks.
 
-The unit tests run in the image, from the repository root:
+The unit tests run inside the image. From the repository root:
 
 ```bash
 docker run --rm -v "$PWD/hma/clip:/src:ro" -w /src -e PYTHONPATH=/app/omm_base:/app \
   --entrypoint sh <your HMA CLIP image> -c 'pip install -q pytest && python -m pytest -q privacy/tests'
 ```
 
-The test images are generated by `hma/clip/fixtures/generate.py`, which explains where each comes from. The tattoo photo is a public domain U.S. Navy photograph.
+The test images are generated by `hma/clip/fixtures/generate.py`, which documents the source of each. The tattoo photo is a public domain U.S. Navy photograph.
 
 ### Through the Coop UI
 
-This follows [Test it through the Coop UI](hma-clip.md#test-it-through-the-coop-ui) in the CLIP guide, with a private bank and the privacy fixtures in `hma/clip/fixtures/privacy/`. Follow that guide for any step not spelled out here.
+This procedure follows [Test it through the Coop UI](hma-clip.md#test-it-through-the-coop-ui) in the CLIP guide, using a private bank and the privacy fixtures in `hma/clip/fixtures/privacy/`. For any step not described here, follow the CLIP guide.
 
-1. **Before you start.** Set up as in the CLIP guide, with `HMA_PRIVACY_ENABLED=true` also in `server/.env` ([Turn it on in Coop](#turn-it-on-in-coop)).
-2. **Create a bank** named `Private test` with the **Private Bank** switch on. It appears in the bank list tagged **Private**.
-3. **Add the photo to it.** Put `rose-tattoo.jpg` alone in a directory (the fixture directory has other images), then from `server/`:
+1. **Prerequisites.** Complete the setup in the CLIP guide, and also set `HMA_PRIVACY_ENABLED=true` in `server/.env` ([Turn it on in Coop](#turn-it-on-in-coop)).
+2. **Create a bank** named `Private test` with the **Private Bank** switch on. The bank list shows it with the **Private** tag.
+3. **Add the photo to the bank.** The fixture directory contains other images, so copy `rose-tattoo.jpg` into a directory of its own, then run the seed script from `server/`:
 
    ```bash
    mkdir -p /tmp/private-bank && cp ../hma/clip/fixtures/privacy/rose-tattoo.jpg /tmp/private-bank/
    pnpm run seed-clip-bank --org <orgId> --bank "Private test" --dir /tmp/private-bank
    ```
 
-   The output says the bank is private (see [Add images to a private bank](#add-images-to-a-private-bank)). Wait until HMA has indexed the bank, using the loop in the CLIP guide with two changes: hash the probe privately, with `/p/hash` in place of `/h/hash`, and use `hma/clip/fixtures/privacy/rose-tattoo-resized.jpg` as the probe.
+   The output states that the bank is private (see [Add images to a private bank](#add-images-to-a-private-bank)). Wait until HMA has indexed the bank, using the loop in the CLIP guide with two changes: hash the probe with `/p/hash` instead of `/h/hash`, and use `hma/clip/fixtures/privacy/rose-tattoo-resized.jpg` as the probe.
 
 4. **Create an item type** `privacy_ui_test` with one **Image** field named `image`.
-5. **Create a rule** on the `image` field with **Image similarity (CLIP)**, **is greater than or equal to 0.95**, and the bank `Private test`, which the picker shows as "Private test (private)". Set the action to **Enqueue Item to Manual Review** and the rule to **Live**, and make sure a review queue exists.
+5. **Create a rule** on the `image` field with **Image similarity (CLIP)**, **is greater than or equal to 0.95**, and the bank `Private test`, which the picker shows as "Private test (private)". Set the action to **Enqueue Item to Manual Review**, set the rule to **Live**, and confirm that a review queue exists.
 6. **Submit two images**, served from `hma/clip/fixtures/privacy/` as in the CLIP guide (for example `python3 -m http.server 8765 --bind 0.0.0.0 --directory hma/clip/fixtures/privacy`): `rose-tattoo-resized.jpg`, a smaller copy of the bank photo, and `sign.jpg`, an unrelated drawing. Use the CLIP guide's loop with `for NAME in rose-tattoo-resized sign` and item ids such as `privacy-ui-$NAME-$RUN`. The file server logs two requests per image, one for each kind of hashing.
-7. **Check the result.** Only `privacy-ui-rose-tattoo-resized-1` arrives in the queue. Its private copy scores about 0.99 against the bank (it was 0.991 when this guide was checked); the sign does not match.
+7. **Check the result.** Only `privacy-ui-rose-tattoo-resized-1` appears in the queue. Its private embedding scores approximately 0.99 against the bank (0.991 when this guide was last verified); the sign does not match.
 
 To clean up, delete the rule, the item type and the bank in the UI.
 
