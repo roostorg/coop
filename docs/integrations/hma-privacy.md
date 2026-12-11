@@ -6,7 +6,7 @@ Private hashing runs in the optional HMA image with CLIP (`hma/clip/`), and an o
 
 ## How it works
 
-1. **Redaction.** [CLIPSeg](https://huggingface.co/CIDAS/clipseg-rd64-refined) (a model that finds the parts of an image that match a text prompt) scores every pixel for "face", "tattoo" and "text". Pixels that score above a threshold for any of them are filled with black. The mask is widened a little and its edges are softened. The method and its default settings follow the image anonymizer in [RescueBox](https://github.com/UMass-Rescue/RescueBox), which is based on Bissias, Bagdasarian and Levine, "Contrastive Privacy: A Semantic Approach to Measuring Privacy of AI-based Sanitization" (2026).
+1. **Redaction.** [CLIPSeg](https://huggingface.co/CIDAS/clipseg-rd64-refined) (a model that finds the parts of an image that match a text prompt) scores every pixel for "face", "tattoo" and "text". Pixels that score above a threshold for any of them are filled with black. The mask is widened a little and its edges are softened. The method and its default settings follow the image anonymizer in [RescueBox](https://github.com/UMass-Rescue/RescueBox), which is based on Bissias, Bagdasarian and Levine, ["Contrastive Privacy: A Semantic Approach to Measuring Privacy of AI-based Sanitization"](https://arxiv.org/abs/2605.02977) (2026).
 2. **Hashing.** The redacted image is hashed with every photo signal HMA has enabled (PDQ and CLIP), exactly as `/h/hash` hashes a photo.
 3. **Banking.** The hashes are added to the bank as one item. The item's metadata records the redaction settings under `privacy_protocol`, so you can see how each item was made.
 
