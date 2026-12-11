@@ -2,7 +2,7 @@
 # Format: path-pattern @username @org/team-name
 
 # Maintainers: Default owners for all files
-* @roostorg/community
+* @roostorg/community @roostorg/roosters
 
 # Docs contributors
 docs/ @roostorg/roosters
