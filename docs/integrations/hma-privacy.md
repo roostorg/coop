@@ -53,7 +53,7 @@ Bank "Private test" (COOP_..._PRIVATE_TEST), private: images are redacted before
 1 added, 0 failed
 ```
 
-For a plain bank, the script also stores each file's name and SHA-256 digest. For a private bank it stores neither, because both identify the original image. To trace a private match to its source file, retain the script's output, which pairs each file with its HMA content id, together with the original images.
+In every bank, the script stores each image's SHA-256 digest as the item's `content_id`. In a plain bank it also stores the file's name. In a private bank it leaves the file name out, because a file name can identify the people in the image, and it uploads the image to HMA under a generic name (`image.jpg`); pass `--include-file-names` to store the names. To trace a private match to its source file, read the matched item's metadata with HMA's `GET /c/bank/<bank>/content/<id>` and compare its `content_id` with the SHA-256 digests of the original images (for example, `shasum -a 256 <file>`).
 
 If `HMA_PRIVACY_ENABLED` is not set in `server/.env`, the script still adds the images and prints a note, because Coop does not check submitted images against private banks until the setting is enabled.
 

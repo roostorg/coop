@@ -178,7 +178,14 @@ describe('seedClipBank', () => {
       );
     });
 
-    it('sends no file hash or file name, which would identify the original image', async () => {
+    type Options = {
+      file: File;
+      metadata: { content_id: string; json?: unknown };
+    };
+    const SHA256_OF_FIRST =
+      'a7937b64b8caa58f03721bb6bacf5c78cb235febe0e70b1b84cd99541461a08e';
+
+    it('sends the file hash but not the file name, which can identify the people in the image', async () => {
       const dir = await makeDir({ 'a.jpg': 'first' });
       const { service, addContentToBank } = makeService({
         getBank: vi.fn(async () => privateBank),
@@ -188,9 +195,38 @@ describe('seedClipBank', () => {
 
       const [, options] = addContentToBank.mock.calls[0] as unknown as [
         unknown,
-        { metadata?: unknown },
+        Options,
       ];
-      expect(options.metadata).toBeUndefined();
+      expect(options.metadata).toEqual({ content_id: SHA256_OF_FIRST });
+      expect(options.file.name).toBe('image.jpg');
+      expect(options.file.type).toBe('image/jpeg');
+    });
+
+    it('sends the file name when asked to', async () => {
+      const dir = await makeDir({ 'a.jpg': 'first' });
+      const { service, addContentToBank } = makeService({
+        getBank: vi.fn(async () => privateBank),
+      });
+
+      await seedClipBank({
+        hmaService: service,
+        orgId: 'org1',
+        bankName: 'Memes',
+        dir,
+        dryRun: false,
+        includeFileNames: true,
+        log: () => undefined,
+      });
+
+      const [, options] = addContentToBank.mock.calls[0] as unknown as [
+        unknown,
+        Options,
+      ];
+      expect(options.metadata).toEqual({
+        content_id: SHA256_OF_FIRST,
+        json: { file_name: 'a.jpg' },
+      });
+      expect(options.file.name).toBe('a.jpg');
     });
 
     it('warns, but still adds the images, when privacy is not enabled for the deployment', async () => {
