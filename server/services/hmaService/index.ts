@@ -14,7 +14,7 @@ import { HashBankService } from './hashBankService.js';
 
 // Export types for external use
 export type { HashBank } from './dbTypes.js';
-export { HashBankUserError } from './errors.js';
+export { HashBankUserError, HmaRequestError } from './errors.js';
 export { HashBankService } from './hashBankService.js';
 
 export type ContentType = 'photo' | 'video';
@@ -22,6 +22,13 @@ export type ContentType = 'photo' | 'video';
 export interface BankContentResponse {
   id: number;
   signals: Record<string, string>;
+}
+
+/** The metadata HMA stores with an item added to a bank. */
+export interface BankContentMetadata {
+  content_id?: string;
+  content_uri?: string;
+  json?: Record<string, unknown>;
 }
 
 export interface BankMatch {
@@ -39,6 +46,20 @@ export interface LookupResponse {
 
 // A clip_float embedding is always 4096 hex characters.
 const CLIP_EMBEDDING_LENGTH = 4096;
+
+/** HMA names of the given banks that any of the hashes matches. */
+export async function matchHashes(
+  hmaService: Pick<HmaService, 'checkImageMatchWithDetails'>,
+  hmaNames: string[],
+  hashes: Readonly<Record<string, string>>,
+): Promise<Set<string>> {
+  const results = await Promise.all(
+    Object.entries(hashes).map(async ([signalType, hash]) =>
+      hmaService.checkImageMatchWithDetails(hmaNames, signalType, hash),
+    ),
+  );
+  return new Set(results.flatMap((result) => result.matchedBanks));
+}
 
 /** Whether a value has the shape of a CLIP embedding: a hex string of the fixed length. */
 export function isClipEmbedding(value: unknown): value is string {
@@ -290,6 +311,13 @@ export class HmaService {
     this.hmaServiceUrl =
       process.env.HMA_SERVICE_URL ?? 'http://localhost:9876/';
     this.hashBankService = new HashBankService(kyselyPg);
+    // Private hashing is served by the HMA image with CLIP, so a deployment
+    // that claims one without the other is misconfigured.
+    if (this.isPrivacyEnabled() && !this.isClipEnabled()) {
+      throw new Error(
+        'HMA_PRIVACY_ENABLED requires HMA_CLIP_ENABLED; see docs/integrations/hma-privacy.md',
+      );
+    }
   }
 
   private getHmaName(orgId: string, name: string): string {
@@ -357,7 +385,18 @@ export class HmaService {
       apiJson: Record<string, unknown>;
       credentialJson?: ExchangeCredentialJson;
     },
+    isPrivate = false,
   ): Promise<HashBank> {
+    if (isPrivate && !this.isPrivacyEnabled()) {
+      throw new HashBankUserError(
+        'Private banks are not available: this deployment has not turned on private hashing.',
+      );
+    }
+    if (isPrivate && exchange) {
+      throw new HashBankUserError(
+        'A bank filled from an exchange cannot be private: exchanges send hashes, not images, so there is nothing to redact.',
+      );
+    }
     if (await this.hashBankService.findByName(name, orgId)) {
       throw makeMatchingBankNameExistsError({ shouldErrorSpan: false });
     }
@@ -441,6 +480,7 @@ export class HmaService {
         description,
         enabled_ratio,
         org_id: orgId,
+        is_private: isPrivate,
       });
 
       return bank;
@@ -1063,6 +1103,15 @@ export class HmaService {
   }
 
   /**
+   * Whether this deployment's HMA serves private hashing (/p/hash, /p/bank),
+   * as declared by the operator with HMA_PRIVACY_ENABLED. Requires CLIP; see
+   * docs/integrations/hma-privacy.md.
+   */
+  isPrivacyEnabled(): boolean {
+    return process.env.HMA_PRIVACY_ENABLED === 'true';
+  }
+
+  /**
    * Finds how close a CLIP embedding is to the images in the given banks.
    * Returns the closest cosine distance (0 is identical) and the banks that
    * had a match. Only matches within cosine distance 0.10 count, whatever
@@ -1110,12 +1159,7 @@ export class HmaService {
   }
 
   async hashContentFromUrl(url: string): Promise<Record<string, string>> {
-    const response = await this.fetchHTTP({
-      url: `${this.hmaServiceUrl}/h/hash?url=${encodeURIComponent(url)}`,
-      isUntrustedUrl: false,
-      method: 'get',
-      handleResponseBody: 'as-json',
-    });
+    const response = await this.getHashes('/h/hash', url);
 
     if (!response.ok) {
       throw new Error(`Failed to hash content from URL: ${response.status}`);
@@ -1124,20 +1168,48 @@ export class HmaService {
     return response.body as unknown as Record<string, string>;
   }
 
+  /**
+   * Hashes the image at url after HMA blacks out its faces, tattoos and text,
+   * for checking against private banks. HMA hashes nothing if redaction fails.
+   */
+  async hashContentPrivatelyFromUrl(
+    url: string,
+  ): Promise<Record<string, string>> {
+    const response = await this.getHashes('/p/hash', url);
+
+    if (!response.ok) {
+      throw new HmaRequestError(
+        'Failed to hash content privately from URL',
+        response.status,
+      );
+    }
+
+    return response.body as unknown as Record<string, string>;
+  }
+
+  /**
+   * Adds content to a bank. A private bank gets only hashes of the redacted
+   * image (see docs/integrations/hma-privacy.md), so it takes only an
+   * uploaded photo.
+   */
   async addContentToBank(
-    bankName: string,
+    bank: Pick<HashBank, 'hma_name' | 'is_private'>,
     options: {
       file?: File | Blob;
       contentType?: ContentType;
       url?: string;
-      metadata?: {
-        content_id?: string;
-        content_uri?: string;
-        json?: Record<string, unknown>;
-      };
+      metadata?: BankContentMetadata;
     },
   ): Promise<BankContentResponse> {
     const { file, contentType, url, metadata } = options;
+    const bankName = bank.hma_name;
+
+    if (bank.is_private) {
+      if (url || !file || contentType !== 'photo') {
+        throw new Error('A private bank accepts only an uploaded photo');
+      }
+      return this.addPhotoPrivately(bankName, file, metadata);
+    }
 
     if (!url && (!file || !contentType)) {
       throw new Error(
@@ -1171,24 +1243,10 @@ export class HmaService {
           'addContentToBank reached file-upload branch without file/contentType',
         );
       }
-      const formData = new FormData();
-      formData.append(contentType, file);
-
-      // HMA reads one `metadata` form field holding a JSON object with exactly
-      // these keys, and rejects any other key with a 400.
-      if (metadata) {
-        formData.append('metadata', jsonStringify(metadata));
-      }
-
-      response = await this.fetchHTTP({
-        url: `${this.hmaServiceUrl}/c/bank/${bankName}/content`,
-        isUntrustedUrl: false,
-        method: 'post',
-        // Don't set Content-Type explicitly: undici needs to add the multipart
-        // boundary parameter itself when serializing the FormData.
-        body: formData,
-        handleResponseBody: 'as-json',
-      });
+      response = await this.postFile(
+        `${this.hmaServiceUrl}/c/bank/${bankName}/content`,
+        { file, contentType, metadata },
+      );
     }
 
     if (!response.ok) {
@@ -1196,6 +1254,64 @@ export class HmaService {
     }
 
     return response.body as unknown as BankContentResponse;
+  }
+
+  /** Adds a photo through HMA's /p/bank, which redacts it before hashing. */
+  private async addPhotoPrivately(
+    bankName: string,
+    file: File | Blob,
+    metadata: BankContentMetadata | undefined,
+  ): Promise<BankContentResponse> {
+    const response = await this.postFile(
+      `${this.hmaServiceUrl}/p/bank/${bankName}`,
+      { file, contentType: 'photo', metadata },
+    );
+    if (!response.ok) {
+      throw new HmaRequestError(
+        'Failed to add content to bank privately',
+        response.status,
+      );
+    }
+    return response.body as unknown as BankContentResponse;
+  }
+
+  /** Asks an HMA hashing route to fetch and hash the image at url. */
+  private async getHashes(route: string, url: string) {
+    return this.fetchHTTP({
+      url: `${this.hmaServiceUrl}${route}?url=${encodeURIComponent(url)}`,
+      isUntrustedUrl: false,
+      method: 'get',
+      handleResponseBody: 'as-json',
+    });
+  }
+
+  /** Posts a file, with optional bank metadata, as the form HMA reads. */
+  private async postFile(
+    url: string,
+    options: {
+      file: File | Blob;
+      contentType: ContentType;
+      metadata?: BankContentMetadata;
+    },
+  ) {
+    const formData = new FormData();
+    formData.append(options.contentType, options.file);
+
+    // HMA reads one `metadata` form field holding a JSON object with exactly
+    // these keys, and rejects any other key with a 400.
+    if (options.metadata) {
+      formData.append('metadata', jsonStringify(options.metadata));
+    }
+
+    return this.fetchHTTP({
+      url,
+      isUntrustedUrl: false,
+      method: 'post',
+      // Don't set Content-Type explicitly: undici needs to add the multipart
+      // boundary parameter itself when serializing the FormData.
+      body: formData,
+      handleResponseBody: 'as-json',
+    });
   }
 
   async lookupContent(options: {
@@ -1242,9 +1358,13 @@ export class HmaService {
     signalType: string,
     signal: string,
   ): Promise<{ matched: boolean; matchedBanks: string[] }> {
+    if (hmaBankIds.length === 0) {
+      return { matched: false, matchedBanks: [] };
+    }
     const matches: LookupResponse = await this.lookupContent({
       signal,
       signalType,
+      hmaBankIds,
     });
 
     const matchedBanks: string[] = [];

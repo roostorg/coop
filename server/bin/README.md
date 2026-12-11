@@ -255,8 +255,8 @@ pnpm run recover-mrt-queue \
 
 ## seed-clip-bank.ts
 
-Adds the images in a directory to a hash bank, hashing them with every signal HMA has enabled (including CLIP). See [Add images to a bank](../../docs/integrations/hma-clip.md#add-images-to-a-bank).
+Adds the images in a directory to a hash bank, hashing them with every signal HMA has enabled (including CLIP). Images for a private bank are redacted first, and their file names are stored only with `--include-file-names` ([Private hash banks](../../docs/integrations/hma-privacy.md#add-images-to-a-private-bank)). See [Add images to a bank](../../docs/integrations/hma-clip.md#add-images-to-a-bank).
 
 ```bash
-pnpm run seed-clip-bank --org <orgId> --bank "<bank name>" --dir <directory> [--dry-run]
+pnpm run seed-clip-bank --org <orgId> --bank "<bank name>" --dir <directory> [--include-file-names] [--dry-run]
 ```

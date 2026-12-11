@@ -23,6 +23,7 @@ describe('Signal Execution Service', () => {
           description: null,
           enabled_ratio: 1.0,
           org_id: 'test-org',
+          is_private: false,
           created_at: new Date(),
           updated_at: new Date(),
         }

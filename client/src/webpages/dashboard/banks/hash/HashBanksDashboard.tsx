@@ -148,6 +148,7 @@ export default function HashBanksDashboard() {
         name: bank.name,
         description: bank.description,
         enabled_ratio: bank.enabled_ratio,
+        is_private: bank.is_private,
         id: bank.id,
       })),
     [banks],
@@ -158,7 +159,12 @@ export default function HashBanksDashboard() {
       dataValues?.map((values) => {
         return {
           mutations: mutations(values.id),
-          name: values.name,
+          name: (
+            <span>
+              {values.name}
+              {values.is_private && <Tag className="ml-2">Private</Tag>}
+            </span>
+          ),
           description: <div className="italic">{values.description}</div>,
           enabled_ratio: (
             <Tag color={getStatusColor(values.enabled_ratio)}>

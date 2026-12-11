@@ -3,7 +3,10 @@
 /**
  * Adds the images in a directory to a hash bank. HMA hashes each image with
  * every signal type it has enabled, so with CLIP enabled the bank gets CLIP
- * embeddings as well.
+ * embeddings as well. Images for a private bank have their faces, tattoos and
+ * text blacked out before hashing (docs/integrations/hma-privacy.md). Each image
+ * is stored with its SHA-256; its file name is stored as well, except in a
+ * private bank without --include-file-names.
  *
  * The bank must already exist (create it under Automated Enforcement, Matching
  * Banks). Images are only compared with CLIP if they were added while CLIP was
@@ -16,6 +19,7 @@
  *     --org "<orgId>" \
  *     --bank "<bank name>" \
  *     --dir "<directory of images>" \
+ *     [--include-file-names] \
  *     [--dry-run]
  */
 import yargs from 'yargs';
@@ -33,6 +37,12 @@ const argv = await yargs(hideBin(process.argv))
       type: 'string',
       demandOption: true,
       description: 'Directory of image files to add',
+    },
+    'include-file-names': {
+      type: 'boolean',
+      default: false,
+      description:
+        'Store each file name in a private bank; plain banks always store it',
     },
     'dry-run': {
       type: 'boolean',
@@ -52,6 +62,7 @@ async function main() {
       bankName: argv.bank,
       dir: argv.dir,
       dryRun: argv['dry-run'],
+      includeFileNames: argv['include-file-names'],
     });
     console.log(
       `${result.added.length} added, ${result.failed.length} failed` +

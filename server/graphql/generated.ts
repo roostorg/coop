@@ -872,6 +872,8 @@ export type GQLCreateHashBankInput = {
   readonly description?: InputMaybe<Scalars['String']['input']>;
   readonly enabled_ratio: Scalars['Float']['input'];
   readonly exchange?: InputMaybe<GQLExchangeConfigInput>;
+  /** Needs HMA_PRIVACY_ENABLED, and cannot be combined with exchange. */
+  readonly is_private?: InputMaybe<Scalars['Boolean']['input']>;
   readonly name: Scalars['String']['input'];
 };
 
@@ -1529,6 +1531,11 @@ export type GQLHashBank = {
   readonly exchange?: Maybe<GQLExchangeInfo>;
   readonly hma_name: Scalars['String']['output'];
   readonly id: Scalars['ID']['output'];
+  /**
+   * Images are hashed for this bank, and checked against it, only after their
+   * faces, tattoos and text are blacked out. Chosen when the bank is created.
+   */
+  readonly is_private: Scalars['Boolean']['output'];
   readonly name: Scalars['String']['output'];
   readonly org_id: Scalars['String']['output'];
 };
@@ -3832,6 +3839,8 @@ export type GQLQuery = {
   readonly getUserStrikeCountDistribution: ReadonlyArray<GQLUserStrikeBucket>;
   readonly hashBank?: Maybe<GQLHashBank>;
   readonly hashBankById?: Maybe<GQLHashBank>;
+  /** Whether this deployment can create private hash banks (HMA_PRIVACY_ENABLED). */
+  readonly hashBankPrivacyEnabled: Scalars['Boolean']['output'];
   readonly hashBanks: ReadonlyArray<GQLHashBank>;
   readonly integrationConfig: GQLIntegrationConfigQueryResponse;
   readonly inviteUserToken: GQLInviteUserTokenResponse;
@@ -9877,6 +9886,7 @@ export type GQLHashBankResolvers<
   >;
   hma_name?: Resolver<GQLResolversTypes['String'], ParentType, ContextType>;
   id?: Resolver<GQLResolversTypes['ID'], ParentType, ContextType>;
+  is_private?: Resolver<GQLResolversTypes['Boolean'], ParentType, ContextType>;
   name?: Resolver<GQLResolversTypes['String'], ParentType, ContextType>;
   org_id?: Resolver<GQLResolversTypes['String'], ParentType, ContextType>;
 };
@@ -13624,6 +13634,11 @@ export type GQLQueryResolvers<
     ParentType,
     ContextType,
     RequireFields<GQLQueryHashBankByIdArgs, 'id'>
+  >;
+  hashBankPrivacyEnabled?: Resolver<
+    GQLResolversTypes['Boolean'],
+    ParentType,
+    ContextType
   >;
   hashBanks?: Resolver<
     ReadonlyArray<GQLResolversTypes['HashBank']>,

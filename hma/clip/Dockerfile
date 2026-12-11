@@ -2,8 +2,10 @@
 #
 # This is the stock HMA image (../Dockerfile) plus PyTorch, the tx-extension-clip
 # signal, and a config (omm_config.py) that enables clip_float next to PDQ and
-# MD5. It is not built by default and nothing in Coop's compose file uses it;
-# see docs/integrations/hma-clip.md for how to build and run it.
+# MD5, and serves /p/hash and /p/bank for private banks, which black out faces,
+# tattoos and text with CLIPSeg before hashing (privacy/). It is not built by
+# default and nothing in Coop's compose file uses it; see
+# docs/integrations/hma-clip.md for how to build and run it.
 #
 # Build from the repository root:
 #   docker build -f hma/clip/Dockerfile -t hma-clip hma
@@ -28,9 +30,11 @@ RUN pip install --no-cache-dir torch==${TORCH_VERSION} torchvision==${TORCHVISIO
 RUN pip install --no-cache-dir "git+https://github.com/UMass-Rescue/tx-extension-clip@${TX_EXTENSION_CLIP_COMMIT}" \
     && python -c "from tx_extension_clip import CLIPFloatSignal"
 
-# The CLIP model weights and tokenizer config are fetched here at pinned
-# revisions, so every build gets the same model and nothing is downloaded when
-# the container runs. The weights add about 1.4 GB to the image.
+# The CLIP and CLIPSeg model weights and tokenizer configs are fetched here at
+# pinned revisions, so every build gets the same models and nothing is
+# downloaded when the container runs. The weights add approximately 1.4 GB
+# (CLIP) and 0.6 GB (CLIPSeg, used by privacy/redact.py, which names the same
+# revision) to the image.
 ENV HF_HOME=/root/.cache/huggingface
 RUN python - <<'EOF'
 from pathlib import Path
@@ -47,6 +51,11 @@ for repo, revision, patterns in [
         "e73636d4f797dec63c3081bb6ed5c7b0bb3f2089",
         ["*.json", "*.model"],
     ),
+    (
+        "CIDAS/clipseg-rd64-refined",
+        "999e0328d9e10b484360c477313983f9afdd7050",
+        ["model.safetensors", "*.json", "merges.txt"],
+    ),
 ]:
     snapshot_download(repo, revision=revision, allow_patterns=patterns)
     # open_clip asks for the "main" revision; point it at the pinned one.
@@ -59,6 +68,7 @@ ENV HF_HUB_OFFLINE=1
 # The stock config is kept as a module that the CLIP config extends.
 COPY omm_config.py /app/omm_base/omm_config_base.py
 COPY clip/omm_config.py /app/omm_config.py
+COPY clip/privacy /app/omm_base/privacy
 COPY local-entrypoint.sh /app/entrypoint.sh
 RUN chmod +x /app/entrypoint.sh
 

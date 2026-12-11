@@ -141,6 +141,13 @@ const Query: GQLQueryResolvers<Context> = {
 
     return context.services.HMAHashBankService.getExchangeApiSchema(apiName);
   },
+
+  hashBankPrivacyEnabled(_: unknown, __: unknown, context: Context) {
+    if (!context.getUser()?.orgId) {
+      throw unauthenticatedError('User required.');
+    }
+    return context.services.HMAHashBankService.isPrivacyEnabled();
+  },
 };
 
 const Mutation: GQLMutationResolvers<Context> = {
@@ -154,6 +161,7 @@ const Mutation: GQLMutationResolvers<Context> = {
         description?: string | null;
         enabled_ratio: number;
         exchange?: ExchangeConfigInput | null;
+        is_private?: boolean | null;
       };
     },
     context: Context,
@@ -188,6 +196,7 @@ const Mutation: GQLMutationResolvers<Context> = {
         input.description ?? '',
         input.enabled_ratio,
         exchangeConfig,
+        input.is_private ?? false,
       );
 
       return gqlSuccessResult({ data: bank }, 'MutateHashBankSuccessResponse');

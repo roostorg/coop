@@ -63,5 +63,6 @@ Once HMA is connected and hash banks are configured, the image hash signal is av
 ## See also
 
 - [HMA with CLIP](hma-clip.md) for optional semantic image matching
+- [Private hash banks](hma-privacy.md): banks that store hashes of images in which faces, tattoos and text are blacked out
 - [Automated Routing & Enforcement](../user/automated-enforcement.md) for more on building rules
 - [NCMEC CyberTipline](ncmec.md) for details on configuring your NCMEC integration

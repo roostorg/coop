@@ -24,6 +24,10 @@ services:
         TORCHVISION_VERSION: ${TORCHVISION_VERSION:-0.29.2}
     environment:
       HMA_ALLOWED_HOSTNAMES: ${HMA_ALLOWED_HOSTNAMES:-}
+      # Redaction settings for private banks; see docs/integrations/hma-privacy.md. An empty value selects the default.
+      HMA_PRIVACY_THRESHOLD: ${HMA_PRIVACY_THRESHOLD:-}
+      HMA_PRIVACY_DILATE_PIXELS: ${HMA_PRIVACY_DILATE_PIXELS:-}
+      HMA_PRIVACY_FEATHER_RADIUS: ${HMA_PRIVACY_FEATHER_RADIUS:-}
     # deploy:
     #   resources:
     #     reservations:

@@ -25,6 +25,7 @@ const mockBanks = [
     description: null,
     enabled_ratio: 1,
     org_id: 'org-1',
+    is_private: false,
     created_at: new Date(),
     updated_at: new Date(),
   },
@@ -58,6 +59,27 @@ describe('ImageSimilarityDoesNotMatchSignal', () => {
         actionPenalties: undefined,
       } as unknown as MatchSignalInput),
     ).rejects.toThrow('No hashes found in image value');
+  });
+
+  it('errors, rather than reporting no match, when a private bank is selected and the image has no private hashes', async () => {
+    const checkImageMatchWithDetails = vi.fn();
+    const signal = makeSignal(checkImageMatchWithDetails);
+
+    await expect(
+      signal.run({
+        value: {
+          type: 'IMAGE',
+          value: { url: 'https://example.com/img.png', hashes: { pdq: 'abc' } },
+        },
+        matchingValues: [
+          ...mockBanks,
+          { ...mockBanks[0], hma_name: 'ORG_PRIVATE', is_private: true },
+        ],
+        orgId: 'org-1',
+        actionPenalties: undefined,
+      } as unknown as MatchSignalInput),
+    ).rejects.toMatchObject({ title: 'This image has no private hashes' });
+    expect(checkImageMatchWithDetails).not.toHaveBeenCalled();
   });
 
   it('returns score true (does not match) when no bank matches', async () => {

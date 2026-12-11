@@ -21,6 +21,7 @@ const MOCK_BANK: HashBank = {
   description: 'desc',
   enabled_ratio: 1.0,
   org_id: 'org1',
+  is_private: false,
   created_at: new Date(),
   updated_at: new Date(),
 };
@@ -109,9 +110,10 @@ function makeMockKyselyPg(opts: MockDbOpts = {}) {
     return chain;
   };
   const deleteFrom = vi.fn(() => makeChain());
+  const insertInto = vi.fn(() => makeChain());
   return {
     db: {
-      insertInto: vi.fn(() => makeChain()),
+      insertInto,
       selectFrom: vi.fn(() => makeChain()),
       updateTable: vi.fn(() => makeChain()),
       deleteFrom,
@@ -119,6 +121,13 @@ function makeMockKyselyPg(opts: MockDbOpts = {}) {
     deleteFrom,
     // Values passed to each UPDATE ... SET so far.
     updates: () => set.mock.calls.map(([values]) => values as unknown),
+    // Rows passed to each INSERT ... VALUES so far.
+    inserted: () =>
+      insertInto.mock.results.flatMap(({ value }) =>
+        (value as ReturnType<typeof makeChain>).values.mock.calls.map(
+          ([row]) => row as unknown,
+        ),
+      ),
   };
 }
 
@@ -579,6 +588,171 @@ describe('HmaService', () => {
         callsTo(fetchHTTP, 'delete', '/c/exchange/COOP_ORG1_MY_BANK'),
       ).toHaveLength(1);
       expect(callsTo(fetchHTTP, 'delete', '/c/bank/')).toHaveLength(0);
+    });
+  });
+
+  describe('private banks', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs();
+    });
+
+    function enablePrivacy() {
+      vi.stubEnv('HMA_CLIP_ENABLED', 'true');
+      vi.stubEnv('HMA_PRIVACY_ENABLED', 'true');
+    }
+
+    it('is only enabled when the operator sets HMA_PRIVACY_ENABLED to true', () => {
+      vi.stubEnv('HMA_CLIP_ENABLED', 'true');
+      const enabled = (value: string | undefined) => {
+        vi.stubEnv('HMA_PRIVACY_ENABLED', value);
+        return makeService(vi.fn()).isPrivacyEnabled();
+      };
+      expect(enabled(undefined)).toBe(false);
+      expect(enabled('1')).toBe(false);
+      expect(enabled('true')).toBe(true);
+    });
+
+    it('refuses to start with private hashing on and CLIP off', () => {
+      vi.stubEnv('HMA_CLIP_ENABLED', '');
+      vi.stubEnv('HMA_PRIVACY_ENABLED', 'true');
+      expect(() => makeService(vi.fn())).toThrow(
+        'HMA_PRIVACY_ENABLED requires HMA_CLIP_ENABLED',
+      );
+    });
+
+    it('creates a plain HMA bank and records it as private', async () => {
+      enablePrivacy();
+      const fetchHTTP = routeFetch({ 'POST /c/banks': ok({}) });
+      const pg = makeMockKyselyPg();
+      const svc = new HmaService(fetchHTTP as never, pg.db, makeTracer());
+
+      await svc.createBank('org1', 'My Bank', 'desc', 1.0, undefined, true);
+
+      expect(callsTo(fetchHTTP, 'post', '/c/banks')).toHaveLength(1);
+      expect(pg.inserted()).toEqual([
+        expect.objectContaining({ name: 'My Bank', is_private: true }),
+      ]);
+    });
+
+    it('records other banks as not private', async () => {
+      const pg = makeMockKyselyPg();
+      const svc = new HmaService(
+        routeFetch({ 'POST /c/banks': ok({}) }) as never,
+        pg.db,
+        makeTracer(),
+      );
+
+      await svc.createBank('org1', 'My Bank', 'desc', 1.0);
+
+      expect(pg.inserted()).toEqual([
+        expect.objectContaining({ is_private: false }),
+      ]);
+    });
+
+    it('refuses a private bank when private hashing is off, without calling HMA', async () => {
+      vi.stubEnv('HMA_CLIP_ENABLED', 'true');
+      const fetchHTTP = routeFetch({});
+      const svc = makeService(fetchHTTP);
+
+      await expect(
+        svc.createBank('org1', 'My Bank', 'desc', 1.0, undefined, true),
+      ).rejects.toBeInstanceOf(HashBankUserError);
+      expect(fetchHTTP).not.toHaveBeenCalled();
+    });
+
+    it('refuses a private bank filled from an exchange, without calling HMA', async () => {
+      enablePrivacy();
+      const fetchHTTP = routeFetch({});
+      const svc = makeService(fetchHTTP);
+
+      await expect(
+        svc.createBank(
+          'org1',
+          'My Bank',
+          'desc',
+          1.0,
+          { apiName: 'ncmec', apiJson: {} },
+          true,
+        ),
+      ).rejects.toThrow(/exchange cannot be private/);
+      expect(fetchHTTP).not.toHaveBeenCalled();
+    });
+
+    it('hashes an image privately through GET /p/hash', async () => {
+      const fetchHTTP = routeFetch({
+        'GET /p/hash': ok({ pdq: 'redacted' }),
+      });
+      const svc = makeService(fetchHTTP);
+
+      const hashes = await svc.hashContentPrivatelyFromUrl(
+        'https://x.test/a b.png',
+      );
+
+      expect(hashes).toEqual({ pdq: 'redacted' });
+      const [call] = callsTo(fetchHTTP, 'get', '/p/hash');
+      expect(new URL(call.url).searchParams.get('url')).toBe(
+        'https://x.test/a b.png',
+      );
+    });
+
+    const PRIVATE_BANK = { hma_name: 'COOP_ORG1_PRIVATE', is_private: true };
+    const photo = new File([new Uint8Array([1])], 'a.jpg', {
+      type: 'image/jpeg',
+    });
+
+    it('adds a photo to a private bank only through POST /p/bank, with its metadata', async () => {
+      const fetchHTTP = routeFetch({
+        'POST /p/bank/COOP_ORG1_PRIVATE': ok({ id: 9, signals: {} }),
+      });
+
+      const result = await makeService(fetchHTTP).addContentToBank(
+        PRIVATE_BANK,
+        { file: photo, contentType: 'photo', metadata: { content_id: 'abc' } },
+      );
+
+      expect(result).toEqual({ id: 9, signals: {} });
+      const [call] = callsTo(fetchHTTP, 'post', '/p/bank/COOP_ORG1_PRIVATE');
+      const form = call.body as unknown as FormData;
+      expect([...form.keys()].sort()).toEqual(['metadata', 'photo']);
+      expect(
+        jsonParse(form.get('metadata') as Parameters<typeof jsonParse>[0]),
+      ).toEqual({ content_id: 'abc' });
+    });
+
+    it('fails with the status HMA answered when it cannot add an image privately', async () => {
+      const svc = makeService(
+        routeFetch({ 'POST /p/bank/COOP_ORG1_PRIVATE': fail(500) }),
+      );
+
+      await expect(
+        svc.addContentToBank(PRIVATE_BANK, {
+          file: photo,
+          contentType: 'photo',
+        }),
+      ).rejects.toMatchObject({ name: 'HmaRequestError', status: 500 });
+    });
+
+    it.each([
+      ['a URL', { url: 'https://x.test/a.png' }],
+      ['a video', { file: photo, contentType: 'video' as const }],
+    ])(
+      'refuses %s for a private bank, which only HMA can fill with redacted hashes',
+      async (_name, options) => {
+        const fetchHTTP = routeFetch({});
+
+        await expect(
+          makeService(fetchHTTP).addContentToBank(PRIVATE_BANK, options),
+        ).rejects.toThrow('A private bank accepts only an uploaded photo');
+        expect(fetchHTTP).not.toHaveBeenCalled();
+      },
+    );
+
+    it('fails with the status HMA answered when it cannot hash privately', async () => {
+      const svc = makeService(routeFetch({ 'GET /p/hash': fail(500) }));
+
+      await expect(
+        svc.hashContentPrivatelyFromUrl('https://x.test/a.png'),
+      ).rejects.toMatchObject({ name: 'HmaRequestError', status: 500 });
     });
   });
 
@@ -1193,11 +1367,10 @@ describe('HmaService', () => {
       const fetchHTTP = routeFetch({
         [`POST /c/bank/${BANK}/content`]: ok({ id: 7, signals: {} }),
       });
-      const result = await makeService(fetchHTTP).addContentToBank(BANK, {
-        file,
-        contentType: 'photo',
-        metadata,
-      });
+      const result = await makeService(fetchHTTP).addContentToBank(
+        { hma_name: BANK, is_private: false },
+        { file, contentType: 'photo', metadata },
+      );
       const [call] = callsTo(fetchHTTP, 'post', '/content');
       return { result, form: call.body as unknown as FormData };
     };
@@ -1220,6 +1393,35 @@ describe('HmaService', () => {
         content_id: 'abc',
         json: { file_name: 'a.jpg' },
       });
+    });
+  });
+
+  describe('checkImageMatchWithDetails', () => {
+    const BANKS = ['COOP_ORG1_A', 'COOP_ORG1_B'];
+
+    it("restricts the lookup to the given banks, so HMA does not search other orgs'", async () => {
+      const fetchHTTP = routeFetch({
+        'GET /m/lookup': ok({ COOP_ORG1_B: [{ bank_content_id: 1 }] }),
+      });
+      const result = await makeService(fetchHTTP).checkImageMatchWithDetails(
+        BANKS,
+        'pdq',
+        'abc',
+      );
+      const [call] = callsTo(fetchHTTP, 'get', '/m/lookup');
+      expect(new URL(call.url).searchParams.get('banks')).toBe(BANKS.join(','));
+      expect(result).toEqual({ matched: true, matchedBanks: ['COOP_ORG1_B'] });
+    });
+
+    it('asks HMA nothing when there are no banks to check', async () => {
+      const fetchHTTP = routeFetch({});
+      const result = await makeService(fetchHTTP).checkImageMatchWithDetails(
+        [],
+        'pdq',
+        'abc',
+      );
+      expect(fetchHTTP).not.toHaveBeenCalled();
+      expect(result).toEqual({ matched: false, matchedBanks: [] });
     });
   });
 

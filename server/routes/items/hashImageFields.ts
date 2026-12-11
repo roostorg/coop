@@ -2,7 +2,12 @@ import { getScalarType, ScalarTypes } from '@roostorg/coop-types';
 import _ from 'lodash';
 
 import { type Dependencies } from '../../iocContainer/index.js';
-import { isClipEmbedding } from '../../services/hmaService/index.js';
+import {
+  HmaRequestError,
+  isClipEmbedding,
+  matchHashes,
+  type HashBank,
+} from '../../services/hmaService/index.js';
 import { type ItemType } from '../../services/moderationConfigService/index.js';
 import { withRetries } from '../../utils/misc.js';
 
@@ -10,8 +15,10 @@ type HashService = Pick<
   Dependencies['HMAHashBankService'],
   | 'listBanks'
   | 'hashContentFromUrl'
+  | 'hashContentPrivatelyFromUrl'
   | 'checkImageMatchWithDetails'
   | 'isClipEnabled'
+  | 'isPrivacyEnabled'
 >;
 
 type ImageValue = string | { url: string; [key: string]: unknown };
@@ -28,6 +35,11 @@ type ImageValue = string | { url: string; [key: string]: unknown };
  * hash. It is dropped whenever CLIP is not enabled, so it can never end up in
  * `hashes` or in storage by accident.
  *
+ * When the org has a private bank and private hashing is enabled, each image is
+ * also hashed after HMA blacks out its faces, tattoos and text, and stored as
+ * `privateHashes` and `privateEmbeddings`. Only those are checked against
+ * private banks, and only the plain ones against the other banks.
+ *
  * NB: This mutates `data`.
  */
 export async function addHashesToImageFields({
@@ -41,7 +53,8 @@ export async function addHashesToImageFields({
   orgId: string;
   HMAHashBankService: HashService;
 }) {
-  // Only HMA may set embeddings, so drop any the client sent up front.
+  // Only HMA may set embeddings and private hashes, so drop any the client sent
+  // up front.
   removeClientEmbeddings(itemType, data);
 
   const imageFields = itemType.schema.filter(
@@ -57,7 +70,11 @@ export async function addHashesToImageFields({
     // Get all hash banks for this org once. Banks only add `matchedBanks`
     // metadata, so failing to list them must not stop us hashing the images.
     const allBanks = await HMAHashBankService.listBanks(orgId).catch(() => []);
-    const allBankNames = allBanks.map((bank) => bank.hma_name);
+    const privateBanks = allBanks.filter((bank) => bank.is_private);
+    const plainBanks = allBanks.filter((bank) => !bank.is_private);
+    const hashPrivately =
+      privateBanks.length > 0 && HMAHashBankService.isPrivacyEnabled();
+    const clipEnabled = HMAHashBankService.isClipEnabled();
 
     const hashImage = async (image: ImageValue) => {
       // MEDIA fields can also hold video/audio, which we return unchanged.
@@ -79,70 +96,49 @@ export async function addHashesToImageFields({
         return null;
       }
 
-      let hmaHashes: Record<string, string>;
-      try {
-        const hmaHashWithRetries = await withRetries(
-          {
-            maxRetries: 5,
-            initialTimeMsBetweenRetries: 5,
-            maxTimeMsBetweenRetries: 500,
-            jitter: true,
-          },
-          async () => HMAHashBankService.hashContentFromUrl(url),
-        );
-        hmaHashes = await hmaHashWithRetries();
-      } catch (e) {
-        return { ...coercedFields, url, hashes: {} };
-      }
-      const { clip_float: clipFloat, ...hashes } = hmaHashes;
-      const embeddings =
-        HMAHashBankService.isClipEnabled() && isClipEmbedding(clipFloat)
-          ? { clip_float: clipFloat }
-          : undefined;
+      const [hmaHashes, privateHmaHashes] = await Promise.all([
+        hashWithRetries(RETRIES, async () =>
+          HMAHashBankService.hashContentFromUrl(url),
+        ),
+        hashPrivately
+          ? hashWithRetries(PRIVATE_RETRIES, async () =>
+              HMAHashBankService.hashContentPrivatelyFromUrl(url),
+            )
+          : undefined,
+      ]);
+      // Each kind is kept on its own: a failed plain hash must not discard a
+      // private one, which private banks still need.
+      const { hashes, embeddings } = splitHashes(hmaHashes ?? {}, clipEnabled);
+      const privateResult = privateHmaHashes
+        ? splitHashes(privateHmaHashes, clipEnabled)
+        : undefined;
 
       // Matching is best-effort: signals re-check the hashes against banks
       // themselves, so a failed lookup must not discard the hashes we have.
-      const matchedBankNames: string[] = [];
-      try {
-        // Nothing is looked up for an org without banks. The CLIP embedding is
-        // not checked here: matchedBanks is shown to reviewers as an exact
-        // hash match, so similar images must not appear in it. The CLIP
-        // signal scores them instead.
-        const lookups: Promise<{ matchedBanks: string[] }>[] =
-          allBankNames.length > 0
-            ? Object.entries(hashes).map(async ([signalType, hash]) =>
-                HMAHashBankService.checkImageMatchWithDetails(
-                  allBankNames,
-                  signalType,
-                  hash,
-                ),
-              )
-            : [];
-        if (lookups.length > 0) {
-          const matchResults = await Promise.all(lookups);
-
-          const allMatchedHmaBanks = new Set<string>();
-          matchResults.forEach((result) => {
-            result.matchedBanks.forEach((bank) => allMatchedHmaBanks.add(bank));
-          });
-
-          // Map HMA bank names to user-friendly names
-          allMatchedHmaBanks.forEach((hmaName) => {
-            const bank = allBanks.find((b) => b.hma_name === hmaName);
-            if (bank) {
-              matchedBankNames.push(bank.name);
-            }
-          });
-        }
-      } catch (e) {
-        matchedBankNames.length = 0;
-      }
+      const matchedBankNames = (
+        await Promise.all([
+          exactlyMatchedBankNames(HMAHashBankService, plainBanks, hashes),
+          exactlyMatchedBankNames(
+            HMAHashBankService,
+            privateBanks,
+            privateResult?.hashes ?? {},
+          ),
+        ])
+      ).flat();
 
       return {
         ...coercedFields,
         url,
         hashes,
         ...(embeddings ? { embeddings } : {}),
+        ...(privateResult
+          ? {
+              privateHashes: privateResult.hashes,
+              ...(privateResult.embeddings
+                ? { privateEmbeddings: privateResult.embeddings }
+                : {}),
+            }
+          : {}),
         matchedBanks:
           matchedBankNames.length > 0 ? matchedBankNames : undefined,
       };
@@ -173,6 +169,78 @@ export async function addHashesToImageFields({
   }
 }
 
+// Set only from HMA's answers, never by the client.
+const HMA_ONLY_FIELDS = ['embeddings', 'privateHashes', 'privateEmbeddings'];
+
+const RETRIES = {
+  maxRetries: 5,
+  initialTimeMsBetweenRetries: 5,
+  maxTimeMsBetweenRetries: 500,
+  jitter: true,
+};
+// Each private hash runs a segmentation model in HMA, so it is retried less,
+// and not at all when HMA rejected the image (a 4xx cannot succeed later).
+const PRIVATE_RETRIES = {
+  ...RETRIES,
+  maxRetries: 2,
+  isRetryableError: (error: unknown) =>
+    !(error instanceof HmaRequestError && error.status < 500),
+};
+
+/** HMA's hashes for an image, or undefined if every attempt failed. */
+async function hashWithRetries(
+  options: Parameters<typeof withRetries>[0],
+  hash: () => Promise<Record<string, string>>,
+): Promise<Record<string, string> | undefined> {
+  try {
+    const hashWithRetry = await withRetries(options, hash);
+    return await hashWithRetry();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Splits HMA's answer into the exact-match `hashes` and the CLIP `embeddings`,
+ * which are kept only when the deployment has CLIP enabled.
+ */
+function splitHashes(hmaHashes: Record<string, string>, clipEnabled: boolean) {
+  const { clip_float: clipFloat, ...hashes } = hmaHashes;
+  const embeddings =
+    clipEnabled && isClipEmbedding(clipFloat)
+      ? { clip_float: clipFloat }
+      : undefined;
+  return { hashes, embeddings };
+}
+
+/**
+ * The display names of the banks that one of the hashes matches exactly, or
+ * none if the lookup fails. The CLIP embedding is not checked here:
+ * matchedBanks is shown to reviewers as an exact hash match, so similar images
+ * must not appear in it. The CLIP signal scores them instead.
+ */
+async function exactlyMatchedBankNames(
+  service: HashService,
+  banks: HashBank[],
+  hashes: Record<string, string>,
+): Promise<string[]> {
+  if (banks.length === 0 || Object.keys(hashes).length === 0) {
+    return [];
+  }
+  try {
+    const matched = await matchHashes(
+      service,
+      banks.map((bank) => bank.hma_name),
+      hashes,
+    );
+    return banks
+      .filter((bank) => matched.has(bank.hma_name))
+      .map((bank) => bank.name);
+  } catch {
+    return [];
+  }
+}
+
 function isHashableScalarType(scalarType: string) {
   return scalarType === ScalarTypes.IMAGE || scalarType === ScalarTypes.MEDIA;
 }
@@ -192,9 +260,10 @@ function hasImageValues(fieldType: string, value: unknown) {
 }
 
 /**
- * Drops client-supplied `embeddings` from the image values of `data`. For items
- * that are not hashed (a report's thread and additional items), this is the
- * only thing standing between a client and a forged CLIP embedding.
+ * Drops client-supplied `embeddings`, `privateHashes` and `privateEmbeddings`
+ * from the image values of `data`. For items that are not hashed (a report's
+ * thread and additional items), this is the only thing standing between a
+ * client and a forged CLIP embedding or private hash.
  *
  * NB: This mutates `data`.
  */
@@ -203,8 +272,8 @@ export function removeClientEmbeddings(
   data: { [key: string]: unknown },
 ) {
   const strip = (value: unknown) =>
-    typeof value === 'object' && value !== null && 'embeddings' in value
-      ? _.omit(value, 'embeddings')
+    typeof value === 'object' && value !== null
+      ? _.omit(value, HMA_ONLY_FIELDS)
       : value;
   for (const field of itemType.schema) {
     const value = data[field.name];

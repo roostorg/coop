@@ -72,6 +72,9 @@ export default function RuleFormConditionMediaMatchingValues(props: {
               disabled={selectedBankIds.has(bank.id)}
             >
               {bank.name}
+              {bank.is_private && (
+                <span className="ml-1 text-zinc-500">(private)</span>
+              )}
             </Option>
           ))}
         </Select>

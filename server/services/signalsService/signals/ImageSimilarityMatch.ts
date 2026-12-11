@@ -5,8 +5,8 @@ import { jsonStringify } from '../../../utils/encoding.js';
 import type { HashBank } from '../../hmaService/dbTypes.js';
 import { SignalPricingStructure as SignalPricingStructureType } from '../types/SignalPricingStructure.js';
 import { SignalType } from '../types/SignalType.js';
+import { findMatchedBanks, PRIVATE_BANKS_NOTE } from './hashBankMatching.js';
 import SignalBase, {
-  type ImageValue,
   type SignalInput,
   type SignalResult,
 } from './SignalBase.js';
@@ -43,7 +43,8 @@ export default class ImageSimilarityMatchSignal extends SignalBase<
     return (
       'Detects whether any images in the content match any images in selected hash banks.' +
       'If the content has multiple images, the maximum similarity score of all the images' +
-      ' will be used.'
+      ' will be used.' +
+      PRIVATE_BANKS_NOTE
     );
   }
 
@@ -102,27 +103,11 @@ export default class ImageSimilarityMatchSignal extends SignalBase<
       throw new Error('No banks provided for matching');
     }
 
-    // Get the image value and its hashes
-    const imageValue = value.value as ImageValue;
-
-    if (!imageValue.hashes || Object.keys(imageValue.hashes).length === 0) {
-      throw new Error('No hashes found in image value');
-    }
-
-    // Check all available hash types and collect matched banks
-    const bankNames = banks.map((bank) => bank.hma_name);
-    const allMatchedBanks = new Set<string>();
-
-    const hashCheckResults = await Promise.all(
-      Object.entries(imageValue.hashes).map(async ([signalType, hash]) =>
-        this.hmaService.checkImageMatchWithDetails(bankNames, signalType, hash),
-      ),
+    const allMatchedBanks = await findMatchedBanks(
+      this.hmaService,
+      banks,
+      value.value,
     );
-
-    // Collect all matched banks from all hash types
-    hashCheckResults.forEach((result) => {
-      result.matchedBanks.forEach((bank) => allMatchedBanks.add(bank));
-    });
 
     const isMatch = allMatchedBanks.size > 0;
 

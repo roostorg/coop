@@ -801,6 +801,8 @@ export type GQLCreateHashBankInput = {
   readonly description?: InputMaybe<Scalars['String']['input']>;
   readonly enabled_ratio: Scalars['Float']['input'];
   readonly exchange?: InputMaybe<GQLExchangeConfigInput>;
+  /** Needs HMA_PRIVACY_ENABLED, and cannot be combined with exchange. */
+  readonly is_private?: InputMaybe<Scalars['Boolean']['input']>;
   readonly name: Scalars['String']['input'];
 };
 
@@ -1458,6 +1460,11 @@ export type GQLHashBank = {
   readonly exchange?: Maybe<GQLExchangeInfo>;
   readonly hma_name: Scalars['String']['output'];
   readonly id: Scalars['ID']['output'];
+  /**
+   * Images are hashed for this bank, and checked against it, only after their
+   * faces, tattoos and text are blacked out. Chosen when the bank is created.
+   */
+  readonly is_private: Scalars['Boolean']['output'];
   readonly name: Scalars['String']['output'];
   readonly org_id: Scalars['String']['output'];
 };
@@ -3761,6 +3768,8 @@ export type GQLQuery = {
   readonly getUserStrikeCountDistribution: ReadonlyArray<GQLUserStrikeBucket>;
   readonly hashBank?: Maybe<GQLHashBank>;
   readonly hashBankById?: Maybe<GQLHashBank>;
+  /** Whether this deployment can create private hash banks (HMA_PRIVACY_ENABLED). */
+  readonly hashBankPrivacyEnabled: Scalars['Boolean']['output'];
   readonly hashBanks: ReadonlyArray<GQLHashBank>;
   readonly integrationConfig: GQLIntegrationConfigQueryResponse;
   readonly inviteUserToken: GQLInviteUserTokenResponse;
@@ -5801,7 +5810,17 @@ export type GQLHashBanksQuery = {
     readonly hma_name: string;
     readonly enabled_ratio: number;
     readonly org_id: string;
+    readonly is_private: boolean;
   }>;
+};
+
+export type GQLHashBankPrivacyEnabledQueryVariables = Exact<{
+  [key: string]: never;
+}>;
+
+export type GQLHashBankPrivacyEnabledQuery = {
+  readonly __typename: 'Query';
+  readonly hashBankPrivacyEnabled: boolean;
 };
 
 export type GQLHashBankByIdQueryVariables = Exact<{
@@ -5818,6 +5837,7 @@ export type GQLHashBankByIdQuery = {
     readonly hma_name: string;
     readonly enabled_ratio: number;
     readonly org_id: string;
+    readonly is_private: boolean;
     readonly exchange?: {
       readonly __typename: 'ExchangeInfo';
       readonly api: string;
@@ -5907,6 +5927,7 @@ export type GQLCreateHashBankMutation = {
           readonly hma_name: string;
           readonly enabled_ratio: number;
           readonly org_id: string;
+          readonly is_private: boolean;
         };
       };
 };
@@ -27827,6 +27848,7 @@ export const GQLHashBanksDocument = gql`
       hma_name
       enabled_ratio
       org_id
+      is_private
     }
   }
 `;
@@ -27918,6 +27940,102 @@ export type GQLHashBanksQueryResult = Apollo.QueryResult<
   GQLHashBanksQuery,
   GQLHashBanksQueryVariables
 >;
+export const GQLHashBankPrivacyEnabledDocument = gql`
+  query HashBankPrivacyEnabled {
+    hashBankPrivacyEnabled
+  }
+`;
+
+/**
+ * __useGQLHashBankPrivacyEnabledQuery__
+ *
+ * To run a query within a React component, call `useGQLHashBankPrivacyEnabledQuery` and pass it any options that fit your needs.
+ * When your component renders, `useGQLHashBankPrivacyEnabledQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useGQLHashBankPrivacyEnabledQuery({
+ *   variables: {
+ *   },
+ * });
+ */
+export function useGQLHashBankPrivacyEnabledQuery(
+  baseOptions?: Apollo.QueryHookOptions<
+    GQLHashBankPrivacyEnabledQuery,
+    GQLHashBankPrivacyEnabledQueryVariables
+  >,
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<
+    GQLHashBankPrivacyEnabledQuery,
+    GQLHashBankPrivacyEnabledQueryVariables
+  >(GQLHashBankPrivacyEnabledDocument, options);
+}
+export function useGQLHashBankPrivacyEnabledLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    GQLHashBankPrivacyEnabledQuery,
+    GQLHashBankPrivacyEnabledQueryVariables
+  >,
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<
+    GQLHashBankPrivacyEnabledQuery,
+    GQLHashBankPrivacyEnabledQueryVariables
+  >(GQLHashBankPrivacyEnabledDocument, options);
+}
+// @ts-ignore
+export function useGQLHashBankPrivacyEnabledSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    GQLHashBankPrivacyEnabledQuery,
+    GQLHashBankPrivacyEnabledQueryVariables
+  >,
+): Apollo.UseSuspenseQueryResult<
+  GQLHashBankPrivacyEnabledQuery,
+  GQLHashBankPrivacyEnabledQueryVariables
+>;
+export function useGQLHashBankPrivacyEnabledSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        GQLHashBankPrivacyEnabledQuery,
+        GQLHashBankPrivacyEnabledQueryVariables
+      >,
+): Apollo.UseSuspenseQueryResult<
+  GQLHashBankPrivacyEnabledQuery | undefined,
+  GQLHashBankPrivacyEnabledQueryVariables
+>;
+export function useGQLHashBankPrivacyEnabledSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        GQLHashBankPrivacyEnabledQuery,
+        GQLHashBankPrivacyEnabledQueryVariables
+      >,
+) {
+  const options =
+    baseOptions === Apollo.skipToken
+      ? baseOptions
+      : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    GQLHashBankPrivacyEnabledQuery,
+    GQLHashBankPrivacyEnabledQueryVariables
+  >(GQLHashBankPrivacyEnabledDocument, options);
+}
+export type GQLHashBankPrivacyEnabledQueryHookResult = ReturnType<
+  typeof useGQLHashBankPrivacyEnabledQuery
+>;
+export type GQLHashBankPrivacyEnabledLazyQueryHookResult = ReturnType<
+  typeof useGQLHashBankPrivacyEnabledLazyQuery
+>;
+export type GQLHashBankPrivacyEnabledSuspenseQueryHookResult = ReturnType<
+  typeof useGQLHashBankPrivacyEnabledSuspenseQuery
+>;
+export type GQLHashBankPrivacyEnabledQueryResult = Apollo.QueryResult<
+  GQLHashBankPrivacyEnabledQuery,
+  GQLHashBankPrivacyEnabledQueryVariables
+>;
 export const GQLHashBankByIdDocument = gql`
   query HashBankById($id: ID!) {
     hashBankById(id: $id) {
@@ -27927,6 +28045,7 @@ export const GQLHashBankByIdDocument = gql`
       hma_name
       enabled_ratio
       org_id
+      is_private
       exchange {
         api
         enabled
@@ -28270,6 +28389,7 @@ export const GQLCreateHashBankDocument = gql`
           hma_name
           enabled_ratio
           org_id
+          is_private
         }
         warning
       }
@@ -47301,6 +47421,7 @@ export const namedOperations = {
     ApiKeys: 'ApiKeys',
     ApiAuth: 'ApiAuth',
     HashBanks: 'HashBanks',
+    HashBankPrivacyEnabled: 'HashBankPrivacyEnabled',
     HashBankById: 'HashBankById',
     ExchangeApis: 'ExchangeApis',
     ExchangeApiSchema: 'ExchangeApiSchema',

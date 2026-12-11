@@ -19,6 +19,7 @@ function makeBank(overrides: Partial<HashBank> = {}): HashBank {
     description: null,
     enabled_ratio: 1,
     org_id: 'org-1',
+    is_private: false,
     created_at: new Date(),
     updated_at: new Date(),
     ...overrides,
@@ -232,6 +233,55 @@ describe('ImageClipMatchSignal', () => {
         });
       },
     );
+  });
+
+  describe('private banks', () => {
+    const privateBank = makeBank({
+      id: 3,
+      name: 'Private Bank',
+      hma_name: 'ORG_PRIVATE_BANK',
+      is_private: true,
+    });
+    const PRIVATE_EMBEDDING = 'cd'.repeat(2048);
+    const withBoth = {
+      ...withEmbedding,
+      privateEmbeddings: { clip_float: PRIVATE_EMBEDDING },
+    };
+
+    it('compares private banks only with the private embedding, and scores the closest of all', async () => {
+      const findClosestClipMatch = vi
+        .fn()
+        .mockImplementation(async (hmaNames: string[]) =>
+          hmaNames.includes('ORG_PRIVATE_BANK')
+            ? { matchedBanks: hmaNames, closestDistance: 0.05 }
+            : { matchedBanks: hmaNames, closestDistance: 0.08 },
+        );
+      const { signal } = makeSignal({ findClosestClipMatch });
+
+      const result = await signal.run(
+        makeInput(withBoth, [clipBank, privateBank]),
+      );
+
+      expect(findClosestClipMatch.mock.calls).toEqual([
+        [['ORG_CLIP_BANK'], EMBEDDING],
+        [['ORG_PRIVATE_BANK'], PRIVATE_EMBEDDING],
+      ]);
+      expect(result.score).toBeCloseTo(0.95);
+      expect(
+        jsonParse(result.matchedValue as JsonOf<MatchedValuePayload>),
+      ).toEqual({ matchedBanks: ['Clip Bank', 'Private Bank'] });
+    });
+
+    it('is a permanent error when the image has no private embedding', async () => {
+      const { signal, hmaService } = makeSignal();
+      await expect(
+        signal.run(makeInput(withEmbedding, [clipBank, privateBank])),
+      ).rejects.toMatchObject({
+        name: 'SignalPermanentError',
+        title: 'This image has no private hashes',
+      });
+      expect(hmaService.findClosestClipMatch).not.toHaveBeenCalled();
+    });
   });
 
   it('lets an error from HMA through, to be retried, not treated as a non-match', async () => {

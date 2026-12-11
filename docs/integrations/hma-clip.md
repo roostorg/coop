@@ -17,12 +17,12 @@ On the Coop side, an operator setting, `HMA_CLIP_ENABLED`, says that the HMA Coo
 
 HMA with CLIP loads a vision model into memory, which is much heavier than stock HMA.
 
-| Resource | Guidance                                                                                                                                                                                                                                                                                           |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Memory   | Plan for 4 GiB or more for the HMA container. One CPU container used about 2.5 GiB after hashing a few images (measured on Docker Desktop with Apple silicon); treat it as a floor, not a sizing guide.                                                                                            |
-| Disk     | The image is about 3.9 GB (as built), against about 1.3 GB for stock HMA, because PyTorch and the CLIP model weights (about 1.4 GB) are large. The weights are built into the image.                                                                                                               |
-| Network  | Outbound access to GitHub, the PyTorch wheel index and Hugging Face at build time. The CLIP model is fetched at a pinned revision during the build, and the running container needs no access to Hugging Face.                                                                                     |
-| GPU      | Optional. Hashing is much faster on an NVIDIA GPU; CPU works and is fine for development. GPU needs Linux with an NVIDIA driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). macOS can't pass a GPU to Docker. |
+| Resource | Guidance                                                                                                                                                                                                                                                                                                  |
+| -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Memory   | Plan for 4 GiB or more for the HMA container. One CPU container used about 2.5 GiB after hashing a few images (measured on Docker Desktop with Apple silicon); treat it as a floor, not a sizing guide.                                                                                                   |
+| Disk     | The image is approximately 4.5 GB as built, compared with approximately 1.3 GB for stock HMA. Most of the difference is PyTorch, the CLIP model weights (approximately 1.4 GB) and the CLIPSeg weights for [private banks](hma-privacy.md) (approximately 0.6 GB), all of which are built into the image. |
+| Network  | Outbound access to GitHub, the PyTorch wheel index and Hugging Face at build time. The CLIP model is fetched at a pinned revision during the build, and the running container needs no access to Hugging Face.                                                                                            |
+| GPU      | Optional. Hashing is much faster on an NVIDIA GPU; CPU works and is fine for development. GPU needs Linux with an NVIDIA driver and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html). macOS can't pass a GPU to Docker.        |
 
 Because every photo is hashed with CLIP too, hashing is slower for every image your deployment receives, whether or not a rule uses CLIP.
 
@@ -176,10 +176,10 @@ hma/clip/smoke-test.sh
 Create the bank under Automated Enforcement, Matching Banks, then add images from a directory with the seed script. From the `server` directory:
 
 ```bash
-pnpm run seed-clip-bank --org <orgId> --bank "<bank name>" --dir <directory of images> [--dry-run]
+pnpm run seed-clip-bank --org <orgId> --bank "<bank name>" --dir <directory of images> [--include-file-names] [--dry-run]
 ```
 
-It reads the `.env` in `server/`, and reaches HMA through `HMA_SERVICE_URL` there (a run that fails with `fetch failed` usually has the wrong URL), adds every `.jpg`, `.jpeg`, `.png`, `.gif` and `.webp` file directly inside the directory (subfolders and symbolic links are skipped, and files over 20 MiB are skipped and reported) to the bank, and prints one line per image. HMA hashes each image with every signal it has enabled, so with CLIP enabled the bank gets CLIP embeddings too. `--dry-run` lists the images without adding them. The script stops with a message if the bank does not exist, and exits nonzero if any image fails.
+The script reads `server/.env` and reaches HMA through the `HMA_SERVICE_URL` set there; a run that fails with `fetch failed` indicates that this URL is wrong. It adds to the bank every `.jpg`, `.jpeg`, `.png`, `.gif` and `.webp` file directly inside the directory, and prints one line per image. Subdirectories and symbolic links are ignored, and files larger than 20 MiB are skipped and reported. HMA hashes each image with every signal type it has enabled, so when CLIP is enabled the bank also receives CLIP embeddings. For a [private bank](hma-privacy.md), HMA blacks out each image's faces, tattoos and text before hashing it, and the script stores the file name only when `--include-file-names` is passed (see [Add images to a private bank](hma-privacy.md#add-images-to-a-private-bank)). `--dry-run` lists the images without adding them. The script stops with an error if the bank does not exist, and exits with a nonzero status if any image fails.
 
 HMA cannot list a bank's contents, and adding the same image twice stores it twice (observed even with the same content id), so the script cannot tell which images are already there: running it twice on the same directory adds the images twice. This does not change matching, but it wastes space. To start over, delete the bank and create it again.
 
@@ -260,9 +260,14 @@ Create an API key under **Settings, API Keys** if you do not have one. Serve the
 python3 -m http.server 8765 --bind 0.0.0.0 --directory "$(git rev-parse --show-toplevel)/hma/clip/fixtures/probe"
 ```
 
-Leave it running and watch its log: each image should be requested with `200`. A `404` means it is serving the wrong directory.
+Leave the server running and watch its log: each image request should return `200`. A `404` means the server is serving the wrong directory. `--bind 0.0.0.0` makes the directory reachable from other machines on the network, which is acceptable for these public test images. With Docker Desktop, `--bind 127.0.0.1` restricts it to this machine and HMA can still reach it, but the machine-address option described below then no longer works.
 
-**Pick an image host that three things can reach.** The image URL is fetched by the HMA containers (to hash the image), and later loaded by your browser when you open the item in the review console. `host.docker.internal` resolves inside Docker containers, but often not in your browser or shell on the host. Check before submitting: open `http://<host>:8765/scene-resized.jpg` in your browser. If it loads, use that host. If not, use your machine's address (on a Mac, `ipconfig getifaddr en0`), or add `127.0.0.1 host.docker.internal` to `/etc/hosts` (this changes a system file, so only do it if you are comfortable with that). If the browser cannot load the URL, matching still works, but the review console shows "Image failed to load".
+**Choose an image host that three components can reach.** The HMA containers fetch the image URL to hash the image, and the browser loads it when the item is opened in the review console. `host.docker.internal` resolves inside Docker containers, but often not in the browser or in a shell on the host. Before submitting, open `http://<host>:8765/scene-resized.jpg` in the browser. If the image loads, use that host. Otherwise, use one of the following:
+
+- The machine's network address (on macOS, `ipconfig getifaddr en0`). This does not work when a firewall blocks incoming connections, as the macOS firewall does when it is enabled.
+- An `/etc/hosts` entry, `127.0.0.1 host.docker.internal`. This modifies a system file, so add it only if that is acceptable on the machine.
+
+If the browser cannot load the URL, matching still works, but the review console shows "Image failed to load".
 
 In a second terminal, set the host and submit all five images. Each call prints the HTTP status:
 
@@ -302,7 +307,7 @@ If nothing arrives after a minute, see "If it does not work" below.
 - **Nothing arrives in the queue.** Check that the organization has a review queue and, for a non-admin user, that the user is a reviewer on it (step 6), that `HMA_CLIP_ENABLED=true` is set and the server was restarted, that the rule is Live (a rule left in Draft fails silently: nothing is logged and nothing is enqueued), and that it uses a threshold at or below the 0.985 the resized image scores, and that the bank was seeded (step 3 printed `1 added`). HMA needs up to 3 minutes after seeding before it can match. A lookup before then finds nothing.
 - **Only some of the expected images arrive.** Check that every submission used a new `RUN` number. Then check the rule's threshold: the images score about 0.985, 0.959 and 0.936, so a threshold of 0.95 queues two of them and 0.91 queues all three.
 - **The images were never fetched, or the queue shows only items without a CLIP match.** An item whose image could not be fetched is still processed, but it has no CLIP embedding, so the rule cannot match it. The file server's log shows whether each image was requested and with what status (`404` means wrong directory, no request at all means the HMA containers cannot reach your image host). Fix the host, then submit again with a new `RUN` number.
-- **The review console says "Image failed to load".** Your browser cannot load the image URL. See "Pick an image host" in step 7. This does not affect matching.
+- **The review console says "Image failed to load".** Your browser cannot load the image URL. See "Choose an image host" in step 7. This does not affect matching.
 
 ### Clean up the UI test
 
@@ -320,8 +325,9 @@ This keeps the data.
 
 ## How it's built
 
-`hma/clip/Dockerfile` starts from the same digest-pinned HMA release as `hma/Dockerfile`, installs PyTorch (CPU by default) and the [tx-extension-clip](https://github.com/UMass-Rescue/tx-extension-clip) extension (pinned to a commit), and swaps in `hma/clip/omm_config.py`, which is the stock configuration with the `clip_float` signal added and an optional hostname allowlist (`HMA_ALLOWED_HOSTNAMES`, which HMA applies when it fetches an image URL). It uses the stock entrypoint. The HMA release and the extension are pinned; the CLIP model weights and tokenizer files are fetched at build time at pinned Hugging Face revisions and built into the image, so the running container does not download anything. The extension's own Python requirements are installed from PyPI at build time and can differ between builds. Keep the `FROM` line in step with `hma/Dockerfile` when you update HMA.
+`hma/clip/Dockerfile` starts from the same digest-pinned HMA release as `hma/Dockerfile`, installs PyTorch (CPU by default) and the [tx-extension-clip](https://github.com/UMass-Rescue/tx-extension-clip) extension (pinned to a commit), and replaces the configuration with `hma/clip/omm_config.py`. That file is the stock configuration with the `clip_float` signal added, an optional hostname allowlist (`HMA_ALLOWED_HOSTNAMES`, which HMA applies when it fetches an image URL), and the routes for [private banks](hma-privacy.md) from `hma/clip/privacy/`. The image uses the stock entrypoint. The HMA release and the extension are pinned. The CLIP and CLIPSeg model weights and tokenizer files are fetched during the build at pinned Hugging Face revisions and built into the image, so the running container downloads nothing. The extension's own Python requirements are installed from PyPI during the build and can differ between builds. When updating HMA, keep the `FROM` line consistent with `hma/Dockerfile`.
 
 ## See also
 
+- [Private hash banks](hma-privacy.md)
 - [Hasher-Matcher-Actioner (HMA)](hma.md)

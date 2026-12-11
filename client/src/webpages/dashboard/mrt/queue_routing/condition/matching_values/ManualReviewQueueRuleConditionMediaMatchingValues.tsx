@@ -60,15 +60,20 @@ export default function ManualReviewQueueRuleConditionMediaMatchingValues(props:
               disabled={selectedBankIds.has(bank.id)}
             >
               {bank.name}
+              {bank.is_private && (
+                <span className="ml-1 text-zinc-500">(private)</span>
+              )}
             </Option>
           ))}
         </Select>
       ) : (
         <ManualReviewQueueRoutingStaticTokenField
           tokens={
-            condition.matchingValues?.imageBankIds?.map(
-              (id) => hashBanks.find((bank) => bank.id === id)?.name ?? id,
-            ) ?? []
+            condition.matchingValues?.imageBankIds?.map((id) => {
+              const bank = hashBanks.find((it) => it.id === id);
+              if (bank == null) return id;
+              return bank.is_private ? `${bank.name} (private)` : bank.name;
+            }) ?? []
           }
         />
       )}

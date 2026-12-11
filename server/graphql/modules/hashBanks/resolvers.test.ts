@@ -15,6 +15,7 @@ const MOCK_BANK: HashBank = {
   description: 'desc',
   enabled_ratio: 1.0,
   org_id: 'org1',
+  is_private: false,
   created_at: new Date(),
   updated_at: new Date(),
 };
@@ -77,6 +78,7 @@ describe('hashBanks resolvers', () => {
         'desc',
         1,
         undefined,
+        false,
       );
     });
 
@@ -111,10 +113,31 @@ describe('hashBanks resolvers', () => {
           apiJson: { privacy_group: 123 },
           credentialJson: { api_token: 'tok' },
         },
+        false,
       );
       expect(
         ctx.services.HMAHashBankService.setExchangeCredentials,
       ).not.toHaveBeenCalled();
+    });
+
+    it('passes is_private through to the service', async () => {
+      const ctx = makeContext();
+      const input = {
+        name: 'private bank',
+        enabled_ratio: 1,
+        is_private: true,
+      };
+
+      await (resolvers.Mutation as any).createHashBank({}, { input }, ctx);
+
+      expect(ctx.services.HMAHashBankService.createBank).toHaveBeenCalledWith(
+        'org1',
+        'private bank',
+        '',
+        1,
+        undefined,
+        true,
+      );
     });
 
     it('omits credentials when credentials_json is absent', async () => {
@@ -294,6 +317,29 @@ describe('hashBanks resolvers', () => {
       expect(result).toEqual([
         { name: 'ncmec', supports_auth: true, has_auth: false },
       ]);
+    });
+  });
+
+  describe('Query.hashBankPrivacyEnabled', () => {
+    it.each([true, false])(
+      'reports whether the deployment has privacy enabled (%s)',
+      (enabled) => {
+        const ctx = makeContext({
+          isPrivacyEnabled: vi.fn().mockReturnValue(enabled),
+        });
+
+        expect(
+          (resolvers.Query as any).hashBankPrivacyEnabled({}, {}, ctx),
+        ).toBe(enabled);
+      },
+    );
+
+    it('requires a signed-in user', () => {
+      const ctx = { ...makeContext(), getUser: () => undefined };
+
+      expect(() =>
+        (resolvers.Query as any).hashBankPrivacyEnabled({}, {}, ctx),
+      ).toThrow('User required.');
     });
   });
 

@@ -1,4 +1,5 @@
 import { ScalarTypes } from '@roostorg/coop-types';
+import _ from 'lodash';
 
 import type { Dependencies } from '../../../iocContainer/index.js';
 import { jsonStringify } from '../../../utils/encoding.js';
@@ -7,6 +8,7 @@ import type { HashBank } from '../../hmaService/dbTypes.js';
 import { isClipEmbedding } from '../../hmaService/index.js';
 import { SignalPricingStructure as SignalPricingStructureType } from '../types/SignalPricingStructure.js';
 import { SignalType } from '../types/SignalType.js';
+import { pairBanksWithHashes, PRIVATE_BANKS_NOTE } from './hashBankMatching.js';
 import SignalBase, {
   type ImageValue,
   type SignalInput,
@@ -41,7 +43,8 @@ export default class ImageClipMatchSignal extends SignalBase<
       'By default only images that are at least 90% similar get a score, so ' +
       'a rule can ask for a closer match than that, but not a looser one. ' +
       'Only images submitted, and added to a bank, while CLIP is enabled on ' +
-      'the deployment can be compared.'
+      'the deployment can be compared.' +
+      PRIVATE_BANKS_NOTE
     );
   }
 
@@ -129,23 +132,36 @@ export default class ImageClipMatchSignal extends SignalBase<
         shouldErrorSpan: false,
       });
     }
-    const embedding = (value.value as ImageValue).embeddings?.clip_float;
-    if (!isClipEmbedding(embedding)) {
-      throw makeSignalPermanentError('This image has no CLIP embedding', {
-        detail:
-          'Embeddings are only created for images submitted while CLIP is ' +
-          'enabled on the deployment, so this image cannot be compared.',
-        shouldErrorSpan: false,
-      });
-    }
+    const image = value.value as ImageValue;
+    const clipOnly = (embedding: string | undefined) =>
+      isClipEmbedding(embedding) ? embedding : undefined;
+    // Plain banks are compared with the image's embedding, private banks with
+    // its private embedding
+    const groups = pairBanksWithHashes(
+      banks,
+      clipOnly(image.embeddings?.clip_float),
+      clipOnly(image.privateEmbeddings?.clip_float),
+      () =>
+        makeSignalPermanentError('This image has no CLIP embedding', {
+          detail:
+            'Embeddings are only created for images submitted while CLIP is ' +
+            'enabled on the deployment, so this image cannot be compared.',
+          shouldErrorSpan: false,
+        }),
+    );
 
     // An error from HMA is deliberately not caught: it is not a
     // reason to say there is no match, and the engine may retry it.
-    const { matchedBanks, closestDistance } =
-      await this.hmaService.findClosestClipMatch(
-        banks.map((bank) => bank.hma_name),
-        embedding,
-      );
+    const results = await Promise.all(
+      groups.map(async ({ hmaNames, hashes }) =>
+        this.hmaService.findClosestClipMatch(hmaNames, hashes),
+      ),
+    );
+    const matchedBanks = results.flatMap((result) => result.matchedBanks);
+    // _.min skips the groups with no match, and is undefined if none matched.
+    const closestDistance = _.min(
+      results.map((result) => result.closestDistance),
+    );
 
     // Cosine distance 0 is identical and 1 is unrelated, so 1 - distance reads
     // as a similarity. Nothing close enough to any bank is a 0.
