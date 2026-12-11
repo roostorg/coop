@@ -120,10 +120,10 @@ class TestRedact:
 
 
 class TestSettings:
-    def test_the_defaults_are_rescueboxs(self):
+    def test_the_defaults(self):
         assert redact.DEFAULTS == redact.Settings(threshold=0.3, dilate_pixels=5, feather_radius=5)
 
-    def test_the_default_protocol_is_the_method_as_rescuebox_records_it(self):
+    def test_the_default_protocol_is_the_method_alone(self):
         assert redact.DEFAULTS.protocol == "clipseg-blackout-v1:face,tattoo,text"
 
     def test_other_settings_are_recorded_in_the_protocol(self):

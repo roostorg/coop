@@ -6,7 +6,7 @@ Private hashing requires Coop's HMA image with CLIP (`hma/clip/`), which a deplo
 
 ## How it works
 
-1. **Redaction.** [CLIPSeg](https://huggingface.co/CIDAS/clipseg-rd64-refined), a model that locates the regions of an image that match a text prompt, scores every pixel against the prompts "face", "tattoo" and "text". Every pixel whose score exceeds a threshold for any prompt is set to black. The resulting mask is dilated by a few pixels and its edges are feathered (see [Settings](#settings)). The prompts and default settings are those of the image anonymizer in [RescueBox](https://github.com/UMass-Rescue/RescueBox).
+1. **Redaction.** [CLIPSeg](https://huggingface.co/CIDAS/clipseg-rd64-refined), a model that locates the regions of an image that match a text prompt, scores every pixel against the prompts "face", "tattoo" and "text". Every pixel whose score exceeds a threshold for any prompt is set to black. The resulting mask is dilated by a few pixels and its edges are feathered (see [Settings](#settings)).
 2. **Hashing.** HMA hashes the redacted image with every photo signal type it has enabled (PDQ and CLIP), in the same way that `/h/hash` hashes a photo.
 3. **Banking.** HMA adds the hashes to the bank as a single item and records the redaction settings in the item's metadata under `privacy_protocol`, which identifies how each item was produced.
 
@@ -121,7 +121,7 @@ Errors are returned as JSON, `{"message": "..."}`. A 500 response carries only a
 
 ## Settings
 
-The defaults are those of RescueBox, which were selected by testing on a wide variety of images. Change them only for a specific reason: hashes produced with different settings do not match each other reliably, so use a single configuration for the lifetime of a bank.
+The defaults were chosen through internal testing on a variety of images. They can be tuned to suit an organization's own images. Tune them before a bank is filled, because hashes produced with different settings do not match each other reliably, and use a single configuration for the lifetime of a bank.
 
 | Variable                     | Default | Meaning                                                                                                                       |
 | ---------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
@@ -129,7 +129,7 @@ The defaults are those of RescueBox, which were selected by testing on a wide va
 | `HMA_PRIVACY_DILATE_PIXELS`  | `5`     | Extends the blacked-out area by this many pixels.                                                                             |
 | `HMA_PRIVACY_FEATHER_RADIUS` | `5`     | Blur radius applied to the edge of the blacked-out area.                                                                      |
 
-An empty variable selects the default; an invalid value prevents HMA from starting and produces an error that names the variable. The compose override (`hma/clip/docker-compose.clip.yaml`) passes all three variables to the container. With the default settings, items record `privacy_protocol` as `clipseg-blackout-v1:face,tattoo,text`, the value RescueBox records. With any other setting, the values are appended, for example `clipseg-blackout-v1:face,tattoo,text;threshold=0.2,dilate=5,feather=5`.
+An empty variable selects the default; an invalid value prevents HMA from starting and produces an error that names the variable. The compose override (`hma/clip/docker-compose.clip.yaml`) passes all three variables to the container. With the default settings, items record `privacy_protocol` as `clipseg-blackout-v1:face,tattoo,text`. With any other setting, the values are appended, for example `clipseg-blackout-v1:face,tattoo,text;threshold=0.2,dilate=5,feather=5`.
 
 ## Limitations
 

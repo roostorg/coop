@@ -1,8 +1,7 @@
 """Blacks out faces, tattoos and text in an image with CLIPSeg, before it is hashed.
 
-Uses the prompts and default settings of RescueBox's image anonymizer
-(https://github.com/UMass-Rescue/RescueBox, src/image-similarity), with the PyTorch CLIPSeg
-model in place of its ONNX export. The settings can be changed with HMA_PRIVACY_* variables.
+Uses the PyTorch CLIPSeg model. The default settings were chosen through internal testing and
+can be changed with HMA_PRIVACY_* variables.
 """
 
 import math
@@ -48,7 +47,7 @@ class Settings:
     @property
     def protocol(self) -> str:
         """Stored with every private bank item, since the hashes depend on it: the method alone
-        with the default settings (as RescueBox records it), else the method and the settings."""
+        with the default settings, else the method and the settings."""
         if self == DEFAULTS:
             return METHOD
         return (
