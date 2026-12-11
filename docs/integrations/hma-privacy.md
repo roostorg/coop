@@ -10,7 +10,7 @@ Private hashing runs in the optional HMA image with CLIP (`hma/clip/`), and an o
 2. **Hashing.** The redacted image is hashed with every photo signal HMA has enabled (PDQ and CLIP), exactly as `/h/hash` hashes a photo.
 3. **Banking.** The hashes are added to the bank as one item. The item's metadata records the redaction settings under `privacy_protocol`, so you can see how each item was made.
 
-Images added to a private bank and images checked against it must both go through redaction, because a redacted image hashes differently from the original. A normally hashed image therefore does not match a private bank, and a privately hashed image does not match a plain bank.
+Images added to a private bank and images checked against it must both go through redaction, because a redacted image hashes differently from the original. So the two kinds of hash are kept apart: plain hashes are looked up only in plain banks and private hashes only in private banks, and an organization with both kinds of bank gets both hashes for each submitted image.
 
 If redaction fails, HMA answers with an error and hashes nothing. It never falls back to hashing the original image.
 

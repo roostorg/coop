@@ -1358,9 +1358,13 @@ export class HmaService {
     signalType: string,
     signal: string,
   ): Promise<{ matched: boolean; matchedBanks: string[] }> {
+    if (hmaBankIds.length === 0) {
+      return { matched: false, matchedBanks: [] };
+    }
     const matches: LookupResponse = await this.lookupContent({
       signal,
       signalType,
+      hmaBankIds,
     });
 
     const matchedBanks: string[] = [];

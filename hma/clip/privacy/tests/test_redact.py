@@ -92,14 +92,23 @@ class TestRedact:
     def test_any_mode_becomes_rgb(self, left_half_is_a_face, mode):
         assert redact.redact(Image.new(mode, (64, 64))).mode == "RGB"
 
-    def test_the_exif_orientation_is_applied_first(self, left_half_is_a_face):
+    def test_the_exif_orientation_is_applied_first(self, monkeypatch):
         # Stored wide, shown tall (orientation 6 turns it a quarter clockwise).
         image = Image.new("RGB", (200, 100), (255, 255, 255))
         exif = image.getexif()
         exif[0x0112] = 6
         stored = io.BytesIO()
         image.save(stored, "JPEG", exif=exif)
+        seen = []
+
+        def model(image):
+            seen.append(image.size)
+            return probabilities(face=(0.9, (0, 0, 176, 352)))
+
+        monkeypatch.setattr(redact, "label_probabilities", model)
+        # The model must see the image as shown, or the mask lands in the wrong place.
         assert redact.redact(Image.open(stored)).size == (100, 200)
+        assert seen == [(100, 200)]
 
     def test_a_failing_model_raises_instead_of_returning_the_image(self, monkeypatch):
         def broken(image):

@@ -106,10 +106,9 @@ export async function addHashesToImageFields({
             )
           : undefined,
       ]);
-      if (!hmaHashes) {
-        return { ...coercedFields, url, hashes: {} };
-      }
-      const { hashes, embeddings } = splitHashes(hmaHashes, clipEnabled);
+      // Each kind is kept on its own: a failed plain hash must not discard a
+      // private one, which private banks still need.
+      const { hashes, embeddings } = splitHashes(hmaHashes ?? {}, clipEnabled);
       const privateResult = privateHmaHashes
         ? splitHashes(privateHmaHashes, clipEnabled)
         : undefined;

@@ -492,6 +492,17 @@ describe('addHashesToImageFields with private banks', () => {
     });
   });
 
+  it('keeps the private hashes when plain hashing fails', async () => {
+    HMAHashBankService.hashContentFromUrl.mockRejectedValue(new Error('boom'));
+    const data = await run({ cover: { url: 'https://x.test/c.png' } });
+    expect(data.cover).toEqual({
+      url: 'https://x.test/c.png',
+      hashes: {},
+      privateHashes: { pdq: 'redacted' },
+      privateEmbeddings: { clip_float: PRIVATE_CLIP },
+    });
+  });
+
   it.each([
     [1, 'HMA rejected the image (4xx)', new HmaRequestError('rejected', 400)],
     [3, 'HMA failed (5xx)', new HmaRequestError('failed', 500)],

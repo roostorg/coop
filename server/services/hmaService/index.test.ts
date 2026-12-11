@@ -1396,6 +1396,35 @@ describe('HmaService', () => {
     });
   });
 
+  describe('checkImageMatchWithDetails', () => {
+    const BANKS = ['COOP_ORG1_A', 'COOP_ORG1_B'];
+
+    it("restricts the lookup to the given banks, so HMA does not search other orgs'", async () => {
+      const fetchHTTP = routeFetch({
+        'GET /m/lookup': ok({ COOP_ORG1_B: [{ bank_content_id: 1 }] }),
+      });
+      const result = await makeService(fetchHTTP).checkImageMatchWithDetails(
+        BANKS,
+        'pdq',
+        'abc',
+      );
+      const [call] = callsTo(fetchHTTP, 'get', '/m/lookup');
+      expect(new URL(call.url).searchParams.get('banks')).toBe(BANKS.join(','));
+      expect(result).toEqual({ matched: true, matchedBanks: ['COOP_ORG1_B'] });
+    });
+
+    it('asks HMA nothing when there are no banks to check', async () => {
+      const fetchHTTP = routeFetch({});
+      const result = await makeService(fetchHTTP).checkImageMatchWithDetails(
+        [],
+        'pdq',
+        'abc',
+      );
+      expect(fetchHTTP).not.toHaveBeenCalled();
+      expect(result).toEqual({ matched: false, matchedBanks: [] });
+    });
+  });
+
   describe('CLIP', () => {
     const HASH = 'ab'.repeat(2048);
     const BANKS = ['COOP_ORG1_A', 'COOP_ORG1_B'];

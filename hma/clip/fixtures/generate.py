@@ -1,7 +1,7 @@
 """Regenerates the fixture images. All but the tattoo photo are drawn from code, so they
 carry no third-party license and are identical on every run:
 
-  pip install pillow
+  pip install "pillow>=10.1"
   python3 hma/clip/fixtures/generate.py
 
 Used by docs/integrations/hma-clip.md and docs/integrations/hma-privacy.md.
