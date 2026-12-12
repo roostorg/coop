@@ -241,6 +241,7 @@ function renderMultiModelForm() {
         docsUrl: 'https://zentropi.ai/api',
         requiresConfig: true,
         configurationFields: [],
+        contextOptions: [],
         logoUrl: null,
         logoWithBackgroundUrl: null,
         modelCards: [
@@ -490,6 +491,7 @@ function renderOpenAiForm(apiKey: string, csamClassifierApiKey: string) {
         docsUrl: 'https://platform.openai.com/docs',
         requiresConfig: true,
         configurationFields: [],
+        contextOptions: [],
         logoUrl: null,
         logoWithBackgroundUrl: null,
         modelCards: [

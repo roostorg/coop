@@ -11,6 +11,7 @@ import type {
   SignalContextNeeds,
 } from '@roostorg/coop-types';
 
+import { getOwn, setOwn } from '../../utils/misc.js';
 import { DEFAULT_MAX_THREAD_MESSAGES } from '../signalContextService/limits.js';
 
 export const CONTEXT_SETTINGS_KEY = '__coopContext';
@@ -68,7 +69,7 @@ export function validateContextOptions(
   const raw = value as Record<string, unknown>;
   const result: Partial<Record<ContextKind, NormalizedContextOption>> = {};
   for (const kind of CONTEXT_KINDS) {
-    const option = raw[kind];
+    const option = getOwn(raw, kind);
     if (option == null) continue;
     const invalid = () =>
       new Error(
@@ -81,7 +82,7 @@ export function validateContextOptions(
       result.parent = { default: o.default };
       continue;
     }
-    const counts = PLATFORM_COUNTS[kind];
+    const counts = PLATFORM_COUNTS.thread;
     const rawLimit = o[counts.limitKey];
     const rawDefault = o[counts.defaultKey];
     if (rawLimit !== undefined && !isPositiveInteger(rawLimit)) {
@@ -94,11 +95,11 @@ export function validateContextOptions(
       rawDefault ?? counts.defaultMax,
       rawLimit ?? Infinity,
     );
-    result[kind] = {
+    setOwn(result, kind, {
       default: o.default,
       defaultMaxCount,
       ...(rawLimit !== undefined ? { maxCountLimit: rawLimit } : {}),
-    };
+    });
   }
   return Object.keys(result).length > 0 ? result : undefined;
 }
@@ -107,15 +108,19 @@ export function validateContextOptions(
 export function readOrgContextSettings(
   storedConfig: Readonly<Record<string, unknown>> | undefined,
 ): OrgContextSettings {
-  const raw = storedConfig?.[CONTEXT_SETTINGS_KEY];
+  const raw = getOwn(storedConfig, CONTEXT_SETTINGS_KEY);
   if (raw == null || typeof raw !== 'object' || Array.isArray(raw)) return {};
   const result: Partial<Record<ContextKind, OrgContextSetting>> = {};
   for (const kind of CONTEXT_KINDS) {
-    const setting = (raw as Record<string, unknown>)[kind];
+    const setting = getOwn(raw as Record<string, unknown>, kind);
     if (setting == null || typeof setting !== 'object') continue;
     const { mode, maxCount } = setting as Record<string, unknown>;
     if (mode !== 'default' && mode !== 'include' && mode !== 'off') continue;
-    result[kind] = isPositiveInteger(maxCount) ? { mode, maxCount } : { mode };
+    setOwn(
+      result,
+      kind,
+      isPositiveInteger(maxCount) ? { mode, maxCount } : { mode },
+    );
   }
   return result;
 }
@@ -136,16 +141,18 @@ export function sanitizeContextSettings(
 ): OrgContextSettings {
   const result: Partial<Record<ContextKind, OrgContextSetting>> = {};
   for (const { kind, mode, maxCount } of input) {
-    const option = options[kind];
+    const option = getOwn(options, kind);
     if (option == null) continue;
-    if (option.defaultMaxCount != null && isPositiveInteger(maxCount)) {
-      result[kind] = {
-        mode,
-        maxCount: Math.min(maxCount, option.maxCountLimit ?? maxCount),
-      };
-    } else {
-      result[kind] = { mode };
-    }
+    setOwn(
+      result,
+      kind,
+      option.defaultMaxCount != null && isPositiveInteger(maxCount)
+        ? {
+            mode,
+            maxCount: Math.min(maxCount, option.maxCountLimit ?? maxCount),
+          }
+        : { mode },
+    );
   }
   return result;
 }
@@ -196,9 +203,9 @@ export function describeContextOptions(
 ): ResolvedContextOption[] {
   if (options == null) return [];
   return CONTEXT_KINDS.flatMap((kind) => {
-    const option = options[kind];
+    const option = getOwn(options, kind);
     if (option == null) return [];
-    const setting = settings[kind];
+    const setting = getOwn(settings, kind);
     const mode = setting?.mode ?? 'default';
     // The plugin may have lowered its limit since the org saved a count.
     const maxCount =
