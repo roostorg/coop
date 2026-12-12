@@ -1,0 +1,28 @@
+server/services/integrationContextSettings/settings.ts
+  s_00830e7d6998dc::t_073ee46063c231 14
+  s_00830e7d6998dc::t_e588fccf5b761b 85
+  s_00830e7d6998dc::t_24d34487e3a485 144,146-149,154-155
+  s_00830e7d6998dc::t_f0573b0a94f94f 150-153
+  s_00830e7d6998dc::t_e8ca86e5eba5b1 72
+  s_00830e7d6998dc::t_c34ddc189baa7d 98,102
+  s_00830e7d6998dc::t_621657586c3d29 111,115,119-123
+  s_00830e7d6998dc::t_a7c73cb6bbdf3e 206,208
+client/src/webpages/dashboard/integrations/IntegrationConfigForm.test.tsx
+  s_00830e7d6998dc::t_b1ca8a2c1e160f 244,494
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "762073beab958f48d04dd65480037b00a74f96ff",
+  "prompts": {},
+  "sessions": {
+    "s_00830e7d6998dc": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "cfd3d02d-9f8c-491c-a26c-4722e60456eb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Juan Mrad <juansmrad@gmail.com>"
+    }
+  }
+}
