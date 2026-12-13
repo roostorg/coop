@@ -1,0 +1,22 @@
+server/services/integrationContextSettings/settings.ts
+  s_00830e7d6998dc::t_9b2ac94909146f 180
+client/src/webpages/dashboard/integrations/IntegrationConfigForm.test.tsx
+  s_00830e7d6998dc::t_936db51a2f882e 501-502
+  s_00830e7d6998dc::t_f6c29cac601247 247-248
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "39814090b66680c0a41ead8ae1f0b7f04b38ccba",
+  "prompts": {},
+  "sessions": {
+    "s_00830e7d6998dc": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "cfd3d02d-9f8c-491c-a26c-4722e60456eb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Juan Mrad <juansmrad@gmail.com>"
+    }
+  }
+}
