@@ -244,6 +244,8 @@ function renderMultiModelForm() {
         requiresConfig: true,
         configurationFields: [],
         contextOptions: [],
+        supportsCatalogRefresh: false,
+        catalogStatus: null,
         logoUrl: null,
         logoWithBackgroundUrl: null,
         modelCards: [
@@ -496,6 +498,8 @@ function renderOpenAiForm(apiKey: string, csamClassifierApiKey: string) {
         requiresConfig: true,
         configurationFields: [],
         contextOptions: [],
+        supportsCatalogRefresh: false,
+        catalogStatus: null,
         logoUrl: null,
         logoWithBackgroundUrl: null,
         modelCards: [

@@ -177,7 +177,7 @@ export function buildStoredPluginConfig(opts: {
   const catalogSettings =
     opts.catalogRefreshInterval !== undefined
       ? { refreshInterval: opts.catalogRefreshInterval }
-      : existingConfig?.[CATALOG_SETTINGS_KEY];
+      : getOwn(existingConfig, CATALOG_SETTINGS_KEY);
   return {
     ...withoutContextSettings(credential),
     ...(contextOptions != null
