@@ -55,6 +55,7 @@ docs/integrations/custom.md
   s_00830e7d6998dc::t_7dc786dd0fb623 152
   s_00830e7d6998dc::t_295c30903bad6f 165-166
   s_00830e7d6998dc::t_54b051b763eb71 167-169
+  s_00830e7d6998dc::t_0d4e2dcc742cca 170
 server/services/signalContextService/limits.ts
   s_9fec762e193d5b::t_c8dee0c8494b18 1
 server/condition_evaluator/leafCondition.test.ts
@@ -108,6 +109,7 @@ server/services/integrationContextSettings/settings.ts
   s_00830e7d6998dc::t_60656b5c2dac6e 28
   s_00830e7d6998dc::t_0f841b76531a1e 100,103-105
   s_00830e7d6998dc::t_da3d549d17943b 201-205
+  s_00830e7d6998dc::t_0d4e2dcc742cca 17-19,173,177-194
 server/services/integrationRegistry/integrationManifests.ts
   s_9fec762e193d5b::t_3ff385668ef701 16,18,43-44
 client/src/webpages/dashboard/integrations/IntegrationConfigForm.test.tsx
@@ -133,9 +135,11 @@ server/services/integrationContextSettings/settings.test.ts
   s_00830e7d6998dc::t_22ef999e35343e 2-4
   s_00830e7d6998dc::t_cd183e229282fe 16-33
   s_00830e7d6998dc::t_0e6b81d8d7398a 1,34
+  s_00830e7d6998dc::t_0d4e2dcc742cca 207-243
 server/graphql/datasources/IntegrationApi.ts
   s_9fec762e193d5b::t_3ff385668ef701 6-7,9-10,185-186,195,199
   s_00830e7d6998dc::t_9d4ba76810fa65 259
+  s_00830e7d6998dc::t_0d4e2dcc742cca 8,175-178,187-194
 server/graphql/resolvers.ts
   s_9fec762e193d5b::t_3ff385668ef701 27,287
   s_00830e7d6998dc::t_b14570eba05f8f 26,286
@@ -143,6 +147,7 @@ client/src/webpages/dashboard/integrations/IntegrationConfigForm.tsx
   s_9fec762e193d5b::t_3ff385668ef701 34-36,103-111,352-354,447-453,502,525-535,525,529-535,538-539,544,625-638,643,793-800,827-834
   s_00830e7d6998dc::t_09c76b118369e2 536-537,540-543
   s_00830e7d6998dc::t_b14570eba05f8f 31-32,101-102,112-126,355-357,375-382,454-456,526-528,639-642,801-813,835-847
+  s_00830e7d6998dc::t_0d4e2dcc742cca 21
 server/services/integrationRegistry/loadPlugins.ts
   s_9fec762e193d5b::t_3ff385668ef701 19,337
   s_00830e7d6998dc::t_b60f6ded3dc85a 13,30,240-247,345
@@ -228,6 +233,7 @@ server/services/signalsService/signalsServiceTypes.ts
 server/graphql/modules/integrationCatalog.ts
   s_00830e7d6998dc::t_b14570eba05f8f 1-113
   s_00830e7d6998dc::t_e2eb26699416bc 114-116
+  s_00830e7d6998dc::t_0d4e2dcc742cca 117-145
 client/src/webpages/dashboard/integrations/IntegrationCatalogSection.test.tsx
   s_00830e7d6998dc::t_b14570eba05f8f 1-233
 client/src/webpages/dashboard/integrations/integrationCatalogCache.test.ts
@@ -236,6 +242,7 @@ client/src/webpages/dashboard/integrations/IntegrationCatalogSection.tsx
   s_00830e7d6998dc::t_734ad148b0c77c 3
   s_00830e7d6998dc::t_b14570eba05f8f 1-2,4-213
   s_00830e7d6998dc::t_bff5c4f2d7622d 214-216
+  s_00830e7d6998dc::t_0d4e2dcc742cca 217-259
 client/src/webpages/dashboard/integrations/integrationCatalogCache.ts
   s_00830e7d6998dc::t_b14570eba05f8f 1-15
 server/graphql/modules/integration.resolver.test.ts
@@ -245,6 +252,7 @@ server/graphql/modules/integration.resolver.test.ts
   s_00830e7d6998dc::t_d33037077b28a6 304-306
   s_00830e7d6998dc::t_d7e8f3725b9907 308
   s_00830e7d6998dc::t_5f003d8bfe477f 310
+  s_00830e7d6998dc::t_0d4e2dcc742cca 269-285,293-299
 ---
 {
   "schema_version": "authorship/3.0.0",
