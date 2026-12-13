@@ -2,6 +2,7 @@ import type { SignalContextNeeds } from '@roostorg/coop-types';
 
 import { type Dependencies } from '../../iocContainer/index.js';
 import { inject } from '../../iocContainer/utils.js';
+import { getOwn } from '../../utils/misc.js';
 import { getIntegrationRegistry } from '../integrationRegistry/index.js';
 import {
   CATALOG_REFRESH_INTERVALS,
@@ -73,7 +74,7 @@ class IntegrationContextSettingsService {
       orgId,
       integrationId,
     );
-    return CATALOG_REFRESH_INTERVALS[catalogRefreshInterval];
+    return getOwn(CATALOG_REFRESH_INTERVALS, catalogRefreshInterval) ?? null;
   }
 
   invalidate(orgId: string, integrationId: string) {

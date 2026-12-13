@@ -114,8 +114,7 @@ function isJsonObject(value: unknown): boolean {
   }
   try {
     return (
-      Buffer.byteLength(jsonStringify(value), 'utf8') <=
-      MAX_METADATA_BYTES
+      Buffer.byteLength(jsonStringify(value), 'utf8') <= MAX_METADATA_BYTES
     );
   } catch {
     return false;

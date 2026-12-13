@@ -1,6 +1,7 @@
 import type { CatalogSignalEntry } from '@roostorg/coop-types';
 
 import { CoopError, ErrorType } from '../../../utils/errors.js';
+import { getOwn } from '../../../utils/misc.js';
 import { withoutContextSettings } from '../../integrationContextSettings/settings.js';
 import type { PluginEntry } from '../../integrationRegistry/loadPlugins.js';
 import type { SignalAuthService } from '../../signalAuthService/index.js';
@@ -440,10 +441,11 @@ export class PluginCatalogStore {
     );
     for (const id of ids) {
       if (this.builtInIds.has(id)) collisions.add(id);
+      const staticSignal = getOwn(this.staticSignals, id);
       if (
         !ownStaticIds.has(id) &&
-        Object.hasOwn(this.staticSignals, id) &&
-        this.staticSignals[id].integration !== integrationId
+        staticSignal &&
+        staticSignal.integration !== integrationId
       )
         collisions.add(id);
     }

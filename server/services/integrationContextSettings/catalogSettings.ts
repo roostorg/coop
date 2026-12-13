@@ -1,3 +1,5 @@
+import { getOwn } from '../../utils/misc.js';
+
 /**
  * How often Coop refreshes an org's plugin signal catalog in the background.
  * Stored in the integration's config JSON under CATALOG_SETTINGS_KEY and never
@@ -31,7 +33,7 @@ export function isCatalogRefreshInterval(
 export function readCatalogRefreshInterval(
   storedConfig: Readonly<Record<string, unknown>> | undefined,
 ): CatalogRefreshInterval {
-  const raw = storedConfig?.[CATALOG_SETTINGS_KEY];
+  const raw = getOwn(storedConfig, CATALOG_SETTINGS_KEY);
   const interval =
     raw != null && typeof raw === 'object' && !Array.isArray(raw)
       ? (raw as Record<string, unknown>).refreshInterval
