@@ -194,8 +194,9 @@ export interface HmaVideoClient {
   }) => Promise<LookupResponse>;
 }
 
-// Frame selection can take minutes for a long video.
-const videoTimeoutMs = () => safeGetEnvInt('HMA_VIDEO_TIMEOUT_MS', 5 * 60_000);
+// Frame selection can take minutes for a long video. 30 s past HMA's own deadline
+// (HMA_VIDEO_DEADLINE_SECONDS, 300), so HMA's final answer arrives before Coop gives up.
+const videoTimeoutMs = () => safeGetEnvInt('HMA_VIDEO_TIMEOUT_MS', 330_000);
 
 // Videos HMA works on at once for this Coop process, across all rules and items;
 // the rest wait. Each one keeps HMA's CPU busy, so more at once mostly adds

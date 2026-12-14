@@ -24,23 +24,23 @@ Banking works the same way in reverse: each key frame of a banked video is its o
 
 On HMA (the `hma` service), all optional:
 
-| Variable                          | Default    | What it does                                                                                                                                                                                                                                           |
-| --------------------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `HMA_VIDEO_MAX_BYTES`             | 104857600  | Largest video HMA downloads or accepts, in bytes (100 MiB). Larger ones are refused.                                                                                                                                                                   |
-| `HMA_VIDEO_MAX_FRAMES`            | none       | Keep at most this many frames per video, spread evenly over its distinct content. Without it, every distinct frame is kept.                                                                                                                            |
-| `HMA_VIDEO_SCENE_DETECTOR`        | `adaptive` | How scene cuts are found: `adaptive`, `content`, or `none` (sample evenly).                                                                                                                                                                            |
-| `HMA_VIDEO_MAX_FRAME_GAP_SECONDS` | 1          | Longest gap between candidate frames within a scene.                                                                                                                                                                                                   |
-| `HMA_VIDEO_DEADLINE_SECONDS`      | 300        | Longest HMA works on one video (download and frame selection), checked between steps. Keep it at or below Coop's `HMA_VIDEO_TIMEOUT_MS` / 1000 (both default to 5 minutes), so HMA stops when Coop stops waiting.                                      |
-| Other `HMA_VIDEO_*`               | measured   | Scene, junk and duplicate thresholds, listed in `hma/clip/video/`. The defaults come from the [evaluation](https://github.com/UMass-Rescue/2025-project-roost-evaluation/blob/main/hma/video/docs/FRAME_SELECTION.md); change them only with a reason. |
+| Variable                          | Default    | What it does                                                                                                                                                                                                                                                                                               |
+| --------------------------------- | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HMA_VIDEO_MAX_BYTES`             | 104857600  | Largest video HMA downloads or accepts, in bytes (100 MiB). Larger ones are refused.                                                                                                                                                                                                                       |
+| `HMA_VIDEO_MAX_FRAMES`            | none       | Keep at most this many frames per video, spread evenly over its distinct content. Without it, every distinct frame is kept.                                                                                                                                                                                |
+| `HMA_VIDEO_SCENE_DETECTOR`        | `adaptive` | How scene cuts are found: `adaptive`, `content`, or `none` (sample evenly).                                                                                                                                                                                                                                |
+| `HMA_VIDEO_MAX_FRAME_GAP_SECONDS` | 1          | Longest gap between candidate frames within a scene.                                                                                                                                                                                                                                                       |
+| `HMA_VIDEO_DEADLINE_SECONDS`      | 300        | Longest HMA works on one video (download and frame selection), checked between steps. Past it, HMA answers 422 once it has the video (Coop does not retry) and 504 while still downloading (Coop retries). Keep it below Coop's `HMA_VIDEO_TIMEOUT_MS` / 1000 with some margin, so Coop gets HMA's answer. |
+| Other `HMA_VIDEO_*`               | measured   | Scene, junk and duplicate thresholds, listed in `hma/clip/video/`. The defaults come from the [evaluation](https://github.com/UMass-Rescue/2025-project-roost-evaluation/blob/main/hma/video/docs/FRAME_SELECTION.md); change them only with a reason.                                                     |
 
 `hma/clip/docker-compose.clip.yaml` passes `HMA_VIDEO_MAX_BYTES` and `HMA_VIDEO_MAX_FRAMES` through from your shell. `HMA_ALLOWED_HOSTNAMES` applies to video URLs too, and for videos it is checked again on every redirect.
 
 On Coop, in `server/.env`:
 
-| Variable                | Default | What it does                                                                                                                            |
-| ----------------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `HMA_VIDEO_TIMEOUT_MS`  | 300000  | How long Coop waits for HMA to select a video's frames (or bank a video) before giving up, in ms, counted from when HMA gets the video. |
-| `HMA_VIDEO_CONCURRENCY` | 2       | Videos this Coop server sends to HMA at once, across all rules and items; the rest wait their turn. See below.                          |
+| Variable                | Default | What it does                                                                                                                                                                                                                                |
+| ----------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HMA_VIDEO_TIMEOUT_MS`  | 330000  | How long Coop waits for HMA to select a video's frames (or bank a video) before giving up, in ms, counted from when HMA gets the video. 30 s more than HMA's deadline, so a video that is too slow fails for good instead of being retried. |
+| `HMA_VIDEO_CONCURRENCY` | 2       | Videos this Coop server sends to HMA at once, across all rules and items; the rest wait their turn. See below.                                                                                                                              |
 
 ### How many videos at once
 
@@ -62,7 +62,7 @@ A good value is about one per three CPU cores of HMA; the default of 2 suits a s
 
 Things to know:
 
-- **No match scores 0,** and so does a video whose frames are all junk. A video HMA cannot use (not a video, missing at its URL, an unsafe URL, over the size limit) is an error for that condition, with HMA's reason, and is not retried. Failures that may pass, such as the video's server being down, a timeout, or HMA's deadline, are retried by the rule engine.
+- **No match scores 0,** and so does a video whose frames are all junk. A video HMA cannot use (not a video, missing at its URL, an unsafe URL, over the size limit, or too slow to process within HMA's deadline) is an error for that condition, with HMA's reason, and is not retried. Failures that may pass, such as the video's server being down or slow, are retried by the rule engine.
 - **A field with several videos passes if any of them passes,** and the details show the first video that did. Each video is checked, so it costs one check per video.
 - **Only Video fields can use it.** Media fields that hold videos cannot yet be used by any image or video signal.
 - **Flat graphics may lose frames.** The junk filter was tuned on camera footage, so cartoons, slides and screen recordings can have frames dropped as "colour bars".

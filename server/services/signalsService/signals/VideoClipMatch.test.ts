@@ -253,32 +253,40 @@ describe('VideoClipMatchSignal', () => {
       );
     });
 
-    it("is a permanent error, with HMA's reason, when HMA refuses the video", async () => {
-      const { signal } = makeSignal({
-        selectVideoFrames: vi
-          .fn()
-          .mockRejectedValue(
-            new HmaRequestError('The file is not a readable video', 400),
-          ),
-      });
-      await expect(
-        signal.run(makeInput({ url: URL }, [videoBank])),
-      ).rejects.toMatchObject({
-        name: 'SignalPermanentError',
-        title: 'HMA could not use this video',
-        detail: 'The file is not a readable video: status=400',
-      });
-    });
+    it.each([
+      ['The file is not a readable video', 400],
+      ['Video too large', 413],
+      ['The video took longer than HMA_VIDEO_DEADLINE_SECONDS', 422],
+    ])(
+      "is a permanent error, with HMA's reason, for %s (%d)",
+      async (message, status) => {
+        const { signal } = makeSignal({
+          selectVideoFrames: vi
+            .fn()
+            .mockRejectedValue(new HmaRequestError(message, status)),
+        });
+        await expect(
+          signal.run(makeInput({ url: URL }, [videoBank])),
+        ).rejects.toMatchObject({
+          name: 'SignalPermanentError',
+          title: 'HMA could not use this video',
+          detail: `${message}: status=${status}`,
+        });
+      },
+    );
 
-    it('passes other HMA failures on, so the engine can retry them', async () => {
-      const failure = new HmaRequestError('Failed to select video frames', 503);
-      const { signal } = makeSignal({
-        selectVideoFrames: vi.fn().mockRejectedValue(failure),
-      });
-      await expect(
-        signal.run(makeInput({ url: URL }, [videoBank])),
-      ).rejects.toBe(failure);
-    });
+    it.each([502, 503, 504])(
+      'passes other HMA failures (%d) on, so the engine can retry them',
+      async (status) => {
+        const failure = new HmaRequestError('Failed to fetch URL', status);
+        const { signal } = makeSignal({
+          selectVideoFrames: vi.fn().mockRejectedValue(failure),
+        });
+        await expect(
+          signal.run(makeInput({ url: URL }, [videoBank])),
+        ).rejects.toBe(failure);
+      },
+    );
   });
 
   describe('getDisabledInfo', () => {

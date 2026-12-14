@@ -279,7 +279,7 @@ describe('selectVideoFrames', () => {
     expect(new URL(request.url).searchParams.get('url')).toBe(
       'https://videos.example/a b.mp4',
     );
-    expect(request.timeoutMs).toBe(5 * 60_000);
+    expect(request.timeoutMs).toBe(330_000);
   });
 
   it('takes its timeout from HMA_VIDEO_TIMEOUT_MS', async () => {
@@ -297,7 +297,7 @@ describe('selectVideoFrames', () => {
     try {
       const { client, fetchHTTP } = fakeHma({ '/v/frames': ok(BODY) });
       await selectVideoFrames(client, 'https://v.example/a');
-      expect(requestsTo(fetchHTTP, '/v/frames')[0].timeoutMs).toBe(5 * 60_000);
+      expect(requestsTo(fetchHTTP, '/v/frames')[0].timeoutMs).toBe(330_000);
     } finally {
       consoleError.mockRestore();
     }
@@ -525,7 +525,7 @@ describe('addVideoToBank', () => {
     expect(new URL(request.url).searchParams.get('file_name')).toBe(
       'clip one.mp4',
     );
-    expect(request.timeoutMs).toBe(5 * 60_000);
+    expect(request.timeoutMs).toBe(330_000);
     const uploaded = request.body.get('video') as File;
     expect(uploaded.name).toBe('clip one.mp4');
     expect(await uploaded.text()).toBe('video bytes');

@@ -246,9 +246,12 @@ class TestUrl:
 
 
 class TestDeadline:
-    def test_selection_past_the_deadline_stops(self, client, three_scenes, monkeypatch):
+    def test_selection_past_the_deadline_is_final(self, client, three_scenes, monkeypatch):
+        # 422, not 504: the same video would take as long again, so Coop does not retry it
         monkeypatch.setenv("HMA_VIDEO_DEADLINE_SECONDS", "0.000001")
-        assert upload(client, three_scenes).status_code == 504
+        response = upload(client, three_scenes)
+        assert response.status_code == 422
+        assert "HMA_VIDEO_DEADLINE_SECONDS" in response.get_json()["message"]
 
 
 def test_to_clip_float_is_little_endian_float32_hex():
@@ -384,7 +387,7 @@ class TestBank:
             return add(*args)
 
         monkeypatch.setattr(routes, "add_frame", add_then_run_late)
-        assert bank_upload(client, three_scenes).status_code == 504
+        assert bank_upload(client, three_scenes).status_code == 422
         assert banks.items == {}
 
     def test_needs_a_video(self, client, banks):

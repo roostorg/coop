@@ -38,7 +38,7 @@ export interface VideoClipMatchDetails {
   };
 }
 
-// HMA refused the video itself (bad URL or file, too large), so retrying cannot help.
+// HMA refused the video (bad URL or file, too large, too slow to process), so retrying cannot help.
 const REJECTED_VIDEO_STATUSES = [400, 413, 422];
 
 function describeBestMatch(

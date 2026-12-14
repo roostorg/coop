@@ -33,7 +33,7 @@ from .settings import env_value
 DEFAULT_MAX_BYTES = 100 * 1024 * 1024
 MAX_REDIRECTS = 5
 FETCH_TIMEOUT_SECONDS = 30  # per connection attempt and per read, as HMA uses for images
-# Overall time for one request; Coop stops waiting after HMA_VIDEO_TIMEOUT_MS (5 min).
+# Overall time for one request; Coop waits a little longer (HMA_VIDEO_TIMEOUT_MS, 5.5 min).
 DEFAULT_DEADLINE_SECONDS = 300
 CHUNK_BYTES = 64 * 1024
 
@@ -63,9 +63,11 @@ def request_deadline() -> float:
     return time.monotonic() + env_value("HMA_VIDEO_DEADLINE_SECONDS", DEFAULT_DEADLINE_SECONDS)
 
 
-def check_deadline(deadline: float) -> None:
+def check_deadline(deadline: float, status: int = 504) -> None:
+    """504 while downloading, as a slow server may be faster on a retry; 422 once HMA has the
+    video, as processing the same video again takes as long."""
     if time.monotonic() > deadline:
-        abort(504, "The video took longer than HMA_VIDEO_DEADLINE_SECONDS")
+        abort(status, "The video took longer than HMA_VIDEO_DEADLINE_SECONDS")
 
 
 def clip_embed(images: t.Sequence[np.ndarray]) -> t.List[np.ndarray]:
@@ -104,7 +106,7 @@ def select_frames(path: str, deadline: float) -> VideoFrames:
         # The error names the temporary file, which means nothing to the caller.
         abort(400, "The file is not a readable video")
     except DeadlineExceeded:
-        abort(504, "The video took longer than HMA_VIDEO_DEADLINE_SECONDS")
+        abort(422, "The video took longer than HMA_VIDEO_DEADLINE_SECONDS")
     # Counts only: the URL and the content are not logged.
     current_app.logger.info("video frames: %s", result.report.summary())
     return result
@@ -246,7 +248,7 @@ def bank_video(bank_name: str):
     added: t.List[t.Tuple[int, t.Any]] = []
     try:
         for frame in result.frames:
-            check_deadline(deadline)
+            check_deadline(deadline, 422)
             frame_json = {"frame_index": frame.index, "seconds": round(frame.seconds, 3)}
             if file_name:
                 frame_json["file_name"] = file_name
