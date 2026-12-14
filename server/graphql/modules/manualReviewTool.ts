@@ -1097,34 +1097,19 @@ const typeDefs = /* GraphQL */ `
     updateManualReviewQueue(
       input: UpdateManualReviewQueueInput!
     ): UpdateManualReviewQueueQueueResponse!
-      @requiresPermissions(
-        anyOf: [EDIT_MRT_QUEUES]
-        message: "User does not have permission to edit MRT queues"
-      )
+      @requiresPermissions(anyOf: [EDIT_MRT_QUEUES])
     deleteManualReviewQueue(id: ID!): Boolean!
-      @requiresPermissions(
-        anyOf: [EDIT_MRT_QUEUES]
-        message: "User does not have permission to edit MRT queues"
-      )
+      @requiresPermissions(anyOf: [EDIT_MRT_QUEUES])
     addAccessibleQueuesToUser(
       input: AddAccessibleQueuesToUserInput!
     ): AddAccessibleQueuesToUserResponse!
-      @requiresPermissions(
-        anyOf: [EDIT_MRT_QUEUES]
-        message: "User does not have permission to edit MRT queues"
-      )
+      @requiresPermissions(anyOf: [EDIT_MRT_QUEUES])
     removeAccessibleQueuesToUser(
       input: RemoveAccessibleQueuesToUserInput!
     ): RemoveAccessibleQueuesToUserResponse!
-      @requiresPermissions(
-        anyOf: [EDIT_MRT_QUEUES]
-        message: "User does not have permission to edit MRT queues"
-      )
+      @requiresPermissions(anyOf: [EDIT_MRT_QUEUES])
     deleteAllJobsFromQueue(queueId: ID!): DeleteAllJobsFromQueueResponse!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "Only org admins can delete all jobs from a queue"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     """
     Strips every entry sent by the given reporter from the report history of
     every pending MRT job in the caller's org. If a job's history becomes
@@ -1135,10 +1120,7 @@ const typeDefs = /* GraphQL */ `
     invalidateReportsFromReporter(
       input: InvalidateReportsFromReporterInput!
     ): InvalidateReportsFromReporterSuccessResponse!
-      @requiresPermissions(
-        anyOf: [EDIT_MRT_QUEUES]
-        message: "User does not have permission to invalidate reports"
-      )
+      @requiresPermissions(anyOf: [EDIT_MRT_QUEUES])
     createManualReviewJobComment(
       input: CreateManualReviewJobCommentInput!
     ): AddManualReviewJobCommentResponse! @requiresPermissions(anyOf: [])
@@ -1150,11 +1132,7 @@ const typeDefs = /* GraphQL */ `
       @requiresPermissions(anyOf: [])
     setJobPriorityWeights(
       input: SetJobPriorityWeightsInput!
-    ): SetJobPriorityWeightsResponse!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to manage org settings"
-      )
+    ): SetJobPriorityWeightsResponse! @requiresPermissions(anyOf: [MANAGE_ORG])
   }
 `;
 

@@ -7787,7 +7787,6 @@ export type GQLPublicResolverDirectiveResolver<
 
 export type GQLRequiresPermissionsDirectiveArgs = {
   anyOf: ReadonlyArray<GQLUserPermission>;
-  message?: Maybe<Scalars['String']['input']>;
 };
 
 export type GQLRequiresPermissionsDirectiveResolver<

@@ -15,44 +15,27 @@ import {
 const typeDefs = /* GraphQL */ `
   type Query {
     ncmecReportById(reportId: ID!): NCMECReport
-      @requiresPermissions(
-        anyOf: [VIEW_CHILD_SAFETY_DATA]
-        message: "VIEW_CHILD_SAFETY_DATA permission required to view NCMEC data."
-      )
+      @requiresPermissions(anyOf: [VIEW_CHILD_SAFETY_DATA])
     ncmecThreads(
       userId: ItemIdentifierInput!
       reportedMessages: [ItemIdentifierInput!]!
     ): [ThreadWithMessagesAndIpAddress!]!
       @deprecated(reason: "Not supported. Always returns an empty list.")
-      @requiresPermissions(
-        anyOf: [VIEW_CHILD_SAFETY_DATA]
-        message: "VIEW_CHILD_SAFETY_DATA permission required to view NCMEC data."
-      )
-    ncmecOrgSettings: NcmecOrgSettings
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to view NCMEC settings"
-      )
+      @requiresPermissions(anyOf: [VIEW_CHILD_SAFETY_DATA])
+    ncmecOrgSettings: NcmecOrgSettings @requiresPermissions(anyOf: [MANAGE_ORG])
   }
 
   type Mutation {
     updateNcmecOrgSettings(
       input: NcmecOrgSettingsInput!
-    ): UpdateNcmecOrgSettingsResponse!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to update NCMEC settings"
-      )
+    ): UpdateNcmecOrgSettingsResponse! @requiresPermissions(anyOf: [MANAGE_ORG])
     """
     Retries a previously-failed NCMEC submission. Org-scoped: callers can only
     retry decisions that belong to their own org. Returns success on a fresh
     successful submission, or an error with a user-safe summary on failure.
     """
     retryNcmecSubmission(decisionId: ID!): RetryNcmecSubmissionResponse!
-      @requiresPermissions(
-        anyOf: [VIEW_CHILD_SAFETY_DATA]
-        message: "VIEW_CHILD_SAFETY_DATA permission required to retry NCMEC submissions."
-      )
+      @requiresPermissions(anyOf: [VIEW_CHILD_SAFETY_DATA])
   }
 
   enum NcmecInternetDetailType {

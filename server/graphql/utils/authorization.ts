@@ -27,8 +27,8 @@ function authSchemaWrapper(
   const isPublic = Boolean(
     getDirective(schema, fieldConfig, 'publicResolver')?.length,
   );
-  const policy = getDirective(schema, fieldConfig, 'requiresPermissions')?.[0];
-  const anyOf = policy?.anyOf as readonly UserPermission[] | undefined;
+  const anyOf = getDirective(schema, fieldConfig, 'requiresPermissions')?.[0]
+    ?.anyOf as readonly UserPermission[] | undefined;
 
   if (isPublic === (anyOf !== undefined)) {
     throw new Error(
@@ -50,12 +50,7 @@ function authSchemaWrapper(
       if (anyOf.length > 0) {
         const granted = user.getPermissions();
         if (!anyOf.some((permission) => granted.includes(permission))) {
-          throw forbiddenError(
-            policy?.message ??
-              (anyOf.length === 1
-                ? `${anyOf[0]} permission required.`
-                : `Requires one of: ${anyOf.join(', ')}.`),
-          );
+          throw forbiddenError(`Requires ${anyOf.join(' or ')}.`);
         }
       }
       return originalResolver(source, args, context, info);

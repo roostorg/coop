@@ -463,10 +463,7 @@ const typeDefs = /* GraphQL */ `
   # Root operations require authentication. A non-empty list requires at least
   # one listed permission.
   # Keep resource-specific checks in the resolver or service.
-  directive @requiresPermissions(
-    anyOf: [UserPermission!]!
-    message: String
-  ) on FIELD_DEFINITION
+  directive @requiresPermissions(anyOf: [UserPermission!]!) on FIELD_DEFINITION
 
   type PasswordRequirements {
     minLength: Int!
@@ -488,31 +485,13 @@ const typeDefs = /* GraphQL */ `
     sendPasswordReset(input: SendPasswordResetInput!): Boolean! @publicResolver
     resetPassword(input: ResetPasswordInput!): Boolean! @publicResolver
     generatePasswordResetToken(userId: ID!): String
-      @requiresPermissions(
-        anyOf: [MANAGE_USERS]
-        message: "User does not have permission to generate password reset tokens"
-      )
+      @requiresPermissions(anyOf: [MANAGE_USERS])
     updateRole(input: UpdateRoleInput!): Boolean @requiresPermissions(anyOf: [])
     inviteUser(input: InviteUserInput!): String
-      @requiresPermissions(
-        anyOf: [MANAGE_USERS]
-        message: "User does not have permission to invite users"
-      )
-    deleteInvite(id: ID!): Boolean
-      @requiresPermissions(
-        anyOf: [MANAGE_USERS]
-        message: "User does not have permission to delete invites"
-      )
-    approveUser(id: ID!): Boolean
-      @requiresPermissions(
-        anyOf: [MANAGE_USERS]
-        message: "User does not have permission to approve users"
-      )
-    rejectUser(id: ID!): Boolean
-      @requiresPermissions(
-        anyOf: [MANAGE_USERS]
-        message: "User does not have permission to reject users"
-      )
+      @requiresPermissions(anyOf: [MANAGE_USERS])
+    deleteInvite(id: ID!): Boolean @requiresPermissions(anyOf: [MANAGE_USERS])
+    approveUser(id: ID!): Boolean @requiresPermissions(anyOf: [MANAGE_USERS])
+    rejectUser(id: ID!): Boolean @requiresPermissions(anyOf: [MANAGE_USERS])
   }
 `;
 
