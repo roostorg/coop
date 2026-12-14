@@ -9,6 +9,7 @@ import { FormData } from 'undici';
 
 import type { Dependencies } from '../../iocContainer/index.js';
 import { safeGetEnvInt } from '../../iocContainer/utils.js';
+import { cached } from '../../utils/caching.js';
 import { getOwn } from '../../utils/misc.js';
 import { CLIP_MAX_DISTANCE, isClipEmbedding, parseDistance } from './clip.js';
 import { HmaRequestError } from './errors.js';
@@ -104,9 +105,9 @@ export function bankItemFromMetadata(
 
 // Float sums can differ in the last bit, so closer scores count as a tie.
 const SCORE_TOLERANCE = 1e-9;
-
 // The image signal's scale; a banked image or a long match cannot score more.
 const MAX_SCORE = 1;
+
 function itemKey(bank: string, item: MatchedItem) {
   return item.type === 'video'
     ? `${bank}\u0000video\u0000${item.contentId}`
@@ -188,15 +189,24 @@ export function rankVideoMatches(
     .map(({ match }) => match);
 }
 
-/** The HMA service's client, passed in by HmaService. */
-export interface HmaVideoClient {
+/** Where HMA is, and how to reach it. */
+export interface HmaConnection {
   fetchHTTP: Dependencies['fetchHTTP'];
   hmaServiceUrl: string;
+}
+
+/** The HMA service's client, passed in by HmaService. */
+export interface HmaVideoClient extends HmaConnection {
   lookupContent: (options: {
     signal: string;
     signalType: string;
     hmaBankIds: string[];
   }) => Promise<LookupResponse>;
+  /** A bank item's place in its video (see readBankItem), possibly cached. */
+  bankItem: (
+    bankName: string,
+    bankContentId: number,
+  ) => Promise<BankItem | undefined>;
 }
 
 // Frame selection can take minutes for a long video. 30 s past HMA's own deadline
@@ -338,9 +348,9 @@ export async function findVideoMatches(
   await Promise.all(
     [...distinct].map(async ([key, { bank, bankContentId }]) =>
       limit(async () => {
-        const content = await getBankContent(hma, bank, bankContentId);
-        if (content !== undefined) {
-          items.set(key, bankItemFromMetadata(bankContentId, content.metadata));
+        const item = await hma.bankItem(bank, bankContentId);
+        if (item !== undefined) {
+          items.set(key, item);
         }
       }),
     ),
@@ -351,9 +361,53 @@ export async function findVideoMatches(
   );
 }
 
+/** A bank item's place in its video, or undefined if it was deleted. */
+export async function readBankItem(
+  hma: HmaConnection,
+  bankName: string,
+  bankContentId: number,
+): Promise<BankItem | undefined> {
+  const content = await getBankContent(hma, bankName, bankContentId);
+  return content === undefined
+    ? undefined
+    : bankItemFromMetadata(bankContentId, content.metadata);
+}
+
+class MissingBankItem extends Error {}
+
+/**
+ * readBankItem, cached for this process: banked frames' metadata never
+ * changes, and ids are not reused. Missing items and errors are not cached.
+ */
+export function cachedBankItemReader(hma: HmaConnection) {
+  const read = cached<readonly [string, number], BankItem>({
+    producer: async ([bankName, bankContentId]) => {
+      const item = await readBankItem(hma, bankName, bankContentId);
+      if (item === undefined) {
+        throw new MissingBankItem();
+      }
+      return item;
+    },
+    directives: { freshUntilAge: 60 * 60 },
+    numItemsLimit: 10_000,
+    collapseOverlappingRequestsTime: BANK_CONTENT_TIMEOUT_MS / 1000,
+  });
+  const bankItem = async (
+    bankName: string,
+    bankContentId: number,
+  ): Promise<BankItem | undefined> =>
+    read([bankName, bankContentId]).catch((error: unknown) => {
+      if (error instanceof MissingBankItem) {
+        return undefined;
+      }
+      throw error;
+    });
+  return Object.assign(bankItem, { close: async () => read.close() });
+}
+
 /** A bank item with its metadata, or undefined if it was deleted. */
 async function getBankContent(
-  hma: HmaVideoClient,
+  hma: HmaConnection,
   bankName: string,
   bankContentId: number,
 ): Promise<{ metadata?: unknown } | undefined> {

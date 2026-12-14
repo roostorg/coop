@@ -1819,7 +1819,7 @@ export default async function getBottle(
               }[keyof Dependencies]
             >,
             // Services that don't need cleanup
-            'UserStatisticsService' | 'HMAHashBankService'
+            'UserStatisticsService'
           >;
 
           // This will be a type error if we forgot to close something.
@@ -1857,6 +1857,7 @@ export default async function getBottle(
             'ManualReviewToolService',
             'SigningKeyPairService',
             'SignalsService',
+            'HMAHashBankService',
             'ModerationConfigService',
             'OrgSettingsService',
             'getIgnoreCallbackEventuallyConsistent',

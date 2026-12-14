@@ -258,6 +258,8 @@ function validateExchangeCredentials(
 export class HmaService {
   private readonly hmaServiceUrl: string;
   private readonly hashBankService: HashBankService;
+  // Made on first use: its cleanup timer keeps the process alive until closed.
+  private bankItems?: ReturnType<typeof videoMatching.cachedBankItemReader>;
 
   constructor(
     private readonly fetchHTTP: Dependencies['fetchHTTP'],
@@ -1118,11 +1120,23 @@ export class HmaService {
   }
 
   private videoClient(): videoMatching.HmaVideoClient {
-    return {
+    const connection = {
       fetchHTTP: this.fetchHTTP,
       hmaServiceUrl: this.hmaServiceUrl,
-      lookupContent: async (options) => this.lookupContent(options),
     };
+    return {
+      ...connection,
+      lookupContent: async (options) => this.lookupContent(options),
+      bankItem: async (bankName, bankContentId) => {
+        this.bankItems ??= videoMatching.cachedBankItemReader(connection);
+        return this.bankItems(bankName, bankContentId);
+      },
+    };
+  }
+
+  /** Stops the bank item cache, so the process can exit. */
+  async close(): Promise<void> {
+    await this.bankItems?.close();
   }
 
   async hashContentFromUrl(url: string): Promise<Record<string, string>> {

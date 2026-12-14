@@ -127,7 +127,7 @@ To clean up, set the rule to Draft or delete it, and delete the bank and the ite
 
 ## How it's built
 
-The video code is in `hma/clip/video/`, copied into the CLIP image and registered through HMA's `APP_HOOK` as `/v/frames` (key frames with embeddings) and `/v/bank/<bank>` (bank a video). It uses OpenCV (`opencv-python-headless`, Apache-2.0) to decode and [PySceneDetect](https://github.com/Breakthrough/PySceneDetect) (BSD-3) for scene cuts, both pinned in the Dockerfile, and the CLIP model HMA already loads. Banking uses HMA's internal bank storage functions, since HMA's own routes cannot store metadata with a precomputed hash; a unit test checks their signatures against the pinned HMA. On the Coop side, `server/services/hmaService/videoMatching.ts` does the lookups and scoring, and `VideoClipMatch.ts` is the signal.
+The video code is in `hma/clip/video/`, copied into the CLIP image and registered through HMA's `APP_HOOK` as `/v/frames` (key frames with embeddings) and `/v/bank/<bank>` (bank a video). It uses OpenCV (`opencv-python-headless`, Apache-2.0) to decode and [PySceneDetect](https://github.com/Breakthrough/PySceneDetect) (BSD-3) for scene cuts, both pinned in the Dockerfile, and the CLIP model HMA already loads. Banking uses HMA's internal bank storage functions, since HMA's own routes cannot store metadata with a precomputed hash; a unit test checks their signatures against the pinned HMA. On the Coop side, `server/services/hmaService/videoMatching.ts` does the lookups and scoring (and caches each banked frame's metadata for an hour, as it never changes), and `VideoClipMatch.ts` is the signal.
 
 ## See also
 

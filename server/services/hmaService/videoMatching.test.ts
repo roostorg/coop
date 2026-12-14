@@ -5,8 +5,10 @@ import type { LookupResponse } from './index.js';
 import {
   addVideoToBank,
   bankItemFromMetadata,
+  cachedBankItemReader,
   findVideoMatches,
   rankVideoMatches,
+  readBankItem,
   selectVideoFrames,
   type BankItem,
   type FrameMatch,
@@ -256,10 +258,11 @@ function fakeHma(
   const lookupContent = vi.fn(async ({ signal }: { signal: string }) =>
     Promise.resolve(lookups[signal] ?? {}),
   );
+  const connection = { fetchHTTP: fetchHTTP as never, hmaServiceUrl: HMA_URL };
   const client: HmaVideoClient = {
-    fetchHTTP: fetchHTTP as never,
-    hmaServiceUrl: HMA_URL,
+    ...connection,
     lookupContent,
+    bankItem: async (bank, id) => readBankItem(connection, bank, id),
   };
   return { client, fetchHTTP, lookupContent };
 }
@@ -509,6 +512,63 @@ describe('findVideoMatches', () => {
   });
 });
 
+describe('cachedBankItemReader', () => {
+  const ROUTES = {
+    '/c/bank/A/content/1': ok({
+      id: 1,
+      metadata: { content_id: 'v1', json: { frame_index: 0, seconds: 2 } },
+    }),
+    '/c/bank/A/content/2': fail(404),
+    '/c/bank/A/content/3': fail(500),
+  };
+
+  async function withReader(
+    test: (
+      read: ReturnType<typeof cachedBankItemReader>,
+      fetchHTTP: Mock,
+    ) => Promise<void>,
+  ) {
+    const { client, fetchHTTP } = fakeHma(ROUTES);
+    const read = cachedBankItemReader(client);
+    try {
+      await test(read, fetchHTTP);
+    } finally {
+      await read.close();
+    }
+  }
+
+  it('reads an item from HMA once, then from the cache', async () =>
+    withReader(async (read, fetchHTTP) => {
+      const first = await read('A', 1);
+      expect(first).toEqual({
+        item: { type: 'video', contentId: 'v1' },
+        seconds: 2,
+      });
+      expect(await read('A', 1)).toEqual(first);
+      expect(fetchHTTP).toHaveBeenCalledTimes(1);
+    }));
+
+  it('reads overlapping requests for one item once', async () =>
+    withReader(async (read, fetchHTTP) => {
+      await Promise.all([read('A', 1), read('A', 1), read('A', 1)]);
+      expect(fetchHTTP).toHaveBeenCalledTimes(1);
+    }));
+
+  it('does not cache a deleted item', async () =>
+    withReader(async (read, fetchHTTP) => {
+      expect(await read('A', 2)).toBeUndefined();
+      expect(await read('A', 2)).toBeUndefined();
+      expect(fetchHTTP).toHaveBeenCalledTimes(2);
+    }));
+
+  it('does not cache a failed read', async () =>
+    withReader(async (read, fetchHTTP) => {
+      await expect(read('A', 3)).rejects.toThrow(HmaRequestError);
+      await expect(read('A', 3)).rejects.toThrow(HmaRequestError);
+      expect(fetchHTTP).toHaveBeenCalledTimes(2);
+    }));
+});
+
 describe('addVideoToBank', () => {
   const VIDEO = new Blob(['video bytes'], { type: 'video/mp4' });
   const BANKED = {
@@ -599,6 +659,7 @@ describe('the limit on videos sent to HMA at once', () => {
       fetchHTTP: fetchHTTP as never,
       hmaServiceUrl: HMA_URL,
       lookupContent: async () => ({}),
+      bankItem: async () => undefined,
     };
     return { client, fetchHTTP, mostInFlight: () => mostInFlight };
   }
