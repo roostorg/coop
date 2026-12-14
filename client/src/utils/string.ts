@@ -2,7 +2,7 @@ import { JsonValue, type Opaque } from 'type-fest';
 
 // Split by newline and by commas, see https://stackoverflow.com/a/34316181
 export function splitByWhitespaceAndCommas(input: string): string[] {
-  return input.trim().split(/[\s,]+/);
+  return input.split(/[\s,]+/).filter((value) => value !== '');
 }
 
 function ucFirst(s: string): string {
