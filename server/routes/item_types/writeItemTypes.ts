@@ -1,5 +1,8 @@
 import { type Dependencies } from '../../iocContainer/index.js';
-import { type ItemTypeKind } from '../../services/moderationConfigService/index.js';
+import {
+  itemTypeRoleNames,
+  type ItemTypeKind,
+} from '../../services/moderationConfigService/index.js';
 import { makeBadRequestError, makeNotFoundError } from '../../utils/errors.js';
 import { makeKyselyTransactionWithRetry } from '../../utils/kyselyTransactionWithRetry.js';
 import { assertUnreachable, getOwn } from '../../utils/misc.js';
@@ -17,36 +20,7 @@ function roles(
   supplied: Record<string, string | null | undefined>,
   complete: boolean,
 ) {
-  const valid = getOwn(
-    {
-      CONTENT: [
-        'displayName',
-        'createdAt',
-        'creatorId',
-        'isDeleted',
-        'ipAddress',
-        'parentId',
-        'threadId',
-      ],
-      THREAD: [
-        'displayName',
-        'createdAt',
-        'creatorId',
-        'isDeleted',
-        'ipAddress',
-      ],
-      USER: [
-        'displayName',
-        'profileIcon',
-        'backgroundImage',
-        'createdAt',
-        'isDeleted',
-        'ipAddress',
-        'email',
-      ],
-    },
-    kind,
-  )!;
+  const valid: readonly string[] = getOwn(itemTypeRoleNames, kind)!;
   if (Object.keys(supplied).some((role) => !valid.includes(role))) {
     throw makeBadRequestError(
       `Invalid schema field role for ${kind} item type`,
