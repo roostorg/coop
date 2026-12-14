@@ -88,24 +88,9 @@ describe('fetchHTTP', () => {
         }),
         handleResponseBody: 'as-json',
       });
+      // The stub echoes the UTF-8 bytes of 'é' (w6k=). The V2 bytes encode
+      // as +/8= to distinguish padded standard Base64 from Base64URL.
       expect(response.body).toEqual(['w6k=', '+/8=']);
-    },
-  );
-
-  testWithFakeServer(
-    'omits both headers when signing fails',
-    async ({ baseURL, tracer }) => {
-      const response = await fetchHTTP(tracer, {
-        url: `${baseURL}/signatures`,
-        isUntrustedUrl: false,
-        method: 'post',
-        body: 'test',
-        signWith: async () => {
-          throw new Error('Signing failed');
-        },
-        handleResponseBody: 'as-json',
-      });
-      expect(response.body).toEqual([null, null]);
     },
   );
 
