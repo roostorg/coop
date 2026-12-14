@@ -95,6 +95,8 @@ export type SignalInput<
   // TODO: figure out a better, generalized way to capture signals' required params.
   contextId?: string;
   contentType?: string;
+  // Name of the content field being scored, when the condition reads one.
+  inputFieldName?: string;
   args?: ReadonlyDeep<
     Type extends SignalType ? SignalArgsByType[Type] : unknown
   >;

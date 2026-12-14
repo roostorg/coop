@@ -310,6 +310,8 @@ export type PluginSignalRunInput = Readonly<{
   orgId: string;
   contextId?: string;
   contentType?: string;
+  /** Name of the content field being scored; absent for derived fields and other inputs. */
+  inputFieldName?: string;
   args?: unknown;
   runtimeArgs?: unknown;
   /** Present only when the signal has effective context needs. */

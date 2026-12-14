@@ -200,6 +200,10 @@ export async function runLeafCondition(
             contentType: isFullSubmission(ruleInput)
               ? ruleInput.itemType.name
               : undefined,
+            inputFieldName:
+              conditionInput.type === 'CONTENT_FIELD'
+                ? conditionInput.name
+                : undefined,
             args: signal.args,
             ...(signalContext === undefined ? {} : { context: signalContext }),
             runtimeArgs: isFullSubmission(ruleInput)

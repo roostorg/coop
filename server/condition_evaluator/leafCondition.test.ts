@@ -98,6 +98,7 @@ describe('LeafCondition handling', () => {
     const context = { truncated: false, item: { itemId: 'user-1' } };
     const runSignal = vi.fn(async (input: Record<string, unknown>) => {
       expect(input.context).toBe(context);
+      expect(input.inputFieldName).toBeUndefined();
       return {
         score: true,
         outputType: { scalarType: 'BOOLEAN' },
@@ -125,6 +126,46 @@ describe('LeafCondition handling', () => {
     );
 
     expect(runSignal).toHaveBeenCalledTimes(1);
+  });
+
+  test('passes the content field name to runSignal', async () => {
+    const runSignal = vi.fn(async (_input: Record<string, unknown>) => ({
+      score: true,
+      outputType: { scalarType: 'BOOLEAN' },
+    }));
+    await runLeafCondition(
+      {
+        input: { type: 'CONTENT_FIELD', name: 'body', contentTypeId: 'type' },
+        signal: {
+          id: jsonStringify({ type: SignalType.CUSTOM }),
+          subcategory: undefined,
+        },
+        comparator: 'EQUALS',
+        threshold: true,
+      } as unknown as LeafCondition,
+      {
+        input: {
+          itemId: 'item-1',
+          submissionId: 'submission-1',
+          data: { body: 'hello' },
+          itemType: {
+            id: 'type',
+            kind: 'CONTENT',
+            name: 'Post',
+            schema: [
+              { name: 'body', type: 'STRING', required: true, container: null },
+            ],
+            schemaFieldRoles: {},
+          },
+        },
+        org: { id: 'org-1' },
+        getSignalContext: vi.fn(async () => undefined),
+        runSignal,
+      } as unknown as RuleEvaluationContext,
+    );
+
+    expect(runSignal).toHaveBeenCalledTimes(1);
+    expect(runSignal.mock.calls[0][0].inputFieldName).toBe('body');
   });
 
   test(

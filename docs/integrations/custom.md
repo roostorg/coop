@@ -136,3 +136,25 @@ See `SignalEvaluationContext` in `@roostorg/coop-types` for the full shape.
 - No context is loaded for an integration the organization hasn't configured.
 
 Evaluation context requires `@roostorg/coop-types >= 3.0.0`.
+
+### Which field is scored (`inputFieldName`)
+
+When a rule runs your signal on a content field, `input.inputFieldName` is
+that field's name. A signal that scores a conversation can use it to read the
+same field from each earlier message:
+
+```ts
+async run(input) {
+  const field = input.inputFieldName ?? 'text';
+  const earlier = (input.context?.thread?.messages ?? [])
+    .map((message) => message.data[field])
+    .filter((value): value is string => typeof value === 'string');
+  // ...
+}
+```
+
+It is absent when the rule scores something other than a single content
+field, such as a derived field, a combined Coop input like **All text**, or the
+user ID, so plan a fallback.
+
+`inputFieldName` requires `@roostorg/coop-types >= 3.1.0`.
