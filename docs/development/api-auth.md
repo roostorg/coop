@@ -24,14 +24,7 @@ Coop signs the raw request body of each webhook twice. Both headers contain stan
 
 ### Migrating from RSA
 
-The PostgreSQL migration generates an ML-DSA-44 key for each organization that needs one. Coop generates both keys when you create an organization. **You don't need to rotate either key.** RSA verification continues to work with the same public key.
-
-1. Check that your proxies and receivers accept the additional 3,228-byte header value.
-2. Pause organization creation and webhook key rotation. Run the PostgreSQL migrations, then upgrade all Coop servers, workers and the organization creation CLI before resuming either operation.
-3. In **Settings** → **API Keys** → **Webhook verification keys**, copy the ML-DSA-44 public key. Configure it on your receiver.
-4. Confirm that the receiver can verify `Coop-Signature-V2` on actual requests. Then require it. Reject requests with a missing or invalid V2 signature, even if the RSA signature is valid.
-
-You can copy either public key again at any time. Rotation replaces only the selected key. Other servers and workers can use the cached key for up to 24 hours. Restart them to apply the rotation immediately and update all receivers that use that algorithm.
+Copy the ML-DSA-44 public key from **Settings** → **API Keys** → **Webhook verification keys**. Update your webhook receivers to verify `Coop-Signature-V2` with that key. Once you confirm verification works, reject requests with a missing or invalid V2 signature, even if the RSA signature is valid.
 
 ### Validating requests with the signature header
 
