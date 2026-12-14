@@ -49,7 +49,7 @@ From there, the SDK (`nodejs-instrumentation/src/autoinstrumentation.ts`):
 
 Because the server is an ES module and the SDK is loaded with `--require` rather than OpenTelemetry's ESM loader hook, instrumentations only patch modules that are loaded with `require`. Postgres and Redis are still traced, since their code is loaded that way (Redis through BullMQ's CommonJS build), but Express isn't: its middleware spans come from the router instrumentation. Redis commands are only traced inside an existing span, such as a request.
 
-`LOG_REQUEST_BODY=true` still records the parsed JSON body. Any other value, including unset, records nothing. The server writes `http.request.body` on the active span after `express.json()`, because the Express instrumentation hook never runs under `--require`. A value longer than 8 KB is cut off. A body can contain a password or other user content. The sample env file leaves the variable commented out.
+`LOG_REQUEST_BODY=true` still records the parsed JSON body. Any other value, including unset, records nothing. The server writes `http.request.body` on the active span after `express.json()`. GraphQL (`/api/v1/graphql`) is skipped, because those bodies carry credentials and API keys. A value longer than 8 KB is cut off. A body can contain a password or other user content. The sample env file leaves the variable commented out.
 
 ### Request tracing
 
