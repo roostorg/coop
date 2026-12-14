@@ -17,7 +17,7 @@ Banking works the same way in reverse: each key frame of a banked video is its o
 
 - HMA built from `hma/clip/Dockerfile` and `HMA_CLIP_ENABLED=true` in `server/.env`, as in [HMA with CLIP](hma-clip.md). The image is about 4.0 GB.
 - **Processing is slow.** HMA decodes the whole video on its CPU to find scene cuts, then runs CLIP (on the GPU if HMA has one) on the frames left after the junk and duplicate filters, so time grows with the video's length; expect seconds for a short clip and minutes for a long video. It runs while the rule is evaluated, after Coop has answered the submission, and again whenever rules are evaluated again for the item.
-- **Production:** the [production notes](hma-clip.md#before-using-it-in-production) for HMA with CLIP apply, and matter more for videos, which are larger and take longer: keep HMA on a private network and set `HMA_ALLOWED_HOSTNAMES` to the hosts your videos come from. HMA decodes untrusted video files with OpenCV's bundled FFmpeg, so keep the image rebuilt with current pins.
+- **Production:** the [production notes](hma-clip.md#before-using-it-in-production) for HMA with CLIP apply, and matter more for videos, which are larger and take longer: keep HMA on a private network, and set `HMA_ALLOWED_HOSTNAMES` to the hosts your videos come from. HMA decodes untrusted video files with OpenCV's bundled FFmpeg, so keep the image rebuilt with current pins.
 - **Bank size:** a banked video adds about one item per second of distinct content (a 3 second clip gave about 3 frames, a 15 second one about 15), each with a 4 KB embedding.
 
 ## Settings
@@ -33,7 +33,7 @@ On HMA (the `hma` service), all optional:
 | `HMA_VIDEO_DEADLINE_SECONDS`      | 300        | Longest HMA works on one video (download and frame selection), checked between steps. Past it, HMA answers 422 once it has the video (Coop does not retry) and 504 while still downloading (Coop retries). Keep it below Coop's `HMA_VIDEO_TIMEOUT_MS` / 1000 with some margin, so Coop gets HMA's answer. |
 | Other `HMA_VIDEO_*`               | measured   | Scene, junk and duplicate thresholds, listed in `hma/clip/video/`. The defaults come from the [evaluation](https://github.com/UMass-Rescue/2025-project-roost-evaluation/blob/main/hma/video/docs/FRAME_SELECTION.md); change them only with a reason.                                                     |
 
-`hma/clip/docker-compose.clip.yaml` passes `HMA_VIDEO_MAX_BYTES` and `HMA_VIDEO_MAX_FRAMES` through from your shell. `HMA_ALLOWED_HOSTNAMES` applies to video URLs too, and for videos it is checked again on every redirect.
+`hma/clip/docker-compose.clip.yaml` passes `HMA_VIDEO_MAX_BYTES` and `HMA_VIDEO_MAX_FRAMES` through from your shell. `HMA_ALLOWED_HOSTNAMES` applies to video URLs too, and for videos it is checked again on every redirect. When it is empty, HMA fetches videos only from public addresses: it refuses private, loopback and link-local ones (including cloud metadata at 169.254.169.254), checked on every connection it actually makes, redirects included. Hosts in the list are trusted, so a video host on your own network must be listed. Image URLs do not have this check yet.
 
 On Coop, in `server/.env`:
 
@@ -111,7 +111,13 @@ Before you start, make sure the database is migrated (`docker compose run --rm m
 
 2. **Item type.** Create a Content item type `video_ui_test` with one field `video` of type **Video**, and note its id.
 3. **Rule.** Create a Live rule on `video_ui_test`: on the `video` field, signal **Video similarity (CLIP)**, bank `Video UI test`, **is greater than or equal to** `0.3`, action **Enqueue Item to Manual Review**. Wait about 30 seconds after saving.
-4. **Submit** the trimmed copy, serving `hma/clip/fixtures/video` on port 8765 as in the image walkthrough. The host must be reachable from the HMA container, such as `host.docker.internal`:
+4. **Submit** the trimmed copy, serving `hma/clip/fixtures/video` on port 8765 as in the image walkthrough. The host must be reachable from the HMA container, such as `host.docker.internal`. HMA only fetches videos from internal hosts that are listed, so start it with that host allowed (Compose passes the variable from your shell):
+
+   ```bash
+   HMA_ALLOWED_HOSTNAMES=host.docker.internal docker compose -f docker-compose.yaml -f hma/clip/docker-compose.clip.yaml up -d hma
+   ```
+
+   Then submit:
 
    ```bash
    curl -s -o /dev/null -w "%{http_code}\n" -X POST http://localhost:8080/api/v1/items/async/ \
@@ -127,7 +133,7 @@ To clean up, set the rule to Draft or delete it, and delete the bank and the ite
 
 ## How it's built
 
-The video code is in `hma/clip/video/`, copied into the CLIP image and registered through HMA's `APP_HOOK` as `/v/frames` (key frames with embeddings) and `/v/bank/<bank>` (bank a video). It uses OpenCV (`opencv-python-headless`, Apache-2.0) to decode and [PySceneDetect](https://github.com/Breakthrough/PySceneDetect) (BSD-3) for scene cuts, both pinned in the Dockerfile, and the CLIP model HMA already loads. Banking uses HMA's internal bank storage functions, since HMA's own routes cannot store metadata with a precomputed hash; a unit test checks their signatures against the pinned HMA. On the Coop side, `server/services/hmaService/videoMatching.ts` does the lookups and scoring (and caches each banked frame's metadata for an hour, as it never changes), and `VideoClipMatch.ts` is the signal.
+The video code is in `hma/clip/video/`, copied into the CLIP image and registered through HMA's `APP_HOOK` as `/v/frames` (key frames with embeddings) and `/v/bank/<bank>` (bank a video). It uses OpenCV (`opencv-python-headless`, Apache-2.0) to decode and [PySceneDetect](https://github.com/Breakthrough/PySceneDetect) (BSD-3) for scene cuts, both pinned in the Dockerfile, and the CLIP model HMA already loads. Banking uses HMA's internal bank storage functions, since HMA's own routes cannot store metadata with a precomputed hash; a unit test checks their signatures against the pinned HMA. Video downloads go through `safe_fetch.py`, which checks the address of each connection before sending anything. On the Coop side, `server/services/hmaService/videoMatching.ts` does the lookups and scoring (and caches each banked frame's metadata for an hour, as it never changes), and `VideoClipMatch.ts` is the signal.
 
 ## See also
 

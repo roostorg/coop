@@ -97,6 +97,12 @@ def fetches(monkeypatch):
         responses = []
         urls = []
 
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
         def get(self, url, **kwargs):
             assert kwargs["allow_redirects"] is False and kwargs["stream"] is True
             self.urls.append(url)
@@ -107,7 +113,7 @@ def fetches(monkeypatch):
 
     fake = Fetches()
     fake.responses, fake.urls = [], []
-    monkeypatch.setattr(routes.requests, "get", fake.get)
+    monkeypatch.setattr(routes, "http_session", lambda: fake)
     return fake
 
 

@@ -27,6 +27,7 @@ from .pipeline import (
     VideoFrames,
     select_video_frames,
 )
+from .safe_fetch import UnsafeAddress, public_only_session
 from .settings import env_value
 
 # Same default as HMA's MAX_REMOTE_FILE_SIZE for images; raise it with HMA_VIDEO_MAX_BYTES.
@@ -112,44 +113,55 @@ def select_frames(path: str, deadline: float) -> VideoFrames:
     return result
 
 
+def http_session() -> requests.Session:
+    """Hosts listed in HMA_ALLOWED_HOSTNAMES may be internal; without a list, only public
+    addresses can be reached."""
+    if current_app.config.get("ALLOWED_HOSTNAMES"):
+        return requests.Session()
+    return public_only_session()
+
+
 def download(url: str, out: t.BinaryIO, max_bytes: int, deadline: float) -> None:
     """Download url into out. Redirects are followed by hand so each hop passes HMA's URL
     checks (HMA_ALLOWED_HOSTNAMES). Failures that may pass (the server's 5xx, connection
     errors, timeouts) answer 502 or 504, so the caller can retry them."""
     from OpenMediaMatch.blueprints.hashing import is_valid_url
 
-    for _ in range(MAX_REDIRECTS + 1):
-        if not is_valid_url(url):
-            abort(400, "Invalid or unsafe URL provided")
-        try:
-            with requests.get(
-                url, stream=True, timeout=FETCH_TIMEOUT_SECONDS, allow_redirects=False
-            ) as response:
-                if response.is_redirect:
-                    url = urljoin(url, response.headers["location"])
-                    continue
-                if not response.ok:
-                    status = 502 if response.status_code >= 500 else 400
-                    abort(status, f"Failed to fetch URL: HTTP {response.status_code}")
-                length = response.headers.get("content-length", "")
-                if length.isdigit() and int(length) > max_bytes:
-                    abort(413, "Video too large")
-                written = 0
-                for chunk in response.iter_content(CHUNK_BYTES):
-                    check_deadline(deadline)
-                    written += len(chunk)
-                    if written > max_bytes:
+    with http_session() as session:
+        for _ in range(MAX_REDIRECTS + 1):
+            if not is_valid_url(url):
+                abort(400, "Invalid or unsafe URL provided")
+            try:
+                with session.get(
+                    url, stream=True, timeout=FETCH_TIMEOUT_SECONDS, allow_redirects=False
+                ) as response:
+                    if response.is_redirect:
+                        url = urljoin(url, response.headers["location"])
+                        continue
+                    if not response.ok:
+                        status = 502 if response.status_code >= 500 else 400
+                        abort(status, f"Failed to fetch URL: HTTP {response.status_code}")
+                    length = response.headers.get("content-length", "")
+                    if length.isdigit() and int(length) > max_bytes:
                         abort(413, "Video too large")
-                    out.write(chunk)
-                out.flush()
-                return
-        except requests.Timeout as e:
-            abort(504, f"Failed to fetch URL: {e}")
-        except (requests.ConnectionError, requests.exceptions.ChunkedEncodingError) as e:
-            # Refused, reset or cut off mid-body: it may work next time.
-            abort(502, f"Failed to fetch URL: {e}")
-        except requests.RequestException as e:
-            abort(400, f"Failed to fetch URL: {e}")
+                    written = 0
+                    for chunk in response.iter_content(CHUNK_BYTES):
+                        check_deadline(deadline)
+                        written += len(chunk)
+                        if written > max_bytes:
+                            abort(413, "Video too large")
+                        out.write(chunk)
+                    out.flush()
+                    return
+            except UnsafeAddress:
+                abort(400, "Invalid or unsafe URL provided")
+            except requests.Timeout as e:
+                abort(504, f"Failed to fetch URL: {e}")
+            except (requests.ConnectionError, requests.exceptions.ChunkedEncodingError) as e:
+                # Refused, reset or cut off mid-body: it may work next time.
+                abort(502, f"Failed to fetch URL: {e}")
+            except requests.RequestException as e:
+                abort(400, f"Failed to fetch URL: {e}")
     abort(400, "Too many redirects")
 
 
