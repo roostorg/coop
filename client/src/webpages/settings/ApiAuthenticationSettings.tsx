@@ -38,13 +38,15 @@ function WebhookKey({
 }) {
   const legacy = algorithm === GQLWebhookSigningAlgorithm.Rsa;
   const name = legacy ? 'RSA-2048' : 'ML-DSA-44';
-  const [rotate, { loading }] = useGQLRotateWebhookSigningKeyMutation();
+  const [rotate] = useGQLRotateWebhookSigningKeyMutation();
+  const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string>();
   const [rotated, setRotated] = useState(false);
   const [copied, setCopied] = useState(false);
 
   async function confirmRotation() {
+    setLoading(true);
     setError(undefined);
     try {
       const result = await rotate({ variables: { algorithm } });
@@ -61,6 +63,8 @@ function WebhookKey({
       setError(
         'Could not confirm rotation. Reload the page to check the current key.',
       );
+    } finally {
+      setLoading(false);
     }
   }
 
