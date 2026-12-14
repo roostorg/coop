@@ -4,7 +4,7 @@ Sometimes you may want to manually trigger an Action on one or more Items withou
 
 With bulk actioning, you can manually trigger an Action on any Items as long as you have those Items' unique IDs:
 
-1. Paste the IDs of the Items you want to Action on
+1. Paste the IDs of the Items you want to Action on, separated by commas or new lines, or select **Upload CSV** to load them from a file (1 MB maximum). You can submit up to 1000 IDs at a time.
 
 2. Select the Actions you want to apply to the Items
 

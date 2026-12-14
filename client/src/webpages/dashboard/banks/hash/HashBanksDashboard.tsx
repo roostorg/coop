@@ -1,6 +1,6 @@
 import { Tag } from 'antd';
 import { Hash } from 'lucide-react';
-import React, { MouseEvent, useCallback, useMemo, useState } from 'react';
+import { MouseEvent, useCallback, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { useNavigate } from 'react-router';
 
