@@ -132,10 +132,11 @@ See `SignalEvaluationContext` in `@roostorg/coop-types` for the full shape.
   evaluation that runs your signal, so ask for only as many as your model uses.
   Coop attempts to store each submission before running rules, whether it
   arrives through `POST /api/v1/items/async/` or the legacy
-  `POST /api/v1/content/`, and keeps it for 30 days (the default TTL of the
-  `item_submission_by_thread` table). On `/content`, Coop waits at most 1
-  second for the write; a failed or slow write does not block rules, but that
-  submission may be missing from later threads.
+  `POST /api/v1/content/`. Stored submissions are kept for 30 days, the default
+  TTL of the `item_submission_by_thread` table. On `/content`, Coop waits at
+  most 1 second for the write. A failed or slow write does not block rules, but
+  that submission can then be missing from the thread context of later
+  submissions.
 - Coop doesn't trim message text. Apply your own size limits before sending
   context to your backend.
 - User items are passed by ID and type only, never their data.
@@ -145,9 +146,9 @@ Evaluation context requires `@roostorg/coop-types >= 3.0.0`.
 
 ### Which field is scored (`inputFieldName`)
 
-When a rule runs your signal on a content field, `input.inputFieldName` is
-that field's name. A signal that scores a conversation can use it to read the
-same field from each earlier message:
+When a rule runs a plugin signal on a content field, `input.inputFieldName`
+holds that field's name. A signal that scores a conversation can use it to read
+the same field from each earlier message:
 
 ```ts
 async run(input) {
@@ -159,8 +160,9 @@ async run(input) {
 }
 ```
 
-It is absent when the rule scores something other than a single content
-field, such as a derived field, a combined Coop input like **All text**, or the
-user ID, so plan a fallback.
+`inputFieldName` is absent when the rule scores something other than a single
+content field: a derived field, a combined Coop input such as **All text**, or
+the user ID. A signal that reads earlier messages therefore needs a default
+field name, as in the example above.
 
 `inputFieldName` requires `@roostorg/coop-types >= 3.1.0`.
