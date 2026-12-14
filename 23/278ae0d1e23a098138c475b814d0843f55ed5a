@@ -1,0 +1,60 @@
+client/src/coop-ui/Combobox.tsx
+  s_68d67d44bc9b8b::t_06d1e0f0be2cc9 198-200
+  s_68d67d44bc9b8b::t_25111673d42394 1-27,33-41,47-98,103-115,130-133,135-139,142-143,145-149,151-154,169-193,195-197,201-228,233-241,243-254,256-274,276-300,302-346,348-350,356-388,390-427,429-449,451-459
+  s_68d67d44bc9b8b::t_3025e63bb5f981 275,450
+  s_68d67d44bc9b8b::t_c40737a27b064d 194,229-232,242,255,301,389,428
+  s_68d67d44bc9b8b::t_9b56cb6e53d256 99-102
+  s_68d67d44bc9b8b::t_bbd486da96113d 347,351-355
+  s_68d67d44bc9b8b::t_c3722c44ff97f5 42-46
+  s_68d67d44bc9b8b::t_f7eab64c69b08f 28-32
+  s_68d67d44bc9b8b::t_02f61914787733 116-129,134,140-141,144,150,155-168
+client/src/webpages/dashboard/components/PolicyDropdown.tsx
+  s_68d67d44bc9b8b::t_91eb211d1ad6ed 79-85
+  s_68d67d44bc9b8b::t_9bd7f77e464d00 1-5,18-34,55,57-65,70-78,86-96,98-100,102-107,109-111
+client/package.json
+  s_68d67d44bc9b8b::t_1264aa716127a2 57
+  s_68d67d44bc9b8b::t_425592deccccb2 36,39
+client/src/webpages/dashboard/mrt/manual_review_job/ManualReviewJobReview.tsx
+  s_68d67d44bc9b8b::t_fc0d2a6d7caa85 1189,1192-1198
+  s_68d67d44bc9b8b::t_df337462281af2 1188,1190-1191,1199-1207,1212,1216-1259
+  s_68d67d44bc9b8b::t_908caebc1e2063 1-6
+  s_68d67d44bc9b8b::t_be18da66e4a1ac 1208-1211
+client/src/coop-ui/RadioGroup.tsx
+  s_68d67d44bc9b8b::t_9ef4f81c6ead60 1-5,7-17,19-37
+  s_68d67d44bc9b8b::t_23335646bc3e46 6,18
+client/src/coop-ui/RadioGroup.stories.tsx
+  s_68d67d44bc9b8b::t_5c804c01467b60 1-31
+client/src/webpages/dashboard/mrt/manual_review_job/v2/ContentRelatedItemComponent.test.tsx
+  s_68d67d44bc9b8b::t_b64b9f8eb5e755 336-339
+client/src/coop-ui/DropdownMenu.tsx
+  s_68d67d44bc9b8b::t_6df6a4c1677457 17-20,33-36
+  s_68d67d44bc9b8b::t_70a7c1366f048e 1-9,11-16,21-27,29-32,37-47
+  s_68d67d44bc9b8b::t_23335646bc3e46 10,28
+client/src/coop-ui/Combobox.stories.tsx
+  s_68d67d44bc9b8b::t_434c4aa1d9baab 41-46
+  s_68d67d44bc9b8b::t_461e26a15a0753 1-40,47-117
+pnpm-lock.yaml
+  s_68d67d44bc9b8b::t_308ecbb49b1375 139-141,148-150,202-204,3210-3222,3267-3279,3345-3370,3472-3480,6351-6353,6689-6693,12076,12094,12355,12372,12563,12879-12893,12927-12952,13023-13058,13181-13186,16774-16775,17062-17070
+client/src/coop-ui/DropdownMenu.stories.tsx
+  s_68d67d44bc9b8b::t_22489ab72bebfa 1-19,21-28,30-33
+  s_68d67d44bc9b8b::t_6b57d61b8bc606 20,29
+client/src/webpages/dashboard/mrt/visualization/ManualReviewCustomChartBuilder.tsx
+  s_68d67d44bc9b8b::t_b9e766d3e006aa 1-3,5
+  s_68d67d44bc9b8b::t_3054713349f532 22-58,87-90
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "23278ae0d1e23a098138c475b814d0843f55ed5a",
+  "prompts": {},
+  "sessions": {
+    "s_68d67d44bc9b8b": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "b87850c5-5ff0-4440-ad20-5a03fa229cd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Juan Mrad <juansmrad@gmail.com>"
+    }
+  }
+}
