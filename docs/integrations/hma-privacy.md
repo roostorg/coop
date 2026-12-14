@@ -1,5 +1,7 @@
 # Private hash banks (redacted CLIP embeddings)
 
+Private hash banks are intended to be shared between trusted organizations. Each organization that receives a bank can match its images against the bank's hashes, which expands its image matching, while the redaction of the banked images protects the identities of the people depicted in them.
+
 A hash bank stores hashes of known images. Semantic hashes, such as the [CLIP](hma-clip.md) embedding, may latently retain personally identifying details, such as faces, which can potentially be recovered using [un-CLIPing techniques](https://github.com/Stability-AI/stablediffusion/blob/main/doc/UNCLIP.MD). In a **private** bank, every CLIP embedding is computed from a copy of the image in which faces, tattoos and text are blacked out, so the bank retains less identifying information and is safer to store and to share. Its PDQ hashes are computed from the original images: PDQ retains no recoverable identifying detail, and the original's PDQ hash lets a private bank match exact copies as a plain bank does.
 
 Private hashing requires Coop's HMA image with CLIP (`hma/clip/`), which a deployment builds only when it uses CLIP matching. It remains disabled until an operator sets `HMA_PRIVACY_ENABLED` in Coop. Once it is enabled, each organization designates individual banks as private. Plain banks, and the hashes HMA computes through `/h/hash`, are unchanged.
