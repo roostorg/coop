@@ -69,6 +69,7 @@ export const API_AUTH_QUERY = gql`
     myOrg {
       id
       publicSigningKey
+      mlDsaPublicSigningKey: publicSigningKey(algorithm: ML_DSA_44)
     }
     me {
       id
@@ -105,8 +106,8 @@ export const ROTATE_API_KEY_MUTATION = gql`
 `;
 
 export const ROTATE_WEBHOOK_SIGNING_KEY_MUTATION = gql`
-  mutation RotateWebhookSigningKey {
-    rotateWebhookSigningKey {
+  mutation RotateWebhookSigningKey($algorithm: WebhookSigningAlgorithm!) {
+    rotateWebhookSigningKey(algorithm: $algorithm) {
       ... on RotateWebhookSigningKeySuccessResponse {
         publicSigningKey
       }

@@ -3,6 +3,7 @@ import { ProxyTracerProvider } from '@opentelemetry/api';
 import _ from 'lodash';
 
 import { makeTestWithFixture } from '../../test/utils.js';
+import { jsonStringify } from '../../utils/encoding.js';
 import SafeTracer from '../../utils/SafeTracer.js';
 import { fetchHTTP } from './index.js';
 
@@ -26,6 +27,15 @@ describe('fetchHTTP', () => {
     const server = await new Promise<http.Server>((resolve, reject) => {
       const server = http.createServer((req, res) => {
         switch (req.url) {
+          case '/signatures':
+            res.writeHead(200, { 'Content-Type': 'application/json' });
+            res.end(
+              jsonStringify([
+                req.headers['coop-signature'],
+                req.headers['coop-signature-v2'],
+              ]),
+            );
+            break;
           case '/never-responds':
             markNeverRespondsReceived();
             break;
@@ -63,6 +73,41 @@ describe('fetchHTTP', () => {
       },
     };
   });
+
+  testWithFakeServer(
+    'sends both base64 signatures over the UTF-8 body',
+    async ({ baseURL, tracer }) => {
+      const response = await fetchHTTP(tracer, {
+        url: `${baseURL}/signatures`,
+        isUntrustedUrl: false,
+        method: 'post',
+        body: 'é',
+        signWith: async (body) => ({
+          signature: body,
+          signatureV2: Buffer.from([251, 255]),
+        }),
+        handleResponseBody: 'as-json',
+      });
+      expect(response.body).toEqual(['w6k=', '+/8=']);
+    },
+  );
+
+  testWithFakeServer(
+    'omits both headers when signing fails',
+    async ({ baseURL, tracer }) => {
+      const response = await fetchHTTP(tracer, {
+        url: `${baseURL}/signatures`,
+        isUntrustedUrl: false,
+        method: 'post',
+        body: 'test',
+        signWith: async () => {
+          throw new Error('Signing failed');
+        },
+        handleResponseBody: 'as-json',
+      });
+      expect(response.body).toEqual([null, null]);
+    },
+  );
 
   testWithFakeServer(
     'should parse fetched json data from a server',
