@@ -1,3 +1,9 @@
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/coop-ui/DropdownMenu';
 import { toast } from '@/coop-ui/Toast';
 import { userHasPermissions } from '@/routing/permissions';
 import { __throw } from '@/utils/misc';
@@ -1179,62 +1185,78 @@ function ManualReviewJobReviewImpl(props: {
                     : undefined
                 }
               >
-                <Dropdown
-                  className={`self-stretch text-start cursor-pointer text-gray-600 font-semibold p-3 ${
-                    selected
-                      ? 'bg-sky-100 text-sky-600'
-                      : 'bg-white hover:bg-gray-100'
-                  }`}
-                  trigger={!selected ? ['click'] : []}
-                  menu={{
-                    items: (org.mrtQueues ?? [])
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      // While selected, a click bubbles up to deselect Move
+                      // instead of reopening the menu.
+                      onPointerDown={(event) => {
+                        if (selected) {
+                          event.preventDefault();
+                        }
+                      }}
+                      className={`w-full self-stretch text-start cursor-pointer font-semibold p-3 ${
+                        selected
+                          ? 'bg-sky-100 text-sky-600'
+                          : 'text-gray-600 bg-white hover:bg-gray-100'
+                      }`}
+                    >
+                      Move <ChevronDown className="w-4 h-4 inline" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    align="start"
+                    className="w-[var(--radix-dropdown-menu-trigger-width)]"
+                  >
+                    {(org.mrtQueues ?? [])
                       .filter((it) => isAppeal === it.isAppealsQueue)
                       .filter((it) => it.id !== queueId)
                       .sort((a, b) => a.name.localeCompare(b.name))
-                      .map((queue) => ({
-                        key: queue.id,
-                        label: queue.name,
-                      })),
-                    onClick: async ({ key: queueId }) => {
-                      // Deselect Ignore if a user action is
-                      // selected
-                      setSelectedPrimaryActions([
-                        ...selectedPrimaryActions.filter(
-                          (action) =>
-                            !(
-                              'type' in action.action &&
-                              (action.action.type === 'IGNORE' ||
-                                action.action.type === 'REJECT_APPEAL' ||
-                                action.action.type === 'ACCEPT_APPEAL')
-                            ),
-                        ),
-                        {
-                          action: {
-                            type: 'MOVE',
-                            newQueueId: queueId,
-                            label: 'Move',
-                          },
-                          target: {
-                            identifier: {
-                              itemId: reportedItem.id,
-                              itemTypeId: reportedItem.type.id,
-                            },
-                            displayName:
-                              getFieldValueForRole<
-                                GQLSchemaFieldRoles,
-                                keyof GQLSchemaFieldRoles
-                              >(reportedItem, 'displayName') ?? reportedItem.id,
-                          },
-                          policies: selectedPrimaryPolicies,
-                        },
-                      ]);
-                    },
-                  }}
-                >
-                  <div>
-                    Move <ChevronDown className="w-4 h-4 inline" />
-                  </div>
-                </Dropdown>
+                      .map((queue) => (
+                        <DropdownMenuItem
+                          key={queue.id}
+                          onSelect={() => {
+                            // Deselect Ignore if a user action is
+                            // selected
+                            setSelectedPrimaryActions([
+                              ...selectedPrimaryActions.filter(
+                                (action) =>
+                                  !(
+                                    'type' in action.action &&
+                                    (action.action.type === 'IGNORE' ||
+                                      action.action.type === 'REJECT_APPEAL' ||
+                                      action.action.type === 'ACCEPT_APPEAL')
+                                  ),
+                              ),
+                              {
+                                action: {
+                                  type: 'MOVE',
+                                  newQueueId: queue.id,
+                                  label: 'Move',
+                                },
+                                target: {
+                                  identifier: {
+                                    itemId: reportedItem.id,
+                                    itemTypeId: reportedItem.type.id,
+                                  },
+                                  displayName:
+                                    getFieldValueForRole<
+                                      GQLSchemaFieldRoles,
+                                      keyof GQLSchemaFieldRoles
+                                    >(reportedItem, 'displayName') ??
+                                    reportedItem.id,
+                                },
+                                policies: selectedPrimaryPolicies,
+                              },
+                            ]);
+                          }}
+                        >
+                          {queue.name}
+                        </DropdownMenuItem>
+                      ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </div>
             );
           }
@@ -1472,7 +1494,6 @@ function ManualReviewJobReviewImpl(props: {
       }}
       selectedPolicyIds={selectedPrimaryPolicies.map((policy) => policy.id)}
       multiple={org.allowMultiplePoliciesPerAction}
-      placement="topLeft"
       disabled={
         selectedPrimaryActions.length === 1 &&
         'type' in selectedPrimaryActions[0].action &&
