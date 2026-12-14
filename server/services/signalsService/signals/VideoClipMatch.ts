@@ -94,9 +94,10 @@ export default class VideoClipMatchSignal extends SignalBase<
       'Compares what a video shows with the videos and images in the selected ' +
       'banks, using a few distinct key frames of the video. Each key frame ' +
       'that is at least 90% similar to a frame of a banked video (or to a ' +
-      'banked image) adds up to 1 to the score, more the closer it is, so the ' +
-      'score is roughly how many frames matched closely: 2 means about two ' +
-      'good frames. Any part of a video can match any part of a banked one. ' +
+      'banked image) adds to the score, more the closer it is (an identical ' +
+      'frame adds 1), and the score stops at 1: one identical frame or ' +
+      'several close ones reach it. Any part of a video can match any part ' +
+      'of a banked one. ' +
       'The score is for the best-matching banked video or image, and the ' +
       'details show where in both videos the frames matched. Videos with ' +
       'no match, or with only black, blank or blurry frames, score 0.'

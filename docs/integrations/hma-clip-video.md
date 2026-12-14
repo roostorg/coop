@@ -8,7 +8,7 @@ It needs nothing beyond the CLIP image and `HMA_CLIP_ENABLED`: the video support
 
 1. **Key frames.** HMA downloads the video and picks a few distinct frames: one per scene cut and at most one per second within a scene. Junk frames (black, blank, colour bars, blurry) and near-duplicates are dropped. Each kept frame gets the same CLIP embedding (`clip_float`) an image would.
 2. **Lookups.** Coop looks each frame up in the rule's banks. A frame matches a banked frame (or image) within cosine distance 0.10, the same cutoff as for images.
-3. **Score.** Matches are grouped by the banked video they belong to; a banked image counts as a video of one frame. Each submitted frame counts once per banked video, at its closest match, and adds `1 - distance / 0.10`: 1 for an identical frame, 0 at the cutoff. The signal's score is the best banked video's total, so it reads roughly as "how many frames matched closely": 2 means about two good frames.
+3. **Score.** Matches are grouped by the banked video they belong to; a banked image counts as a video of one frame. Each submitted frame counts once per banked video, at its closest match, and adds `1 - distance / 0.10`: 1 for an identical frame, 0 at the cutoff. The signal's score is the best banked video's total, capped at 1 like the image signal's: one identical frame, or several close ones, reach 1. The cap keeps a banked image, or a long stretch of loosely similar footage, from scoring far above a clear match.
 4. **Details.** The condition result records the best match: the bank, the banked video or image by the file name it was banked under (or its HMA bank item id if it has none), and up to 10 of its closest frames with their times in both videos. File names therefore appear in the rule-execution logs, so do not bank under names that describe the content; the video's SHA-256 is not recorded. Rule Insights and Item Investigation show it under the selected banks: the best match's name, its bank and number of matching frames, and a table of matched times (submitted and banked), three at first with the rest on request. Only the best match is shown, as the image signals also score only the closest match. The review console does not show it yet.
 
 Banking works the same way in reverse: each key frame of a banked video is its own bank item, with metadata naming the video (its SHA-256) and the frame's time.
@@ -58,7 +58,7 @@ A good value is about one per three CPU cores of HMA; the default of 2 suits a s
 ## Use it in rules
 
 1. Add videos to a bank with the seed script (below). Images in the same bank are matched too.
-2. In a rule on an item type with a **Video** field, add a condition with the signal **Video similarity (CLIP)**, pick one or more banks, and compare the score with a threshold such as 1 or 2.
+2. In a rule on an item type with a **Video** field, add a condition with the signal **Video similarity (CLIP)**, pick one or more banks, and compare the score with a threshold between 0 and 1, such as 0.5. A lower threshold catches more heavily edited copies and more footage that is only similar.
 
 Things to know:
 

@@ -105,6 +105,8 @@ export function bankItemFromMetadata(
 // Float sums can differ in the last bit, so closer scores count as a tie.
 const SCORE_TOLERANCE = 1e-9;
 
+// The image signal's scale; a banked image or a long match cannot score more.
+const MAX_SCORE = 1;
 function itemKey(bank: string, item: MatchedItem) {
   return item.type === 'video'
     ? `${bank}\u0000video\u0000${item.contentId}`
@@ -113,8 +115,8 @@ function itemKey(bank: string, item: MatchedItem) {
 
 /**
  * Groups frame matches by banked video (or image), counting each query frame
- * once at its closest match. Score: sum of (1 - distance / 0.10). Ranked by
- * score, then closest frame, then name. Matches of unknown items are skipped.
+ * once at its closest match. Score: sum of (1 - distance / 0.10), at most 1.
+ * Ranked by score, then closest frame, then name. Matches of unknown items are skipped.
  */
 export function rankVideoMatches(
   matches: readonly FrameMatch[],
@@ -161,9 +163,12 @@ export function rankVideoMatches(
         match: {
           bank,
           item,
-          score: frames.reduce(
-            (sum, frame) => sum + (1 - frame.distance / CLIP_MAX_DISTANCE),
-            0,
+          score: Math.min(
+            MAX_SCORE,
+            frames.reduce(
+              (sum, frame) => sum + (1 - frame.distance / CLIP_MAX_DISTANCE),
+              0,
+            ),
           ),
           frames,
           closestDistance: Math.min(...frames.map((f) => f.distance)),

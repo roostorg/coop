@@ -52,11 +52,17 @@ function rank(matches: FrameMatch[]) {
 
 describe('rankVideoMatches', () => {
   it('groups the frames of one banked video and sums 1 - distance / max per query frame', () => {
-    const [v1] = rank([match(0, 1, 0.02), match(1, 2, 0.05)]);
+    const [v1] = rank([match(0, 1, 0.06), match(1, 2, 0.07)]);
     expect(v1.item).toEqual({ type: 'video', contentId: 'v1' });
     expect(v1.frames).toHaveLength(2);
-    expect(v1.score).toBeCloseTo(0.8 + 0.5);
-    expect(v1.closestDistance).toBe(0.02);
+    expect(v1.score).toBeCloseTo(0.4 + 0.3);
+    expect(v1.closestDistance).toBe(0.06);
+  });
+
+  it('caps the score at 1', () => {
+    const [v1] = rank([match(0, 1, 0.02), match(1, 2, 0.05)]);
+    expect(v1.score).toBe(1);
+    expect(v1.frames).toHaveLength(2);
   });
 
   it('counts each query frame once per video, at its closest match', () => {
@@ -95,14 +101,24 @@ describe('rankVideoMatches', () => {
     expect(image.score).toBeCloseTo(0.6 + 0.4);
   });
 
-  it('ranks by score, so many good frames beat one perfect frame', () => {
+  it('ranks by score', () => {
+    const ranked = rank([
+      match(0, 4, 0.07), // v2: score 0.3
+      match(0, 1, 0.08),
+      match(1, 2, 0.08), // v1: score 0.4
+    ]);
+    expect(ranked.map((m) => m.item)).toEqual([ITEMS[1], ITEMS[4]]);
+  });
+
+  it('lets the closest frame decide between videos at the cap', () => {
     const ranked = rank([
       match(0, 4, 0.0), // v2: one exact frame, score 1
       match(0, 1, 0.03),
       match(1, 2, 0.03),
-      match(2, 3, 0.03), // v1: three good frames, score 2.1
+      match(2, 3, 0.03), // v1: three good frames, 2.1 capped to 1
     ]);
-    expect(ranked.map((m) => m.item)).toEqual([ITEMS[1], ITEMS[4]]);
+    expect(ranked.map((m) => m.score)).toEqual([1, 1]);
+    expect(ranked.map((m) => m.item)).toEqual([ITEMS[4], ITEMS[1]]);
   });
 
   it('breaks a tie on score by the closest frame', () => {
@@ -393,7 +409,7 @@ describe('findVideoMatches', () => {
       ],
       closestDistance: 0.02,
     });
-    expect(matches[0].score).toBeCloseTo(0.8 + 0.6);
+    expect(matches[0].score).toBe(1); // 0.8 + 0.6, capped
     expect(matches[1]).toMatchObject({
       bank: 'COOP_ORG1_B',
       item: { type: 'image', bankContentId: 3 },
