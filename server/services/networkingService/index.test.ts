@@ -77,20 +77,20 @@ describe('fetchHTTP', () => {
   testWithFakeServer(
     'sends both base64 signatures over the UTF-8 body',
     async ({ baseURL, tracer }) => {
+      const body = 'é';
+      const signatureV2 = Buffer.from([251, 255]);
       const response = await fetchHTTP(tracer, {
         url: `${baseURL}/signatures`,
         isUntrustedUrl: false,
         method: 'post',
-        body: 'é',
-        signWith: async (body) => ({
-          signature: body,
-          signatureV2: Buffer.from([251, 255]),
-        }),
+        body,
+        signWith: async (bytes) => ({ signature: bytes, signatureV2 }),
         handleResponseBody: 'as-json',
       });
-      // The stub echoes the UTF-8 bytes of 'é' (w6k=). The V2 bytes encode
-      // as +/8= to distinguish padded standard Base64 from Base64URL.
-      expect(response.body).toEqual(['w6k=', '+/8=']);
+      expect(response.body).toEqual([
+        Buffer.from(body, 'utf8').toString('base64'),
+        signatureV2.toString('base64'),
+      ]);
     },
   );
 

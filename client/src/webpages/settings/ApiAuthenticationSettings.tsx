@@ -10,6 +10,7 @@ import {
 import { Label } from '@/coop-ui/Label';
 import { Link } from '@/coop-ui/Link';
 import { Textarea } from '@/coop-ui/Textarea';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/coop-ui/Tooltip';
 import { Heading, Text } from '@/coop-ui/Typography';
 import { Clipboard, RotateCcw } from 'lucide-react';
 import { useState } from 'react';
@@ -43,8 +44,6 @@ function WebhookKey({
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string>();
   const [rotated, setRotated] = useState(false);
-  const [copied, setCopied] = useState(false);
-  const copyLabel = copied ? 'Copied' : 'Copy';
 
   async function confirmRotation() {
     setLoading(true);
@@ -58,7 +57,6 @@ function WebhookKey({
       }
       await refetch();
       setOpen(false);
-      setCopied(false);
       setRotated(true);
     } catch {
       setError(
@@ -81,58 +79,44 @@ function WebhookKey({
             {legacy ? 'Coop-Signature' : 'Coop-Signature-V2'}
           </div>
         </div>
-        <div className="flex gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            aria-label={`${copyLabel} ${name} key`}
-            onClick={async () => {
-              setError(undefined);
-              try {
-                await navigator.clipboard.writeText(pem);
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
-              } catch {
-                setError(
-                  'Could not copy the key. Select and copy it manually.',
-                );
-              }
-            }}
-          >
-            <Clipboard className="size-4 mr-2" />
-            {copyLabel}
-          </Button>
-          <span role="status" className="sr-only">
-            {copied && `Copied ${name} key`}
-          </span>
-          <Button
-            variant="outline"
-            size="sm"
-            aria-label={`Rotate ${name} key`}
-            onClick={() => {
-              setError(undefined);
-              setOpen(true);
-            }}
-          >
-            <RotateCcw className="size-4 mr-2" />
-            Rotate
-          </Button>
-        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label={`Rotate ${name} key`}
+          onClick={() => {
+            setError(undefined);
+            setOpen(true);
+          }}
+        >
+          <RotateCcw className="size-4 mr-2" />
+          Rotate
+        </Button>
       </div>
       <Textarea
         id={algorithm}
         readOnly
         className="h-32 font-mono text-xs"
         value={pem}
+        endSlot={
+          <Tooltip delayDuration={0}>
+            <TooltipTrigger asChild>
+              <Button
+                variant="white"
+                size="icon"
+                className="rounded-none rounded-r-lg border-l-0"
+                aria-label={`Copy ${name} key`}
+                onClick={async () => navigator.clipboard.writeText(pem)}
+              >
+                <Clipboard />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top">Copy to clipboard</TooltipContent>
+          </Tooltip>
+        }
       />
       {rotated && (
         <p role="status" className="text-sm text-green-800">
           Update your receivers with the new {name} public key.
-        </p>
-      )}
-      {error && !open && (
-        <p role="alert" className="text-sm text-red-800">
-          {error}
         </p>
       )}
       <Dialog
