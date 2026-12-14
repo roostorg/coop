@@ -2,6 +2,7 @@
 import { mergeTypeDefs } from '@graphql-tools/merge';
 import { Kind, parse } from 'graphql';
 
+import { setOwn } from '../utils/misc.js';
 import { typeDefs as actionTypeDefs } from './modules/action.js';
 import { typeDefs as actionStatisticsTypeDefs } from './modules/actionStatistics.js';
 import { typeDefs as apiKeyTypeDefs } from './modules/apiKey.js';
@@ -502,7 +503,7 @@ export function mergeSchemaModules(modules: readonly string[]) {
       definition.kind === Kind.SCHEMA_EXTENSION
     ) {
       for (const { operation, type } of definition.operationTypes ?? []) {
-        operationTypes[operation] = type.name.value;
+        setOwn(operationTypes, operation, type.name.value);
       }
     }
   }
