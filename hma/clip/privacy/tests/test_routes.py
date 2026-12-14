@@ -164,11 +164,12 @@ class TestRegister:
 
 
 class TestHash:
-    def test_hashes_the_redacted_image_with_every_file_hasher(self, client):
+    def test_returns_only_the_embedding_of_the_redacted_image(self, client):
         response = upload(client, "/p/hash", image_bytes())
         assert response.status_code == 200
-        # Black, not the uploaded orange: the hashers saw the redacted image.
-        assert response.get_json() == {"pdq": "000000", "clip_float": "000000"}
+        # Black, not the uploaded orange: the hasher saw the redacted image. PDQ is left to
+        # /h/hash, which hashes the original.
+        assert response.get_json() == {"clip_float": "000000"}
 
     def test_redacts_with_the_default_settings(self, client, stand_ins):
         upload(client, "/p/hash", image_bytes())
@@ -228,7 +229,7 @@ class TestUrl:
         fetches.responses = [FakeResponse(image_bytes())]
         response = client.get("/p/hash?url=https://example.com/a.png")
         assert response.status_code == 200
-        assert response.get_json()["pdq"] == "000000"
+        assert response.get_json()["clip_float"] == "000000"
         assert fetches.urls == ["https://example.com/a.png"]
 
     def test_follows_redirects_checking_each_hop(self, client, fetches):
@@ -285,18 +286,22 @@ class TestUrl:
 
 
 class TestBank:
-    def test_adds_the_redacted_hashes_with_the_protocol(self, client, stand_ins):
+    def test_adds_the_redacted_embedding_and_the_original_pdq(self, client, stand_ins):
         response = upload(client, "/p/bank/PRIVATE", image_bytes())
         assert response.status_code == 200
-        assert response.get_json() == {
-            "id": 1,
-            "signals": {"pdq": "000000", "clip_float": "000000"},
-        }
+        # CLIP saw the redacted (black) image; PDQ saw the original (orange) file.
+        hashes = {"pdq": "c87828", "clip_float": "000000"}
+        assert response.get_json() == {"id": 1, "signals": hashes}
         assert stand_ins.added == [
             (
                 "PRIVATE",
-                {"pdq": "000000", "clip_float": "000000"},
-                {"json": {"privacy_protocol": DEFAULTS.protocol}},
+                hashes,
+                {
+                    "json": {
+                        "privacy_protocol": DEFAULTS.protocol,
+                        "privacy_redacted_signals": ["clip_float"],
+                    }
+                },
             )
         ]
 
@@ -307,19 +312,34 @@ class TestBank:
         )
         assert stand_ins.added[0][2] == {
             "content_id": "abc",
-            "json": {"file_name": "a.png", "privacy_protocol": DEFAULTS.protocol},
+            "json": {
+                "file_name": "a.png",
+                "privacy_protocol": DEFAULTS.protocol,
+                "privacy_redacted_signals": ["clip_float"],
+            },
         }
 
-    def test_the_caller_cannot_set_the_protocol(self, client, stand_ins):
-        metadata = '{"json": {"privacy_protocol": "none"}}'
+    def test_the_caller_cannot_set_the_privacy_records(self, client, stand_ins):
+        metadata = '{"json": {"privacy_protocol": "none", "privacy_redacted_signals": []}}'
         assert (
             upload(client, "/p/bank/PRIVATE", image_bytes(), metadata=metadata).status_code == 200
         )
-        assert stand_ins.added[0][2]["json"]["privacy_protocol"] == DEFAULTS.protocol
+        recorded = stand_ins.added[0][2]["json"]
+        assert recorded["privacy_protocol"] == DEFAULTS.protocol
+        assert recorded["privacy_redacted_signals"] == ["clip_float"]
 
     def test_invalid_metadata_is_a_bad_request(self, client, stand_ins):
         response = upload(client, "/p/bank/PRIVATE", image_bytes(), metadata='{"unknown": 1}')
         assert response.status_code == 400
+        assert stand_ins.added == []
+
+    def test_an_upload_over_the_limit_is_too_large_before_its_metadata_is_read(self, stand_ins):
+        client = make_app(MAX_REMOTE_FILE_SIZE=1000).test_client()
+        image = image_bytes(size=(400, 400), fmt="BMP")
+        response = upload(client, "/p/bank/PRIVATE", image, metadata="{}")
+        assert response.status_code == 413
+        # Refused by Werkzeug while reading the body, not after the whole form was parsed.
+        assert response.get_json() != {"message": "Image too large"}
         assert stand_ins.added == []
 
     def test_an_unknown_bank_is_not_found(self, client, stand_ins):

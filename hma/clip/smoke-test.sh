@@ -3,11 +3,13 @@
 #
 # Adds one image to a temporary bank, then checks that edited copies of it match
 # (with a score between 0.90 and 1.00) and that different images do not. Then
-# adds a photo to a second, private bank through /p/bank, which blacks out faces,
-# tattoos and text first, and checks that a resized copy hashed through /p/hash
-# matches it while the same copy hashed normally does not. The images are the
-# fixtures in hma/clip/fixtures, uploaded as files, so the test needs no
-# internet access and gives the same scores every run. Prints each command it
+# adds a photo to a second, private bank through /p/bank, which computes the CLIP
+# embedding after blacking out faces, tattoos and text, and PDQ from the original.
+# It checks that a resized copy matches the bank by its private CLIP embedding
+# (/p/hash) and by its plain PDQ hash (/h/hash), and not by its plain CLIP
+# embedding. The images are the fixtures in hma/clip/fixtures, uploaded as
+# files, so the test needs no internet access and gives the same scores every
+# run. Prints each command it
 # runs and a results table, exits nonzero on failure, and deletes the temporary
 # banks on exit.
 #
@@ -30,30 +32,32 @@ JSON='Content-Type: application/json'
 PROBES="scene-resized.jpg:match:0.95 scene-desaturated.jpg:match:0.93 scene-blurred.jpg:match:0.92 other-building.jpg:none other.jpg:none"
 
 run() { echo "+ $*" >&2; "$@"; }
-# hash_of FILE [ROUTE]: the clip_float of FILE from /h/hash, or from ROUTE (/p/hash hashes it privately).
-hash_of() { curl -fsS --max-time 900 -F "photo=@$1" "$BASE${2:-/h/hash}" | python3 -c "import json,sys; print(json.load(sys.stdin)['clip_float'])"; }
-# lookup_raw HASH [BANK]: restricted to one temporary bank (default $BANK) so other banks
-# holding the same image cannot satisfy the check. The 4 KB hash goes in the query string,
-# which HMA accepts. Prints the response body, then the HTTP status on its own last line.
-lookup_raw() { curl -sS --max-time 30 -G "$BASE/m/lookup" --data-urlencode "signal_type=clip_float" --data-urlencode "signal=$1" --data-urlencode "banks=${2:-$BANK}" -w '\n%{http_code}'; }
+# hash_of FILE [ROUTE] [SIGNAL]: the SIGNAL hash (default clip_float) of FILE from ROUTE
+# (default /h/hash; /p/hash hashes it privately).
+hash_of() { curl -fsS --max-time 900 -F "photo=@$1" "$BASE${2:-/h/hash}" | python3 -c "import json,sys; print(json.load(sys.stdin)['${3:-clip_float}'])"; }
+# lookup_raw HASH [BANK] [SIGNAL]: restricted to one temporary bank (default $BANK) so other
+# banks holding the same image cannot satisfy the check. The 4 KB hash goes in the query
+# string, which HMA accepts. Prints the response body, then the HTTP status on its own last line.
+lookup_raw() { curl -sS --max-time 30 -G "$BASE/m/lookup" --data-urlencode "signal_type=${3:-clip_float}" --data-urlencode "signal=$1" --data-urlencode "banks=${2:-$BANK}" -w '\n%{http_code}'; }
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
-# lookup prints the body of a successful lookup; any other status fails the test.
+# lookup HASH [BANK] [SIGNAL] prints the body of a successful lookup; any other status fails the test.
 lookup() {
   local out code
-  out=$(lookup_raw "$1" "${2:-$BANK}") || fail "the lookup request to $BASE failed"
+  out=$(lookup_raw "$1" "${2:-$BANK}" "${3:-clip_float}") || fail "the lookup request to $BASE failed"
   code=${out##*$'\n'}
   [ "$code" = 200 ] || fail "the lookup returned HTTP $code: ${out%$'\n'*}"
   printf '%s' "${out%$'\n'*}"
 }
 
-# wait_indexed HASH BANK: retries the lookup until HMA has indexed BANK, up to 5 minutes.
+# wait_indexed HASH BANK [SIGNAL]: retries the lookup until HMA has indexed BANK for SIGNAL
+# (default clip_float), up to 5 minutes.
 wait_indexed() {
-  local hash=$1 bank=$2 attempts=0 out code result="{}"
-  echo "+ GET $BASE/m/lookup (retrying until HMA has indexed $bank, up to 5 minutes)" >&2
+  local hash=$1 bank=$2 signal=${3:-clip_float} attempts=0 out code result="{}"
+  echo "+ GET $BASE/m/lookup (retrying until HMA has indexed $bank for $signal, up to 5 minutes)" >&2
   for _ in $(seq 1 30); do
     attempts=$((attempts + 1))
-    out=$(lookup_raw "$hash" "$bank") || fail "the lookup request to $BASE failed"
+    out=$(lookup_raw "$hash" "$bank" "$signal") || fail "the lookup request to $BASE failed"
     code=${out##*$'\n'}
     result=$(printf '%s' "${out%$'\n'*}" | tr -d ' \n')
     # HMA answers 503 until its first index is built, and {} until the bank is in
@@ -123,26 +127,29 @@ run curl -fsS -X POST "$BASE/c/banks" -H "$JSON" -d "{\"name\":\"$PRIVATE_BANK\"
 run curl -fsS --max-time 900 -X POST -F "photo=@$FIXTURES/privacy/rose-tattoo.jpg" "$BASE/p/bank/$PRIVATE_BANK" >/dev/null
 PRIVATE_HASH=$(hash_of "$FIXTURES/privacy/rose-tattoo.jpg" /p/hash)
 wait_indexed "$PRIVATE_HASH" "$PRIVATE_BANK"
+wait_indexed "$(hash_of "$FIXTURES/privacy/rose-tattoo.jpg" /h/hash pdq)" "$PRIVATE_BANK" pdq
 
-echo "+ hash privacy/rose-tattoo-resized.jpg privately and normally, and look both up in the private bank" >&2
-# route:expectation, where a match must score at least the number given.
-printf '\n  %-38s %-9s %-7s %s\n' image expected score result >&2
-for check in "/p/hash:match:0.93" "/h/hash:none"; do
-  IFS=: read -r route expect min <<<"$check"
-  PROBE_RESULT=$(lookup "$(hash_of "$FIXTURES/privacy/rose-tattoo-resized.jpg" "$route")" "$PRIVATE_BANK") || exit 1
+echo "+ hash privacy/rose-tattoo-resized.jpg privately and normally, and look the hashes up in the private bank" >&2
+# route:signal:expectation. A CLIP match must score at least the number given; for PDQ the
+# distance is the number of differing bits, and HMA matches at 31 or fewer.
+printf '\n  %-48s %-9s %-8s %s\n' hash expected distance result >&2
+for check in "/p/hash:clip_float:match:0.93" "/h/hash:clip_float:none" "/h/hash:pdq:match"; do
+  IFS=: read -r route signal expect min <<<"$check"
+  PROBE_RESULT=$(lookup "$(hash_of "$FIXTURES/privacy/rose-tattoo-resized.jpg" "$route" "$signal")" "$PRIVATE_BANK" "$signal") || exit 1
   OUTCOME=$(echo "$PROBE_RESULT" | python3 -c "
 import json,sys
 m=json.load(sys.stdin).get('$PRIVATE_BANK')
-score=1-min(float(x['distance']) for x in m) if m else None
-ok=(score is not None and score >= float('${min:-0}')) if '$expect' == 'match' else score is None
-print('%s|%s' % ('%.3f' % score if score is not None else '-', 'ok' if ok else 'FAIL'))
+distance=min(float(x['distance']) for x in m) if m else None
+matched=distance is not None and ('$signal' != 'clip_float' or 1 - distance >= float('${min:-0}'))
+ok=matched if '$expect' == 'match' else distance is None
+print('%s|%s' % ('%g' % distance if distance is not None else '-', 'ok' if ok else 'FAIL'))
 ")
-  IFS='|' read -r score verdict <<<"$OUTCOME"
+  IFS='|' read -r distance verdict <<<"$OUTCOME"
   [ "$expect" = "match" ] && expected="match" || expected="no match"
-  printf '  %-38s %-9s %-7s %s\n' "rose-tattoo-resized.jpg via $route" "$expected" "$score" "$verdict" >&2
+  printf '  %-48s %-9s %-8s %s\n' "rose-tattoo-resized.jpg $signal via $route" "$expected" "$distance" "$verdict" >&2
   [ "$verdict" = "ok" ] || FAILED=1
 done
 echo >&2
 [ "$FAILED" -eq 0 ] || fail "the private bank did not behave as expected (see the table)"
 
-echo "PASS: HMA hashes, indexes and matches with CLIP as expected, and keeps private hashes apart"
+echo "PASS: HMA hashes, indexes and matches with CLIP as expected, and a private bank matches by its redacted CLIP embedding and by plain PDQ"

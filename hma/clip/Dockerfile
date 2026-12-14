@@ -3,8 +3,8 @@
 # This is the stock HMA image (../Dockerfile) plus PyTorch, the tx-extension-clip
 # signal, and a config (omm_config.py) that enables clip_float next to PDQ and
 # MD5, and serves /p/hash and /p/bank for private banks, which black out faces,
-# tattoos and text with CLIPSeg before hashing (privacy/). It is not built by
-# default and nothing in Coop's compose file uses it; see
+# tattoos and text with CLIPSeg before computing the CLIP embedding (privacy/).
+# It is not built by default and nothing in Coop's compose file uses it; see
 # docs/integrations/hma-clip.md for how to build and run it.
 #
 # Build from the repository root:

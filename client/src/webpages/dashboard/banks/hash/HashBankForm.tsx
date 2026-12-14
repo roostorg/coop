@@ -82,7 +82,7 @@ function formatEnumChoice(value: string): string {
 }
 
 const PRIVATE_BANK_EXPLANATION =
-  'Faces, tattoos and text are blacked out of images before they are hashed, both when they are added to this bank and when they are checked against it.';
+  'The CLIP embedding of each image is computed after its faces, tattoos and text are blacked out, both when it is added to this bank and when it is compared with it. PDQ hashes are computed from the original image.';
 
 const getSliderColor = (value: number) => {
   if (value === 0) return '#ff4d4f';

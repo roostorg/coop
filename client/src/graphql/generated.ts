@@ -1461,8 +1461,9 @@ export type GQLHashBank = {
   readonly hma_name: Scalars['String']['output'];
   readonly id: Scalars['ID']['output'];
   /**
-   * Images are hashed for this bank, and checked against it, only after their
-   * faces, tattoos and text are blacked out. Chosen when the bank is created.
+   * CLIP embeddings for this bank, and those compared with it, are computed only
+   * after faces, tattoos and text are blacked out; PDQ hashes are computed from
+   * the original images. Chosen when the bank is created.
    */
   readonly is_private: Scalars['Boolean']['output'];
   readonly name: Scalars['String']['output'];

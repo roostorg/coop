@@ -1,13 +1,17 @@
 """Private hashing routes served from HMA through APP_HOOK (see omm_config.py).
 
-GET|POST /p/hash hashes an image after redact.redact() blacks out its faces, tattoos and
-text; POST /p/bank/<bank> adds those hashes to a bank. Both take the image as the `url`
-parameter or the form field "photo", as /h/hash does, and answer the same JSON. An image that
-cannot be redacted is never hashed. Errors are JSON {"message": ...}.
+Only the semantic embeddings (REDACTED_SIGNAL_TYPES), which can retain recoverable identifying
+detail, are computed from a copy in which redact.redact() has blacked out faces, tattoos and
+text. GET|POST /p/hash returns those embeddings. POST /p/bank/<bank> adds them to a bank
+together with the other hashes, such as PDQ, computed from the original image as /h/hash
+computes them, so a private bank still matches exact copies. Both take the image as the `url`
+parameter or the form field "photo", as /h/hash does. An image that cannot be redacted is never
+hashed or banked. Errors are JSON {"message": ...}.
 """
 
 import tempfile
 import typing as t
+from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import urljoin
 
@@ -19,12 +23,12 @@ from werkzeug.exceptions import HTTPException
 
 from .redact import Settings, redact
 
-# HMA's default for MAX_REMOTE_FILE_SIZE, which these routes share with /h/hash.
-DEFAULT_MAX_BYTES = 100 * 1024 * 1024
 MAX_REDIRECTS = 5
 FETCH_TIMEOUT_SECONDS = 30  # per connection attempt and per read, as HMA uses
 CHUNK_BYTES = 64 * 1024
 UPLOAD_FIELD = "photo"
+# Signal types computed from the redacted image; every other one is computed from the original.
+REDACTED_SIGNAL_TYPES = frozenset({"clip_float"})
 
 bp = Blueprint("privacy", __name__, url_prefix="/p")
 bank_bp = Blueprint("privacy_bank", __name__, url_prefix="/p")
@@ -45,7 +49,16 @@ def register(app: Flask) -> None:
 
 
 def max_image_bytes() -> int:
-    return int(current_app.config.get("MAX_REMOTE_FILE_SIZE") or DEFAULT_MAX_BYTES)
+    """MAX_REMOTE_FILE_SIZE, with HMA's default, so these routes share the limit of /h/hash."""
+    from OpenMediaMatch.blueprints.hashing import DEFAULT_MAX_REMOTE_FILE_SIZE
+
+    return int(current_app.config.get("MAX_REMOTE_FILE_SIZE") or DEFAULT_MAX_REMOTE_FILE_SIZE)
+
+
+def limit_request_size() -> None:
+    """Werkzeug answers 413 for a request body past the image limit; the margin covers the
+    multipart framing. Set before the form is first read."""
+    request.max_content_length = max_image_bytes() + 64 * 1024
 
 
 def download(url: str, out: t.BinaryIO, max_bytes: int) -> None:
@@ -88,15 +101,16 @@ def download(url: str, out: t.BinaryIO, max_bytes: int) -> None:
     abort(400, "Too many redirects")
 
 
-def received_image() -> Image.Image:
-    """The request's image (`url` parameter or "photo" upload), fully decoded."""
+@contextmanager
+def received_file() -> t.Iterator[t.IO[bytes]]:
+    """The request's image (`url` parameter or "photo" upload) in a named temporary file, so
+    hashers can read the original bytes from its path, as /h/hash does."""
     url = request.args.get("url", "")
-    with tempfile.TemporaryFile() as tmp:
+    with tempfile.NamedTemporaryFile() as tmp:
         if url:
             download(url, tmp, max_image_bytes())
         else:
-            # Werkzeug answers 413 past this; the margin covers the multipart framing.
-            request.max_content_length = max_image_bytes() + 64 * 1024
+            limit_request_size()
             uploads = request.files.getlist(UPLOAD_FIELD)
             if len(uploads) != 1 or len(request.files) != 1:
                 abort(
@@ -105,25 +119,36 @@ def received_image() -> Image.Image:
             uploads[0].save(tmp)
             if tmp.tell() > max_image_bytes():
                 abort(413, "Image too large")
+        tmp.flush()
         tmp.seek(0)
-        try:
-            image = Image.open(tmp)
-            image.load()
-        except Image.DecompressionBombError:
-            abort(413, "Image has too many pixels")
-        except (UnidentifiedImageError, OSError, SyntaxError, ValueError):
-            abort(400, "The file is not a readable image")
+        yield tmp
+
+
+def decode(file: t.IO[bytes]) -> Image.Image:
+    """The image in file, fully decoded."""
+    try:
+        image = Image.open(file)
+        image.load()
+    except Image.DecompressionBombError:
+        abort(413, "Image has too many pixels")
+    except (UnidentifiedImageError, OSError, SyntaxError, ValueError):
+        abort(400, "The file is not a readable image")
     return image
 
 
-def private_hashes(image: Image.Image) -> dict[str, str]:
-    """The redacted image's hash for every signal type HMA has enabled for photos."""
+def file_hashers() -> dict[str, t.Any]:
+    """Every signal type HMA has enabled for photos that hashes a file, by name."""
     from OpenMediaMatch.persistence import get_storage
     from threatexchange.content_type.photo import PhotoContent
     from threatexchange.signal_type.signal_base import FileHasher
 
-    redacted = redact(image, current_app.config["PRIVACY_SETTINGS"])
     signal_types = get_storage().get_enabled_signal_types_for_content_type(PhotoContent)
+    return {name: st for name, st in signal_types.items() if issubclass(st, FileHasher)}
+
+
+def redacted_hashes(image: Image.Image, hashers: dict[str, t.Any]) -> dict[str, str]:
+    """The redacted image's hash for each of the hashers in REDACTED_SIGNAL_TYPES."""
+    redacted = redact(image, current_app.config["PRIVACY_SETTINGS"])
     with tempfile.TemporaryDirectory() as tmp_dir:
         # PNG, so the hashers read exactly the redacted pixels; light compression is
         # enough for a file that is read once.
@@ -131,14 +156,24 @@ def private_hashes(image: Image.Image) -> dict[str, str]:
         redacted.save(path, compress_level=1)
         return {
             name: st.hash_from_file(path)
-            for name, st in signal_types.items()
-            if issubclass(st, FileHasher)
+            for name, st in hashers.items()
+            if name in REDACTED_SIGNAL_TYPES
         }
+
+
+def original_hashes(path: str, hashers: dict[str, t.Any]) -> dict[str, str]:
+    """The original file's hash for each of the hashers not in REDACTED_SIGNAL_TYPES."""
+    return {
+        name: st.hash_from_file(Path(path))
+        for name, st in hashers.items()
+        if name not in REDACTED_SIGNAL_TYPES
+    }
 
 
 @bp.route("/hash", methods=["GET", "POST"])
 def hash_private():
-    return private_hashes(received_image())
+    with received_file() as file:
+        return redacted_hashes(decode(file), file_hashers())
 
 
 # These use HMA internals; test_routes.py checks their shape.
@@ -165,14 +200,24 @@ def add_to_bank(bank, hashes: dict[str, str], metadata) -> dict[str, t.Any]:
 
 @bank_bp.post("/bank/<bank_name>")
 def bank_private(bank_name: str):
-    """Add the redacted image's hashes to a bank as one item, recording the redaction settings
-    in its metadata as privacy_protocol, so a bank's items show how they were redacted."""
+    """Add the image's hashes to a bank as one item: the embeddings in REDACTED_SIGNAL_TYPES of
+    the redacted image, and the other hashes of the original. Its metadata records the redaction
+    settings as privacy_protocol and the redacted signal types as privacy_redacted_signals."""
     from OpenMediaMatch.schemas.curation import BankedContentMetadata
 
     bank = get_bank(bank_name)
     if not bank:
         abort(404, f"bank '{bank_name}' not found")
+    limit_request_size()
     metadata = bank_add_metadata() or BankedContentMetadata()
-    protocol = current_app.config["PRIVACY_SETTINGS"].protocol
-    metadata.json_data = {**(metadata.json_data or {}), "privacy_protocol": protocol}
-    return add_to_bank(bank, private_hashes(received_image()), metadata)
+    hashers = file_hashers()
+    with received_file() as file:
+        # Redacted first, so an image that cannot be redacted is not banked at all.
+        redacted = redacted_hashes(decode(file), hashers)
+        hashes = {**original_hashes(file.name, hashers), **redacted}
+    metadata.json_data = {
+        **(metadata.json_data or {}),
+        "privacy_protocol": current_app.config["PRIVACY_SETTINGS"].protocol,
+        "privacy_redacted_signals": sorted(redacted),
+    }
+    return add_to_bank(bank, hashes, metadata)

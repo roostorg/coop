@@ -678,9 +678,9 @@ describe('HmaService', () => {
       expect(fetchHTTP).not.toHaveBeenCalled();
     });
 
-    it('hashes an image privately through GET /p/hash', async () => {
+    it('gets the private embedding through GET /p/hash', async () => {
       const fetchHTTP = routeFetch({
-        'GET /p/hash': ok({ pdq: 'redacted' }),
+        'GET /p/hash': ok({ clip_float: 'redacted' }),
       });
       const svc = makeService(fetchHTTP);
 
@@ -688,7 +688,7 @@ describe('HmaService', () => {
         'https://x.test/a b.png',
       );
 
-      expect(hashes).toEqual({ pdq: 'redacted' });
+      expect(hashes).toEqual({ clip_float: 'redacted' });
       const [call] = callsTo(fetchHTTP, 'get', '/p/hash');
       expect(new URL(call.url).searchParams.get('url')).toBe(
         'https://x.test/a b.png',
@@ -736,7 +736,7 @@ describe('HmaService', () => {
       ['a URL', { url: 'https://x.test/a.png' }],
       ['a video', { file: photo, contentType: 'video' as const }],
     ])(
-      'refuses %s for a private bank, which only HMA can fill with redacted hashes',
+      'refuses %s for a private bank, which only HMA can fill with redacted embeddings',
       async (_name, options) => {
         const fetchHTTP = routeFetch({});
 

@@ -22,8 +22,8 @@ export interface HashBank {
   description: string | null;
   enabled_ratio: number;
   org_id: string;
-  // Images are redacted before they are hashed for this bank, or checked
-  // against it. Set at creation only.
+  // CLIP embeddings for this bank, and those compared with it, are computed
+  // after faces, tattoos and text are blacked out. Set at creation only.
   is_private: boolean;
   created_at: Date;
   updated_at: Date;

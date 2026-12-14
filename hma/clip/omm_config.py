@@ -7,8 +7,8 @@ This is the stock config (../omm_config.py, installed as omm_config_base) with
 the clip_float signal enabled next to PDQ and MD5, plus an optional hostname
 allowlist for the image URLs HMA fetches. HMA then hashes every photo
 with CLIP as well, and every bank holds both kinds of hash. It also serves
-/p/hash and /p/bank, which hash a photo after blacking out its faces, tattoos
-and text, for private banks (privacy/).
+/p/hash and /p/bank for private banks, which compute a photo's CLIP embedding
+after blacking out its faces, tattoos and text (privacy/).
 """
 
 import os

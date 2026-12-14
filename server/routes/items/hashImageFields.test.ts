@@ -412,7 +412,6 @@ describe('addHashesToImageFields with private banks', () => {
       clip_float: CLIP,
     });
     HMAHashBankService.hashContentPrivatelyFromUrl.mockResolvedValue({
-      pdq: 'redacted',
       clip_float: PRIVATE_CLIP,
     });
     HMAHashBankService.checkImageMatchWithDetails.mockResolvedValue({
@@ -430,7 +429,7 @@ describe('addHashesToImageFields with private banks', () => {
     return data;
   };
 
-  it('stores the private hashes apart from the plain ones, never in hashes, which are forwarded to NCMEC', async () => {
+  it('stores the private embedding apart from the plain hashes, never in hashes, which are forwarded to NCMEC', async () => {
     const data = await run({ cover: { url: 'https://x.test/c.png' } });
     expect(HMAHashBankService.hashContentPrivatelyFromUrl).toHaveBeenCalledWith(
       'https://x.test/c.png',
@@ -439,25 +438,18 @@ describe('addHashesToImageFields with private banks', () => {
       url: 'https://x.test/c.png',
       hashes: { pdq: 'plain' },
       embeddings: { clip_float: CLIP },
-      privateHashes: { pdq: 'redacted' },
       privateEmbeddings: { clip_float: PRIVATE_CLIP },
     });
   });
 
-  it('looks up plain hashes only in plain banks and private hashes only in private banks', async () => {
-    HMAHashBankService.checkImageMatchWithDetails.mockImplementation(
-      async (banks: string[], _signalType: string, hash: string) => ({
-        matchedBanks:
-          hash === 'redacted' && banks.includes('HMA_PRIVATE')
-            ? ['HMA_PRIVATE']
-            : [],
-      }),
-    );
+  it('looks up the plain hashes in every bank, since private banks hold the PDQ hashes of the original images', async () => {
+    HMAHashBankService.checkImageMatchWithDetails.mockResolvedValue({
+      matchedBanks: ['HMA_PRIVATE'],
+    });
     const data = await run({ cover: { url: 'https://x.test/c.png' } });
 
     expect(HMAHashBankService.checkImageMatchWithDetails.mock.calls).toEqual([
-      [['HMA_PLAIN'], 'pdq', 'plain'],
-      [['HMA_PRIVATE'], 'pdq', 'redacted'],
+      [['HMA_PLAIN', 'HMA_PRIVATE'], 'pdq', 'plain'],
     ]);
     expect(data.cover).toMatchObject({ matchedBanks: ['Private'] });
   });
@@ -468,7 +460,7 @@ describe('addHashesToImageFields with private banks', () => {
     expect(
       HMAHashBankService.hashContentPrivatelyFromUrl,
     ).not.toHaveBeenCalled();
-    expect(data.cover).not.toHaveProperty('privateHashes');
+    expect(data.cover).not.toHaveProperty('privateEmbeddings');
   });
 
   it('does not hash privately when private hashing is not enabled', async () => {
@@ -477,10 +469,10 @@ describe('addHashesToImageFields with private banks', () => {
     expect(
       HMAHashBankService.hashContentPrivatelyFromUrl,
     ).not.toHaveBeenCalled();
-    expect(data.cover).not.toHaveProperty('privateHashes');
+    expect(data.cover).not.toHaveProperty('privateEmbeddings');
   });
 
-  it('keeps the plain hashes and stores no private ones when private hashing fails', async () => {
+  it('keeps the plain hashes and stores no private embedding when private hashing fails', async () => {
     HMAHashBankService.hashContentPrivatelyFromUrl.mockRejectedValue(
       new Error('redaction failed'),
     );
@@ -492,13 +484,12 @@ describe('addHashesToImageFields with private banks', () => {
     });
   });
 
-  it('keeps the private hashes when plain hashing fails', async () => {
+  it('keeps the private embedding when plain hashing fails', async () => {
     HMAHashBankService.hashContentFromUrl.mockRejectedValue(new Error('boom'));
     const data = await run({ cover: { url: 'https://x.test/c.png' } });
     expect(data.cover).toEqual({
       url: 'https://x.test/c.png',
       hashes: {},
-      privateHashes: { pdq: 'redacted' },
       privateEmbeddings: { clip_float: PRIVATE_CLIP },
     });
   });
@@ -518,26 +509,23 @@ describe('addHashesToImageFields with private banks', () => {
     },
   );
 
-  it('drops private hashes the client sent, even when it hashes nothing privately', async () => {
+  it('drops a private embedding the client sent, even when it hashes nothing privately', async () => {
     HMAHashBankService.isPrivacyEnabled.mockReturnValue(false);
     const data = await run({
       cover: {
         url: 'https://x.test/c.png',
-        privateHashes: { pdq: 'forged' },
         privateEmbeddings: { clip_float: 'forged' },
       },
     });
-    expect(data.cover).not.toHaveProperty('privateHashes');
     expect(data.cover).not.toHaveProperty('privateEmbeddings');
   });
 });
 
 describe('removeClientEmbeddings', () => {
-  it('drops private hashes and private embeddings too', () => {
+  it('drops private embeddings too', () => {
     const data: Record<string, unknown> = {
       cover: {
         url: 'https://x.test/c.png',
-        privateHashes: { pdq: 'forged' },
         privateEmbeddings: { clip_float: 'forged' },
       },
     };

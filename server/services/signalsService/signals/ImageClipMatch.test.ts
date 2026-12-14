@@ -272,13 +272,31 @@ describe('ImageClipMatchSignal', () => {
       ).toEqual({ matchedBanks: ['Clip Bank', 'Private Bank'] });
     });
 
+    it('compares a private bank alone without needing the plain embedding', async () => {
+      const findClosestClipMatch = vi
+        .fn()
+        .mockResolvedValue({ matchedBanks: [], closestDistance: undefined });
+      const { signal } = makeSignal({ findClosestClipMatch });
+
+      const result = await signal.run(
+        makeInput({ privateEmbeddings: { clip_float: PRIVATE_EMBEDDING } }, [
+          privateBank,
+        ]),
+      );
+
+      expect(findClosestClipMatch.mock.calls).toEqual([
+        [['ORG_PRIVATE_BANK'], PRIVATE_EMBEDDING],
+      ]);
+      expect(result.score).toBe(0);
+    });
+
     it('is a permanent error when the image has no private embedding', async () => {
       const { signal, hmaService } = makeSignal();
       await expect(
         signal.run(makeInput(withEmbedding, [clipBank, privateBank])),
       ).rejects.toMatchObject({
         name: 'SignalPermanentError',
-        title: 'This image has no private hashes',
+        title: 'This image has no private embedding',
       });
       expect(hmaService.findClosestClipMatch).not.toHaveBeenCalled();
     });

@@ -43,7 +43,8 @@ export async function listImageFiles(dir: string): Promise<string[]> {
 /**
  * Adds every image in `dir` to a hash bank. HMA hashes each image with every
  * signal type it has enabled, so with CLIP enabled the bank gets CLIP
- * embeddings too; images for a private bank are redacted first. Each image is
+ * embeddings too; for a private bank, the CLIP embedding is computed from the
+ * redacted image. Each image is
  * stored with its SHA-256 as its content id. Its file name is stored too, except
  * in a private bank without `includeFileNames`. Throws if the bank does not
  * exist; a failure on one image is recorded and the rest still run.
@@ -81,7 +82,9 @@ export async function seedClipBank(args: {
   }
   log(
     `Bank "${bank.name}" (${bank.hma_name})` +
-      (bank.is_private ? ', private: images are redacted before hashing' : ''),
+      (bank.is_private
+        ? ', private: CLIP embeddings are computed from redacted images'
+        : ''),
   );
   if (!hmaService.isClipEnabled()) {
     log(

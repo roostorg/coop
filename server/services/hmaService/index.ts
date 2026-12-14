@@ -47,20 +47,6 @@ export interface LookupResponse {
 // A clip_float embedding is always 4096 hex characters.
 const CLIP_EMBEDDING_LENGTH = 4096;
 
-/** HMA names of the given banks that any of the hashes matches. */
-export async function matchHashes(
-  hmaService: Pick<HmaService, 'checkImageMatchWithDetails'>,
-  hmaNames: string[],
-  hashes: Readonly<Record<string, string>>,
-): Promise<Set<string>> {
-  const results = await Promise.all(
-    Object.entries(hashes).map(async ([signalType, hash]) =>
-      hmaService.checkImageMatchWithDetails(hmaNames, signalType, hash),
-    ),
-  );
-  return new Set(results.flatMap((result) => result.matchedBanks));
-}
-
 /** Whether a value has the shape of a CLIP embedding: a hex string of the fixed length. */
 export function isClipEmbedding(value: unknown): value is string {
   return (
@@ -1169,8 +1155,9 @@ export class HmaService {
   }
 
   /**
-   * Hashes the image at url after HMA blacks out its faces, tattoos and text,
-   * for checking against private banks. HMA hashes nothing if redaction fails.
+   * The CLIP embedding of the image at url, computed after HMA blacks out its
+   * faces, tattoos and text, for comparison with private banks. HMA returns
+   * nothing if redaction fails.
    */
   async hashContentPrivatelyFromUrl(
     url: string,
@@ -1188,9 +1175,9 @@ export class HmaService {
   }
 
   /**
-   * Adds content to a bank. A private bank gets only hashes of the redacted
-   * image (see docs/integrations/hma-privacy.md), so it takes only an
-   * uploaded photo.
+   * Adds content to a bank. A private bank's CLIP embeddings are computed from
+   * the redacted image (see docs/integrations/hma-privacy.md), so it takes only
+   * an uploaded photo.
    */
   async addContentToBank(
     bank: Pick<HashBank, 'hma_name' | 'is_private'>,
@@ -1256,7 +1243,10 @@ export class HmaService {
     return response.body as unknown as BankContentResponse;
   }
 
-  /** Adds a photo through HMA's /p/bank, which redacts it before hashing. */
+  /**
+   * Adds a photo through HMA's /p/bank, which computes its CLIP embedding from
+   * the redacted image and its other hashes from the original.
+   */
   private async addPhotoPrivately(
     bankName: string,
     file: File | Blob,

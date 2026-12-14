@@ -1,4 +1,4 @@
-"""Blacks out faces, tattoos and text in an image with CLIPSeg, before it is hashed.
+"""Blacks out faces, tattoos and text in an image with CLIPSeg, before its CLIP embedding is computed.
 
 Uses the PyTorch CLIPSeg model. The default settings were chosen through internal testing and
 can be changed with HMA_PRIVACY_* variables.

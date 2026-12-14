@@ -20,8 +20,9 @@ export const typeDefs = /* GraphQL */ `
     enabled_ratio: Float!
     org_id: String!
     """
-    Images are hashed for this bank, and checked against it, only after their
-    faces, tattoos and text are blacked out. Chosen when the bank is created.
+    CLIP embeddings for this bank, and those compared with it, are computed only
+    after faces, tattoos and text are blacked out; PDQ hashes are computed from
+    the original images. Chosen when the bank is created.
     """
     is_private: Boolean!
     exchange: ExchangeInfo
