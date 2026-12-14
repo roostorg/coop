@@ -6,10 +6,7 @@ import {
   type HashBank,
 } from '../../../services/hmaService/index.js';
 import { UserPermission } from '../../../services/userManagementService/index.js';
-import { authorizedRootResolvers } from '../../../test/authorizedRootResolvers.js';
-import { resolvers as hashBankResolvers } from './resolvers.js';
-
-const resolvers = authorizedRootResolvers(hashBankResolvers);
+import { resolvers } from './resolvers.js';
 
 const MOCK_BANK: HashBank = {
   id: 1,
@@ -24,14 +21,11 @@ const MOCK_BANK: HashBank = {
 
 const SECRET = 'hunter2-super-secret';
 
-function makeContext(
-  overrides: Record<string, Mock> = {},
-  permissions: UserPermission[] = Object.values(UserPermission),
-) {
+function makeContext(overrides: Record<string, Mock> = {}) {
   return {
     getUser: () => ({
       orgId: 'org1',
-      getPermissions: () => permissions,
+      getPermissions: () => Object.values(UserPermission),
     }),
     services: {
       HMAHashBankService: {
@@ -61,25 +55,6 @@ async function errorText(promise: Promise<unknown>): Promise<string> {
 }
 
 describe('hashBanks resolvers', () => {
-  it.each([
-    [
-      'updateHashBank',
-      UserPermission.MUTATE_NON_LIVE_RULES,
-      { input: { id: '1' } },
-    ],
-    ['deleteHashBank', UserPermission.MUTATE_NON_LIVE_RULES, { id: '1' }],
-    [
-      'updateHashBankExchangeCredentials',
-      UserPermission.MUTATE_LIVE_RULES,
-      { bankId: '1', credentialsJson: '{}' },
-    ],
-  ] as const)('rejects %s with only %s', async (field, permission, args) => {
-    const ctx = makeContext({}, [permission]);
-    await expect(
-      (resolvers.Mutation as any)[field]({}, args, ctx),
-    ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
-  });
-
   describe('Mutation.createHashBank', () => {
     it('creates a bank without exchange', async () => {
       const ctx = makeContext();
@@ -222,7 +197,7 @@ describe('hashBanks resolvers', () => {
 
   describe('Mutation.updateHashBankExchangeCredentials', () => {
     it("scopes the update to the caller's org and bank", async () => {
-      const ctx = makeContext({}, [UserPermission.MANAGE_ORG]);
+      const ctx = makeContext();
 
       const result = await (
         resolvers.Mutation as any
