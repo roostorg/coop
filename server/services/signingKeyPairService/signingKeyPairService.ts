@@ -57,11 +57,11 @@ class SigningKeyPairService {
   }
 
   /**
-   * Generates a new key pair, overwrites the stored pair for the org, and
-   * invalidates any cached private key so the new key is used for signing.
-   * Use this to rotate the webhook signature verification key.
+   * Replaces only the selected algorithm's key pair and clears the local
+   * signing key cache for the organization.
    *
    * @param orgId The org for which to rotate the key pair.
+   * @param algorithm The webhook signing algorithm to rotate.
    * @returns The new public key for the selected algorithm.
    */
   public async rotateSigningKeys(orgId: string, algorithm: Algorithm) {

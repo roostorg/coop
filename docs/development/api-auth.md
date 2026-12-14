@@ -28,7 +28,7 @@ Copy the ML-DSA-44 public key from **Settings** → **API Keys** → **Webhook v
 
 ### Validating requests with the signature header
 
-Verify the Base64-decoded V2 signature against the exact bytes you received. Do not hash the body first or parse and reserialize JSON. This Node.js example takes a `Buffer` and a trusted PEM public key from Settings.
+Verify the Base64-decoded V2 signature against the exact bytes you received.
 
 ```javascript
 import { createPublicKey, verify } from 'node:crypto';

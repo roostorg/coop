@@ -44,6 +44,7 @@ function WebhookKey({
   const [error, setError] = useState<string>();
   const [rotated, setRotated] = useState(false);
   const [copied, setCopied] = useState(false);
+  const copyLabel = copied ? 'Copied' : 'Copy';
 
   async function confirmRotation() {
     setLoading(true);
@@ -84,7 +85,7 @@ function WebhookKey({
           <Button
             variant="outline"
             size="sm"
-            aria-label={`Copy ${name} key`}
+            aria-label={`${copyLabel} ${name} key`}
             onClick={async () => {
               setError(undefined);
               try {
@@ -99,8 +100,11 @@ function WebhookKey({
             }}
           >
             <Clipboard className="size-4 mr-2" />
-            {copied ? 'Copied' : 'Copy'}
+            {copyLabel}
           </Button>
+          <span role="status" className="sr-only">
+            {copied && `Copied ${name} key`}
+          </span>
           <Button
             variant="outline"
             size="sm"
