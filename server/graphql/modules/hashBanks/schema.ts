@@ -90,17 +90,21 @@ export const typeDefs = /* GraphQL */ `
     | MatchingBankNameExistsError
 
   type Query {
-    hashBanks: [HashBank!]! @requiresPermissions(anyOf: [])
-    hashBank(name: String!): HashBank @requiresPermissions(anyOf: [])
-    hashBankById(id: ID!): HashBank @requiresPermissions(anyOf: [])
-    exchangeApis: [ExchangeApiInfo!]! @requiresPermissions(anyOf: [])
+    hashBanks: [HashBank!]!
+      @requiresPermissions(anyOf: [MUTATE_NON_LIVE_RULES, EDIT_MRT_QUEUES])
+    hashBank(name: String!): HashBank
+      @requiresPermissions(anyOf: [MUTATE_NON_LIVE_RULES])
+    hashBankById(id: ID!): HashBank
+      @requiresPermissions(anyOf: [MUTATE_NON_LIVE_RULES])
+    exchangeApis: [ExchangeApiInfo!]!
+      @requiresPermissions(anyOf: [MUTATE_LIVE_RULES])
     exchangeApiSchema(apiName: String!): ExchangeApiSchema
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [MUTATE_LIVE_RULES, MANAGE_ORG])
   }
 
   type Mutation {
     createHashBank(input: CreateHashBankInput!): MutateHashBankResponse!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [MUTATE_LIVE_RULES])
     updateHashBank(input: UpdateHashBankInput!): MutateHashBankResponse!
       @requiresPermissions(anyOf: [MUTATE_LIVE_RULES])
     deleteHashBank(id: ID!): Boolean!
@@ -108,7 +112,7 @@ export const typeDefs = /* GraphQL */ `
     updateExchangeCredentials(
       apiName: String!
       credentialsJson: String!
-    ): Boolean! @deprecated @requiresPermissions(anyOf: [])
+    ): Boolean! @deprecated @requiresPermissions(anyOf: [MANAGE_ORG])
     updateHashBankExchangeCredentials(
       bankId: ID!
       credentialsJson: String!
