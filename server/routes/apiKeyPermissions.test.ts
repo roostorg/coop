@@ -103,6 +103,11 @@ describe('API key permissions', () => {
         .set('x-api-key', apiKey)
         .expect(200, { policies: [] });
       await request
+        .post('/api/v1/policies')
+        .set('x-api-key', apiKey)
+        .send({ name: 'Spam' })
+        .expect(403);
+      await request
         .post('/api/v1/items/async')
         .set('x-api-key', apiKey)
         .send({ items: [] })
@@ -167,7 +172,7 @@ describe('API key permissions', () => {
   );
 
   testWithOrg('rejects unknown permission values', async ({ deps, orgId }) => {
-    for (const permission of ['items:*', 'config:write']) {
+    for (const permission of ['items:*', 'config:*']) {
       await expect(
         deps.ApiKeyService.createApiKey(orgId, 'Invalid', null, null, [
           permission,
@@ -175,6 +180,29 @@ describe('API key permissions', () => {
       ).rejects.toThrow(`Unknown API key permission: "${permission}"`);
     }
   });
+
+  testWithOrg(
+    'grants configuration writes without granting configuration reads',
+    async ({ deps, request, orgId }) => {
+      const { apiKey } = await deps.ApiKeyService.createApiKey(
+        orgId,
+        'Config writer',
+        null,
+        null,
+        ['config:write'],
+      );
+      await request
+        .get('/api/v1/policies')
+        .set('x-api-key', apiKey)
+        .expect(403);
+      const response = await request
+        .post('/api/v1/policies')
+        .set('x-api-key', apiKey)
+        .send({ name: 'Spam' })
+        .expect(201);
+      expect(response.body).toMatchObject({ name: 'Spam' });
+    },
+  );
 
   testWithOrg(
     'cannot rotate or delete a foreign organization key',
