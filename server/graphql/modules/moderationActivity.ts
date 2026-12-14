@@ -109,17 +109,10 @@ const typeDefs = /* GraphQL */ `
   type Query {
     recentModerationActivity(
       input: RecentModerationActivityInput!
-    ): ModerationActivityPage!
-      @requiresPermissions(
-        anyOf: [VIEW_MRT_DATA]
-        message: "VIEW_MRT_DATA permission required to view moderation activity."
-      )
+    ): ModerationActivityPage! @requiresPermissions(anyOf: [VIEW_MRT_DATA])
 
     manualActionItems(input: ManualActionItemsInput!): ManualActionItemsPage!
-      @requiresPermissions(
-        anyOf: [VIEW_INVESTIGATION]
-        message: "VIEW_INVESTIGATION permission required to view manual action items."
-      )
+      @requiresPermissions(anyOf: [VIEW_INVESTIGATION])
   }
 `;
 

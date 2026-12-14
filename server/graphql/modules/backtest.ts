@@ -58,10 +58,7 @@ const typeDefs = /* GraphQL */ `
 
   type Mutation {
     createBacktest(input: CreateBacktestInput!): CreateBacktestResponse
-      @requiresPermissions(
-        anyOf: [RUN_BACKTEST]
-        message: "User not authorized to create backtests."
-      )
+      @requiresPermissions(anyOf: [RUN_BACKTEST])
   }
 
   input CreateBacktestInput {

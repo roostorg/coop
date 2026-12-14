@@ -108,29 +108,17 @@ const typeDefs = /* GraphQL */ `
     createRoutingRule(
       input: CreateRoutingRuleInput!
     ): CreateRoutingRuleResponse!
-      @requiresPermissions(
-        anyOf: [MANAGE_ROUTING_RULES]
-        message: "User does not have permission to manage routing rules"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ROUTING_RULES])
     updateRoutingRule(
       input: UpdateRoutingRuleInput!
     ): UpdateRoutingRuleResponse!
-      @requiresPermissions(
-        anyOf: [MANAGE_ROUTING_RULES]
-        message: "User does not have permission to manage routing rules"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ROUTING_RULES])
     deleteRoutingRule(input: DeleteRoutingRuleInput!): Boolean!
-      @requiresPermissions(
-        anyOf: [MANAGE_ROUTING_RULES]
-        message: "User does not have permission to manage routing rules"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ROUTING_RULES])
     reorderRoutingRules(
       input: ReorderRoutingRulesInput!
     ): ReorderRoutingRulesResponse!
-      @requiresPermissions(
-        anyOf: [MANAGE_ROUTING_RULES]
-        message: "User does not have permission to manage routing rules"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ROUTING_RULES])
   }
 `;
 

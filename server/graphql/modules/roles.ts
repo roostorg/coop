@@ -50,29 +50,17 @@ const typeDefs = /* GraphQL */ `
   type Query {
     "All system roles for the caller's organization."
     rolesForOrg: [Role!]!
-      @requiresPermissions(
-        anyOf: [MANAGE_ROLES, MANAGE_USERS, EDIT_MRT_QUEUES]
-        message: "User does not have permission to view roles in this organization"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ROLES, MANAGE_USERS, EDIT_MRT_QUEUES])
     "Server-owned grouping and ordering for the role editor."
     permissionGroups: [PermissionGroup!]!
-      @requiresPermissions(
-        anyOf: [MANAGE_ROLES]
-        message: "User does not have permission to manage roles in this organization"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ROLES])
   }
 
   type Mutation {
     updateRolePermissions(input: UpdateRolePermissionsInput!): Role!
-      @requiresPermissions(
-        anyOf: [MANAGE_ROLES]
-        message: "User does not have permission to manage roles in this organization"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ROLES])
     renameRole(input: RenameRoleInput!): Role!
-      @requiresPermissions(
-        anyOf: [MANAGE_ROLES]
-        message: "User does not have permission to manage roles in this organization"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ROLES])
   }
 `;
 

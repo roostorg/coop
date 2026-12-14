@@ -107,45 +107,23 @@ const typeDefs = /* GraphQL */ `
   type Query {
     apiKey: String!
       @deprecated(reason: "Use \`apiKeys\` instead.")
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to view the org API key"
-      )
-    apiKeys: [ApiKey!]!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to manage API keys"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
+    apiKeys: [ApiKey!]! @requiresPermissions(anyOf: [MANAGE_ORG])
     apiKeyPermissions: [ApiKeyPermissionDefinition!]!
       @requiresPermissions(anyOf: [])
   }
 
   type Mutation {
     createApiKey(input: CreateApiKeyInput!): CreateApiKeyResponse!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to manage API keys"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateApiKey(input: UpdateApiKeyInput!): UpdateApiKeyResponse!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to manage API keys"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     deleteApiKey(id: ID!): DeleteApiKeyResponse!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to manage API keys"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     rotateApiKey(input: RotateApiKeyInput!): RotateApiKeyResponse!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to rotate the API key"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     rotateWebhookSigningKey: RotateWebhookSigningKeyResponse!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to rotate the webhook signing key"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
   }
 `;
 

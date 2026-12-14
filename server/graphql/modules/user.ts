@@ -142,11 +142,7 @@ const typeDefs = /* GraphQL */ `
     | ChangePasswordError
 
   type Mutation {
-    deleteUser(id: ID!): Boolean
-      @requiresPermissions(
-        anyOf: [MANAGE_USERS]
-        message: "User does not have permission to delete users"
-      )
+    deleteUser(id: ID!): Boolean @requiresPermissions(anyOf: [MANAGE_USERS])
     updateAccountInfo(firstName: String, lastName: String): Boolean
       @requiresPermissions(anyOf: [])
     changePassword(input: ChangePasswordInput!): ChangePasswordResponse!

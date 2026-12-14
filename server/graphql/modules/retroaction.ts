@@ -6,10 +6,7 @@ import { forbiddenError } from '../utils/errors.js';
 const typeDefs = /* GraphQL */ `
   type Mutation {
     runRetroaction(input: RunRetroactionInput!): RunRetroactionResponse
-      @requiresPermissions(
-        anyOf: [RUN_RETROACTION]
-        message: "User not authorized to run retroaction."
-      )
+      @requiresPermissions(anyOf: [RUN_RETROACTION])
   }
 
   input RunRetroactionInput {

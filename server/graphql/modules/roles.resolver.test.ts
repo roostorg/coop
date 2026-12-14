@@ -83,9 +83,9 @@ describe('roles resolvers', () => {
       // so we don't accidentally grant role visibility to legacy admins
       // missing both new caps.
       const { ctx, roleAPI } = makeCtx([UserPermission.MANAGE_ORG]);
-      await expect(Query.rolesForOrg({}, {}, ctx)).rejects.toThrow(
-        'User does not have permission to view roles in this organization',
-      );
+      await expect(Query.rolesForOrg({}, {}, ctx)).rejects.toMatchObject({
+        extensions: { code: 'FORBIDDEN' },
+      });
       expect(roleAPI.listRolesForOrg).not.toHaveBeenCalled();
     });
 
@@ -127,7 +127,7 @@ describe('roles resolvers', () => {
     it('throws forbiddenError when caller lacks MANAGE_ROLES', async () => {
       const { ctx, roleAPI } = makeCtx([UserPermission.VIEW_MRT]);
       await expect(Query.permissionGroups({}, {}, ctx)).rejects.toThrow(
-        'User does not have permission to manage roles',
+        'MANAGE_ROLES',
       );
       expect(roleAPI.getPermissionGroups).not.toHaveBeenCalled();
     });
@@ -148,7 +148,7 @@ describe('roles resolvers', () => {
           { input: { roleKey: 'ADMIN', permissions: [] } },
           ctx,
         ),
-      ).rejects.toThrow('User does not have permission to manage roles');
+      ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
       expect(roleAPI.updateRolePermissions).not.toHaveBeenCalled();
     });
 
@@ -210,7 +210,7 @@ describe('roles resolvers', () => {
           { input: { roleKey: 'ADMIN', displayName: 'New Name' } },
           ctx,
         ),
-      ).rejects.toThrow('User does not have permission to manage roles');
+      ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
       expect(roleAPI.renameRole).not.toHaveBeenCalled();
     });
 

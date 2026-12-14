@@ -58,7 +58,7 @@ it('accepts one of the listed permissions for rolesForOrg', async () => {
 
   const denied = await execute(query, root, ['MANAGE_ORG']);
   expect(denied.errors?.[0]).toMatchObject({
-    message: 'User does not have permission to view roles in this organization',
+    message: 'Requires MANAGE_ROLES or MANAGE_USERS or EDIT_MRT_QUEUES.',
     extensions: { code: 'FORBIDDEN' },
   });
 
@@ -88,7 +88,10 @@ it('rejects an approveUser mutation before invoking the resolver', async () => {
   };
 
   const denied = await execute(query, root, ['MANAGE_ROLES']);
-  expect(denied.errors?.[0].extensions?.code).toBe('FORBIDDEN');
+  expect(denied.errors?.[0]).toMatchObject({
+    message: 'Requires MANAGE_USERS.',
+    extensions: { code: 'FORBIDDEN' },
+  });
   expect(denied.data).toEqual({ approveUser: null });
 
   const allowed = await execute(query, root, ['MANAGE_USERS']);

@@ -180,77 +180,34 @@ const typeDefs = /* GraphQL */ `
     setOrgDefaultSafetySettings(
       orgDefaultSafetySettings: ModeratorSafetySettingsInput!
     ): SetModeratorSafetySettingsSuccessResponse
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to update org safety settings"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateSSOCredentials(input: UpdateSSOCredentialsInput!): Boolean!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to manage SSO settings"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateOrgInfo(input: UpdateOrgInfoInput!): UpdateOrgInfoSuccessResponse!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to manage org info"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateHasAppealsEnabled(enabled: Boolean!): Boolean!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to update org settings"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateHasReportingRulesEnabled(enabled: Boolean!): Boolean!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to update org settings"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateAllowMultiplePoliciesPerAction(enabled: Boolean!): Boolean!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to update org settings"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateSamlEnabled(enabled: Boolean!): Boolean!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to manage SSO settings"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateRequiresPolicyForDecisions(enabled: Boolean!): Boolean!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to update org settings"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateRequiresDecisionReason(enabled: Boolean!): Boolean!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to update org settings"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateRequiresDecisionReasonOnIgnore(enabled: Boolean!): Boolean!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to update org settings"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateHideSkipButtonForNonAdmins(enabled: Boolean!): Boolean!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to update org settings"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updatePreviewJobsViewEnabled(enabled: Boolean!): Boolean!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to update org settings"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateIgnoreCallbackUrl(url: String): Boolean!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to update org settings"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updatePartialItemsSettings(
       input: UpdatePartialItemsSettingsInput!
-    ): Boolean!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to update org settings"
-      )
+    ): Boolean! @requiresPermissions(anyOf: [MANAGE_ORG])
   }
 `;
 

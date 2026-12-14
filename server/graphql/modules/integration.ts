@@ -229,10 +229,7 @@ const typeDefs = /* GraphQL */ `
 
   type Query {
     integrationConfig(name: String!): IntegrationConfigQueryResponse!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to view integration configs"
-      )
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     availableIntegrations: [IntegrationMetadata!]!
       @requiresPermissions(anyOf: [])
   }
@@ -245,18 +242,10 @@ const typeDefs = /* GraphQL */ `
   type Mutation {
     setIntegrationConfig(
       input: SetIntegrationConfigInput!
-    ): SetIntegrationConfigResponse!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to update integration configs"
-      )
+    ): SetIntegrationConfigResponse! @requiresPermissions(anyOf: [MANAGE_ORG])
     setPluginIntegrationConfig(
       input: SetPluginIntegrationConfigInput!
-    ): SetIntegrationConfigResponse!
-      @requiresPermissions(
-        anyOf: [MANAGE_ORG]
-        message: "User does not have permission to update integration configs"
-      )
+    ): SetIntegrationConfigResponse! @requiresPermissions(anyOf: [MANAGE_ORG])
   }
 `;
 
