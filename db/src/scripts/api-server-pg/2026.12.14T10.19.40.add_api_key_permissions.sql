@@ -7,3 +7,6 @@ ALTER TABLE public.api_keys
         'actions:execute',
         'config:read'
     ]::TEXT[];
+
+ALTER TABLE public.api_keys
+    ALTER COLUMN permissions SET DEFAULT '{}'::TEXT[];

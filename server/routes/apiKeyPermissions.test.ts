@@ -75,7 +75,7 @@ describe('API key permissions', () => {
   );
 
   testWithOrg(
-    'older application inserts retain only the fixed six compatibility grants',
+    'inserts that omit permissions have no access',
     async ({ deps, request, orgId }) => {
       const { apiKey, record } = await deps.ApiKeyService.createApiKey(
         orgId,
@@ -89,24 +89,17 @@ describe('API key permissions', () => {
       );
       expect(await deps.ApiKeyService.validateApiKey(apiKey)).toEqual({
         orgId,
-        permissions: [
-          'items:read',
-          'items:write',
-          'reports:write',
-          'appeals:write',
-          'actions:execute',
-          'config:read',
-        ],
+        permissions: [],
       });
       await request
         .get('/api/v1/policies')
         .set('x-api-key', apiKey)
-        .expect(200, { policies: [] });
+        .expect(403);
       await request
         .post('/api/v1/items/async')
         .set('x-api-key', apiKey)
         .send({ items: [] })
-        .expect(202);
+        .expect(403);
     },
   );
 
