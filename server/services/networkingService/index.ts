@@ -119,7 +119,9 @@ export type CoopRequestQuery<T extends HandleResponseBody> = {
     }
   | {
       body: SignableBody;
-      signWith: (data: ArrayBuffer) => Promise<{ signature: ArrayBuffer }>;
+      signWith: (
+        data: ArrayBuffer,
+      ) => Promise<{ signature: ArrayBuffer; signatureV2: Buffer }>;
     }
 ) &
   (
@@ -212,7 +214,7 @@ export async function fetchHTTP<T extends HandleResponseBody>(
         signal: callerSignal,
       } = query;
 
-      const signature = await (async () => {
+      const signatureHeaders = await (async () => {
         if (!('signWith' in query) || query.signWith === undefined) {
           return undefined;
         }
@@ -241,8 +243,11 @@ export async function fetchHTTP<T extends HandleResponseBody>(
                   (castBody satisfies string | URLSearchParams).toString(),
                 ).buffer;
 
-          const { signature } = await query.signWith(bodyBuffer);
-          return b64EncodeArrayBuffer(signature);
+          const { signature, signatureV2 } = await query.signWith(bodyBuffer);
+          return {
+            'coop-signature': b64EncodeArrayBuffer(signature),
+            'coop-signature-v2': signatureV2.toString('base64'),
+          };
         } catch (e) {
           // Swallow exception and don't attach a signature header. One likely
           // explanation is that this org has no signing keys
@@ -331,7 +336,7 @@ export async function fetchHTTP<T extends HandleResponseBody>(
         headers: {
           ...headers,
           ...extraHeaders,
-          ...(signature ? { 'coop-signature': signature } : {}),
+          ...signatureHeaders,
         },
         body: finalBody,
         duplex: finalBody instanceof ReadableStream ? 'half' : undefined,

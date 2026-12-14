@@ -7,7 +7,10 @@ import createOrg from '../../test/fixtureHelpers/createOrg.js';
 import createUser from '../../test/fixtureHelpers/createUser.js';
 import { makeTransactionalTestWithFixture } from '../../test/harness/transactionalTest.js';
 import { disableConsoleLogging } from '../../test/setupMockedServer.js';
-import { type GQLCreateApiKeySuccessResponse } from '../generated.js';
+import {
+  type GQLCreateApiKeySuccessResponse,
+  type GQLWebhookSigningAlgorithm,
+} from '../generated.js';
 import {
   Mutation as MutationResolvers,
   Query as QueryResolvers,
@@ -31,7 +34,7 @@ const Mutation = MutationResolvers as {
   ) => Promise<unknown>;
   rotateWebhookSigningKey: (
     parent: unknown,
-    args: Record<string, never>,
+    args: { algorithm: GQLWebhookSigningAlgorithm },
     ctx: unknown,
   ) => Promise<unknown>;
 };
@@ -669,7 +672,11 @@ describe('apiKey resolvers', () => {
       ]);
       const unauthenticatedCtx = { ...ctx, getUser: () => null };
       await expect(
-        Mutation.rotateWebhookSigningKey({}, {}, unauthenticatedCtx),
+        Mutation.rotateWebhookSigningKey(
+          {},
+          { algorithm: 'ML_DSA_44' },
+          unauthenticatedCtx,
+        ),
       ).rejects.toThrow('Authenticated user required');
       expect(rotateWebhookSigningKey).not.toHaveBeenCalled();
     });
@@ -679,7 +686,7 @@ describe('apiKey resolvers', () => {
         UserPermission.VIEW_MRT,
       ]);
       await expect(
-        Mutation.rotateWebhookSigningKey({}, {}, ctx),
+        Mutation.rotateWebhookSigningKey({}, { algorithm: 'ML_DSA_44' }, ctx),
       ).rejects.toThrow(
         'User does not have permission to rotate the webhook signing key',
       );

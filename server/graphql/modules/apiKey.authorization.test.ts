@@ -1,4 +1,6 @@
+import crypto from 'node:crypto';
 import fc from 'fast-check';
+import { sql } from 'kysely';
 
 import { UserPermission } from '../../services/userManagementService/index.js';
 import createOrg from '../../test/fixtureHelpers/createOrg.js';
@@ -33,6 +35,23 @@ describe('API key GraphQL authorization', () => {
     mutation {
       rotateWebhookSigningKey {
         __typename
+        ... on RotateWebhookSigningKeySuccessResponse {
+          publicSigningKey
+        }
+      }
+    }
+  `;
+  const bothKeys = /* GraphQL */ `
+    {
+      myOrg {
+        publicSigningKey
+        v2: publicSigningKey(algorithm: ML_DSA_44)
+      }
+    }
+  `;
+  const rotateV2 = /* GraphQL */ `
+    mutation {
+      rotateWebhookSigningKey(algorithm: ML_DSA_44) {
         ... on RotateWebhookSigningKeySuccessResponse {
           publicSigningKey
         }
@@ -86,6 +105,8 @@ describe('API key GraphQL authorization', () => {
     ['Query.apiKey', '{ apiKey }'],
     ['Org.apiKey', '{ myOrg { apiKey } }'],
     ['Org.publicSigningKey', '{ myOrg { publicSigningKey } }'],
+    ['Org ML-DSA key', bothKeys],
+    ['Rotate ML-DSA key', rotateV2],
     ['Mutation.rotateApiKey', rotateApiKey],
     ['Mutation.rotateWebhookSigningKey', rotateWebhookSigningKey],
   ]) {
@@ -235,6 +256,90 @@ describe('API key GraphQL authorization', () => {
       ).toMatchObject({
         orgId: foreign.org.id,
       });
+    },
+  );
+
+  testWithKeys(
+    'does not provision missing keys on signing, lookup or rotation',
+    async ({ deps, local, foreign, snapshot }) => {
+      await deps.KyselyPg.updateTable('public.signing_keys')
+        .set({ key_data: sql<string>`key_data - 'mlDsaPrivateKey'` })
+        .where('org_id', '=', local.org.id)
+        .execute();
+      await deps.KyselyPg.deleteFrom('public.signing_keys')
+        .where('org_id', '=', foreign.org.id)
+        .execute();
+      const before = await snapshot();
+      for (const { org } of [local, foreign]) {
+        await expect(
+          deps.SigningKeyPairService.sign(org.id, new ArrayBuffer(1)),
+        ).rejects.toThrow();
+        await expect(
+          deps.SigningKeyPairService.getSignatureVerificationInfo(
+            org.id,
+            'ML_DSA_44',
+          ),
+        ).rejects.toThrow();
+        await expect(
+          deps.SigningKeyPairService.rotateSigningKeys(org.id, 'ML_DSA_44'),
+        ).rejects.toThrow();
+      }
+      expect(await snapshot()).toEqual(before);
+    },
+  );
+
+  testWithKeys(
+    'signs with both provisioned keys and rotates each algorithm independently',
+    async ({ deps, local, user, session }) => {
+      await kyselyUpdateRolePermissions(deps.KyselyPg, {
+        orgId: user.orgId,
+        roleKey: user.role,
+        permissions: [UserPermission.MANAGE_ORG],
+      });
+      const orgId = local.org.id;
+      const body = new TextEncoder().encode('☃');
+      const sign = async () =>
+        deps.SigningKeyPairService.sign(orgId, body.buffer);
+      const readKeys = async () => {
+        const { body: result } = await session
+          .post('/api/v1/graphql')
+          .send({ query: bothKeys });
+        expect(result.errors).toBeUndefined();
+        return result.data.myOrg;
+      };
+      const keys = await readKeys();
+      const rsa = keys.publicSigningKey;
+      expect(crypto.createPublicKey(keys.v2).asymmetricKeyType).toBe(
+        'ml-dsa-44',
+      );
+      expect(keys.v2).toEqual(
+        crypto.createPublicKey(keys.v2).export({ format: 'pem', type: 'spki' }),
+      );
+      const { signature, signatureV2 } = await sign();
+      expect(
+        crypto.verify('sha256', body, rsa, new Uint8Array(signature)),
+      ).toBe(true);
+      expect(crypto.verify(null, body, keys.v2, signatureV2)).toBe(true);
+      expect(
+        crypto.verify(null, Buffer.from('changed'), keys.v2, signatureV2),
+      ).toBe(false);
+      const rotation = await session
+        .post('/api/v1/graphql')
+        .send({ query: rotateV2 });
+      const v2 = rotation.body.data.rotateWebhookSigningKey.publicSigningKey;
+      expect(v2).not.toBe(keys.v2);
+      expect(await readKeys()).toEqual({ publicSigningKey: rsa, v2 });
+      const rotated = await sign();
+      expect(crypto.verify(null, body, v2, rotated.signatureV2)).toBe(true);
+      expect(
+        crypto.verify('sha256', body, rsa, new Uint8Array(rotated.signature)),
+      ).toBe(true);
+      await session
+        .post('/api/v1/graphql')
+        .send({ query: rotateWebhookSigningKey });
+      const final = await readKeys();
+      expect(final.v2).toBe(v2);
+      expect(final.publicSigningKey).not.toBe(rsa);
     },
   );
 

@@ -92,6 +92,11 @@ const typeDefs = /* GraphQL */ `
   union UpdateApiKeyResponse = UpdateApiKeySuccessResponse | ApiKeyMutationError
   union DeleteApiKeyResponse = DeleteApiKeySuccessResponse | ApiKeyMutationError
 
+  enum WebhookSigningAlgorithm {
+    RSA
+    ML_DSA_44
+  }
+
   type RotateWebhookSigningKeySuccessResponse {
     publicSigningKey: String!
   }
@@ -120,7 +125,9 @@ const typeDefs = /* GraphQL */ `
     updateApiKey(input: UpdateApiKeyInput!): UpdateApiKeyResponse!
     deleteApiKey(id: ID!): DeleteApiKeyResponse!
     rotateApiKey(input: RotateApiKeyInput!): RotateApiKeyResponse!
-    rotateWebhookSigningKey: RotateWebhookSigningKeyResponse!
+    rotateWebhookSigningKey(
+      algorithm: WebhookSigningAlgorithm! = RSA
+    ): RotateWebhookSigningKeyResponse!
   }
 `;
 
@@ -354,7 +361,7 @@ const Mutation: GQLMutationResolvers = {
       );
     }
   },
-  async rotateWebhookSigningKey(_, __, context) {
+  async rotateWebhookSigningKey(_, { algorithm }, context) {
     const user = context.getUser();
     if (!user || !user.orgId) {
       throw unauthenticatedError('Authenticated user required');
@@ -367,7 +374,10 @@ const Mutation: GQLMutationResolvers = {
 
     try {
       const publicSigningKey =
-        await context.dataSources.orgAPI.rotateWebhookSigningKey(user.orgId);
+        await context.dataSources.orgAPI.rotateWebhookSigningKey(
+          user.orgId,
+          algorithm,
+        );
       return gqlSuccessResult(
         { publicSigningKey },
         'RotateWebhookSigningKeySuccessResponse',
