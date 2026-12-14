@@ -94,6 +94,14 @@ async function createOrgAndUser() {
       'Main API Key',
       'Primary API key for organization',
       null,
+      [
+        'items:read',
+        'items:write',
+        'reports:write',
+        'appeals:write',
+        'actions:execute',
+        'config:read',
+      ],
     );
 
     // Initialize org settings
