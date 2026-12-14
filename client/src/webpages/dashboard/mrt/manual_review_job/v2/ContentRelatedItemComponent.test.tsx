@@ -333,11 +333,10 @@ describe('ContentRelatedItemComponent', () => {
     await waitFor(() => {
       expect(screen.getByText('hello world')).toBeInTheDocument();
     });
-    fireEvent.mouseDown(screen.getByTitle('Spam'));
-    await waitFor(() => {
-      expect(screen.getByText('Abuse')).toBeInTheDocument();
-    });
-    fireEvent.click(screen.getByText('Abuse'));
+    const policyInput = screen.getByRole('combobox', { name: 'Policy' });
+    expect(policyInput).toHaveValue('Spam');
+    fireEvent.click(policyInput);
+    fireEvent.click(await screen.findByRole('option', { name: 'Abuse' }));
     expect(onEnqueueAction).toHaveBeenCalledWith({
       action: {
         id: 'hide_content',
