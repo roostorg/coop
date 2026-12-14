@@ -130,6 +130,12 @@ See `SignalEvaluationContext` in `@roostorg/coop-types` for the full shape.
 - Threads include up to `maxThreadMessages` messages from the 90 days before
   the item, 20 by default. Each message is read from storage for every
   evaluation that runs your signal, so ask for only as many as your model uses.
+  Coop attempts to store each submission before running rules, whether it
+  arrives through `POST /api/v1/items/async/` or the legacy
+  `POST /api/v1/content/`, and keeps it for 30 days (the default TTL of the
+  `item_submission_by_thread` table). On `/content`, Coop waits at most 1
+  second for the write; a failed or slow write does not block rules, but that
+  submission may be missing from later threads.
 - Coop doesn't trim message text. Apply your own size limits before sending
   context to your backend.
 - User items are passed by ID and type only, never their data.
