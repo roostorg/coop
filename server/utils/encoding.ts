@@ -125,15 +125,10 @@ export type JsonOf<T> = Opaque<string, 'JSON'> & { readonly [meta]: T };
 export type B64Of<T> = Opaque<string, 'B64'> & { readonly [meta]: T };
 export type B64UrlOf<T> = Opaque<string, 'B64Url'> & { readonly [meta]: T };
 
-// A lone UTF-16 surrogate (half of an astral character, e.g. an emoji split
-// by a code-unit truncation somewhere upstream). Postgres rejects these in
-// json/jsonb values with "invalid input syntax for type json", and NUL with
-// "unsupported Unicode escape sequence"; both are replaced below.
-const LONE_SURROGATE =
-  /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
-
+// Postgres rejects two characters in jsonb: a lone UTF-16 surrogate (e.g. half
+// of an emoji left by a code-unit truncation) and NUL. Both become U+FFFD.
 function sanitizeStringForJsonb(it: string) {
-  return it.replace(LONE_SURROGATE, '\uFFFD').replaceAll('\u0000', '\uFFFD');
+  return it.toWellFormed().replaceAll('\u0000', '\uFFFD');
 }
 
 /**

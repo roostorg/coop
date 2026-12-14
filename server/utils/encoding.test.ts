@@ -48,24 +48,13 @@ describe('Encoding Utilities', () => {
       ).toEqual({ 'k\uFFFD': ['x\uFFFD', { y: 1, z: null, d: date }] });
     });
 
-    // encodeURIComponent throws URIError on a lone surrogate (String#isWellFormed
-    // isn't in this project's TS lib).
-    const isWellFormed = (it: string) => {
-      try {
-        encodeURIComponent(it);
-        return true;
-      } catch {
-        return false;
-      }
-    };
-
     test('output is always well-formed and NUL-free', () => {
       fc.assert(
         fc.property(fc.string({ unit: 'binary' }), (it) => {
           const out = sanitizeForJsonb(it);
-          expect(isWellFormed(out)).toBe(true);
+          expect(out.isWellFormed()).toBe(true);
           expect(out.includes('\u0000')).toBe(false);
-          if (isWellFormed(it) && !it.includes('\u0000')) {
+          if (it.isWellFormed() && !it.includes('\u0000')) {
             expect(out).toBe(it);
           }
         }),
