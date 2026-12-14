@@ -5,4 +5,4 @@
 -- stay plain.
 
 ALTER TABLE hash_banks
-    ADD COLUMN is_private boolean NOT NULL DEFAULT false;
+    ADD COLUMN IF NOT EXISTS is_private boolean NOT NULL DEFAULT false;
