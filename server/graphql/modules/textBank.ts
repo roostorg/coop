@@ -40,7 +40,8 @@ const typeDefs = /* GraphQL */ `
   }
 
   type Query {
-    textBank(id: ID!): TextBank @requiresPermissions(anyOf: [])
+    textBank(id: ID!): TextBank
+      @requiresPermissions(anyOf: [MUTATE_NON_LIVE_RULES, MUTATE_LIVE_RULES])
   }
 
   type Mutation {
