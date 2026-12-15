@@ -28,7 +28,12 @@ async function execute(field: string, permissions: string[]) {
       getTimeToAction: [],
       getHandleTime: [],
       manualReviewQueue: { id: 'queue' },
-      myOrg: { routingRules: [], appealsRoutingRules: [] },
+      myOrg: {
+        routingRules: [],
+        appealsRoutingRules: [],
+        userStrikeThresholds: [],
+        userStrikeTTL: 90,
+      },
       actionStatistics: [],
       topPolicyViolations: [],
       getUserStrikeCountDistribution: [],
@@ -131,6 +136,8 @@ it.each(['routingRules', 'appealsRoutingRules'])(
 );
 
 it.each([
+  'myOrg { userStrikeThresholds { __typename } }',
+  'myOrg { userStrikeTTL }',
   'getUserStrikeCountDistribution { numUsers }',
   'recentUserStrikeActions(input: { limit: 1 }) { itemId }',
 ])('requires MANAGE_ORG for %s', async (field) =>
