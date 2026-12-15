@@ -403,6 +403,9 @@ jobs:
       - name: Build client
         run: docker compose run --rm --quiet-pull client pnpm run build
 
+      - name: Build and smoke-test client image
+        run: bash scripts/smoke-test-client-image.sh
+
   # db and migrator have no ESLint setup, so CI only typechecks them.
   typecheck_db:
     needs: changes
