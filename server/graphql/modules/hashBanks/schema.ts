@@ -93,6 +93,7 @@ export const typeDefs = /* GraphQL */ `
     hashBanks: [HashBank!]!
       @requiresPermissions(
         anyOf: [
+          VIEW_RULES_DASHBOARD
           MUTATE_NON_LIVE_RULES
           MUTATE_LIVE_RULES
           EDIT_MRT_QUEUES
