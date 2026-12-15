@@ -37,6 +37,7 @@ jobs:
             docker: &docker
               - 'docker-compose.yaml'
               - 'Dockerfile'
+              - '.dockerignore'
               - '.env.githubci'
               - '.github/workflows/apply_pr_checks.yaml'
               - '.github/actions/prepare-docker-images/**'
@@ -53,6 +54,7 @@ jobs:
               - *deps
             client:
               - 'client/**'
+              - 'scripts/smoke-test-client-image.sh'
               - *docker
               - *deps
             db:

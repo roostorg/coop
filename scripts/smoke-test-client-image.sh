@@ -15,18 +15,22 @@ fail() {
   exit 1
 }
 
-# Pull the nginx base with retries, as .github/actions/prepare-docker-images
-# does for the compose images: registry pulls fail now and then.
-base_image=$(awk '$1 == "FROM" && $NF == "serve" { print $2 }' client/Dockerfile)
-[ -n "$base_image" ] || fail "no 'FROM ... AS serve' line in client/Dockerfile"
+# Retry the build, as .github/actions/prepare-docker-images does for the
+# compose images: registry requests fail now and then.
+iidfile=$(mktemp)
+trap 'rm -f "$iidfile"' EXIT
 for attempt in 1 2 3; do
-  if docker pull --quiet "$base_image"; then break; fi
-  [ "$attempt" -lt 3 ] || fail "pulling $base_image failed after 3 attempts"
+  if docker build --target serve --iidfile "$iidfile" --file client/Dockerfile .; then break; fi
+  [ "$attempt" -lt 3 ] || fail "building the client image failed after 3 attempts"
+  echo "::warning::client image build attempt $attempt failed; retrying in $((attempt * 15))s"
   sleep $((attempt * 15))
 done
+image=$(cat "$iidfile")
+rm -f "$iidfile"
 
-image=coop-client:smoke-test
-docker build --target serve --tag "$image" --file client/Dockerfile .
+# The checks below run curl inside the image.
+docker run --rm --entrypoint curl "$image" --version >/dev/null ||
+  fail "the image has no curl, which this script needs"
 
 # The SBOM must be in the image for image scanners, but outside the web root.
 docker run --rm --entrypoint test "$image" -s /usr/share/sbom/coop-client.cdx.json ||
@@ -50,8 +54,9 @@ trap cleanup EXIT
 docker run --detach --name "$container" --network "$network" "$image" >/dev/null
 
 # Prints the HTTP status of a request from inside the container, or 000.
+# Usage: status_of <path> [timeout in seconds, default 10]
 status_of() {
-  docker exec "$container" curl --silent --max-time 10 --output /dev/null \
+  docker exec "$container" curl --silent --max-time "${2:-10}" --output /dev/null \
     --write-out '%{http_code}' "http://127.0.0.1$1" || true
 }
 
@@ -59,7 +64,7 @@ ready=false
 for _ in $(seq 1 30); do
   [ "$(docker inspect --format '{{.State.Running}}' "$container")" = true ] ||
     fail "nginx exited at startup (logs below)"
-  if [[ $(status_of /) =~ ^[1-5][0-9][0-9]$ ]]; then
+  if [[ $(status_of / 2) =~ ^[1-5][0-9][0-9]$ ]]; then
     ready=true
     break
   fi
