@@ -1021,7 +1021,8 @@ export default class JobDecisioning {
         related_actions: sanitizeForJsonb(relatedActions),
         enqueue_source_info: sanitizeForJsonb(enqueueSourceInfo),
         item_created_at: itemCreatedAt,
-        decision_reason: decisionReason,
+        // Postgres rejects NUL in text columns too.
+        decision_reason: sanitizeForJsonb(decisionReason),
         assigned_at: assignedAt,
       })
       .execute();

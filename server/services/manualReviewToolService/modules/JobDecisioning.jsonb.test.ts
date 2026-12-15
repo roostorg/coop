@@ -44,7 +44,10 @@ const testWithFixture = () =>
     });
     const mrtService = container.ManualReviewToolService;
 
-    const submitIgnoreDecisionForItemWithText = async (text: string) => {
+    const submitIgnoreDecisionForItemWithText = async (
+      text: string,
+      decisionReason?: string,
+    ) => {
       const item = instantiateOpaqueType<ItemSubmissionWithTypeIdentifier>({
         submissionId: makeSubmissionId(),
         submissionTime: new Date(),
@@ -87,17 +90,21 @@ const testWithFixture = () =>
         reviewerId: user.id,
         reviewerEmail: 'test@test.com',
         orgId: org.id,
+        decisionReason,
       });
 
       const row = await container.KyselyPg.selectFrom(
         'manual_review_tool.manual_review_decisions',
       )
-        .select('job_payload')
+        .select(['job_payload', 'decision_reason'])
         .where('org_id', '=', org.id)
         .where('queue_id', '=', queue.id)
         .executeTakeFirstOrThrow();
 
-      return row.job_payload.payload.item.data.text as string;
+      return {
+        text: row.job_payload.payload.item.data.text as string,
+        decisionReason: row.decision_reason,
+      };
     };
 
     return {
@@ -123,24 +130,36 @@ describe('JobDecisioning jsonb sanitization', () => {
     'records a decision for content containing a lone UTF-16 surrogate',
     async ({ submitIgnoreDecisionForItemWithText }) => {
       // An emoji cut in half, e.g. by a client truncating on code units.
-      const stored = await submitIgnoreDecisionForItemWithText('hi \ud83d!');
-      expect(stored).toBe('hi �!');
+      const { text } = await submitIgnoreDecisionForItemWithText('hi \ud83d!');
+      expect(text).toBe('hi �!');
     },
   );
 
   testWithFixture()(
     'records a decision for content containing a NUL character',
     async ({ submitIgnoreDecisionForItemWithText }) => {
-      const stored = await submitIgnoreDecisionForItemWithText('a\u0000b');
-      expect(stored).toBe('a�b');
+      const { text } = await submitIgnoreDecisionForItemWithText('a\u0000b');
+      expect(text).toBe('a�b');
     },
   );
 
   testWithFixture()(
     'leaves well-formed content, including emoji, unchanged',
     async ({ submitIgnoreDecisionForItemWithText }) => {
-      const stored = await submitIgnoreDecisionForItemWithText('ok 😀 "q" \\');
-      expect(stored).toBe('ok 😀 "q" \\');
+      const { text } =
+        await submitIgnoreDecisionForItemWithText('ok 😀 "q" \\');
+      expect(text).toBe('ok 😀 "q" \\');
+    },
+  );
+
+  testWithFixture()(
+    'records a decision whose reason contains a NUL character',
+    async ({ submitIgnoreDecisionForItemWithText }) => {
+      const { decisionReason } = await submitIgnoreDecisionForItemWithText(
+        'ok',
+        'a\u0000b',
+      );
+      expect(decisionReason).toBe('a\uFFFDb');
     },
   );
 });
