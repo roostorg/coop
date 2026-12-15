@@ -87,7 +87,7 @@ Private banks can be selected in every image bank signal:
 - **Image matches hash bank** and **Image does not match hash bank** compare the image's plain PDQ hash with private banks exactly as with plain banks, because both kinds of bank hold PDQ hashes of original images.
 - **Image similarity (CLIP)** compares plain banks with the image's plain embedding and private banks with its private embedding. A single condition can include both kinds of bank.
 
-If a CLIP condition selects a private bank and the image has no private embedding, the signal returns the error "This image has no private embedding", and the condition evaluates to unknown rather than to a match or a non-match. This applies to images submitted before the organization created its first private bank, to images whose private hashing failed, and to all images while `HMA_PRIVACY_ENABLED` is unset.
+If a CLIP condition selects a private bank and the image has no private embedding, the signal returns the error "This image has no private embedding", and the condition evaluates to unknown rather than to a match or a non-match. This applies to images submitted before the organization created its first private bank, to images whose private hashing failed, and to images submitted while `HMA_PRIVACY_ENABLED` is unset.
 
 ## Turn it off
 
@@ -127,11 +127,11 @@ Errors are returned as JSON, `{"message": "..."}`. A 500 response carries only a
 
 The defaults were chosen through internal testing on a variety of images. They can be tuned to suit an organization's own images. Tune them before a bank is filled, because embeddings produced with different settings do not match each other reliably, and use a single configuration for the lifetime of a bank.
 
-| Variable                     | Default | Meaning                                                                                                                       |
-| ---------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `HMA_PRIVACY_THRESHOLD`      | `0.3`   | A pixel is blacked out when its score for any prompt exceeds this value (0 to 1). A lower value blacks out more of the image. |
-| `HMA_PRIVACY_DILATE_PIXELS`  | `5`     | Extends the blacked-out area by this many pixels.                                                                             |
-| `HMA_PRIVACY_FEATHER_RADIUS` | `5`     | Blur radius applied to the edge of the blacked-out area.                                                                      |
+| Variable                     | Default | Meaning                                                                                                                                               |
+| ---------------------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `HMA_PRIVACY_THRESHOLD`      | `0.3`   | A pixel is blacked out when its score for any prompt exceeds this value (greater than 0 and less than 1). A lower value blacks out more of the image. |
+| `HMA_PRIVACY_DILATE_PIXELS`  | `5`     | Extends the blacked-out area by this many pixels.                                                                                                     |
+| `HMA_PRIVACY_FEATHER_RADIUS` | `5`     | Blur radius applied to the edge of the blacked-out area.                                                                                              |
 
 An empty variable selects the default; an invalid value prevents HMA from starting and produces an error that names the variable. The compose override (`hma/clip/docker-compose.clip.yaml`) passes all three variables to the container. With the default settings, items record `privacy_protocol` as `clipseg-blackout-v1:face,tattoo,text`. With any other setting, the values are appended, for example `clipseg-blackout-v1:face,tattoo,text;threshold=0.2,dilate=5,feather=5`. Items record `privacy_redacted_signals` as `["clip_float"]`.
 

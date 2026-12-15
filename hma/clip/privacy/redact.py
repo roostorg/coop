@@ -51,8 +51,8 @@ class Settings:
         if self == DEFAULTS:
             return METHOD
         return (
-            f"{METHOD};threshold={self.threshold:g},dilate={self.dilate_pixels},"
-            f"feather={self.feather_radius:g}"
+            f"{METHOD};threshold={self.threshold!r},dilate={self.dilate_pixels},"
+            f"feather={self.feather_radius!r}"
         )
 
 
