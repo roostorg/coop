@@ -77,13 +77,13 @@ const typeDefs = /* GraphQL */ `
 
   type Query {
     actionStatistics(input: ActionStatisticsInput!): [ActionData!]!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [VIEW_RULES_DASHBOARD, VIEW_MRT_DATA])
     topPolicyViolations(
       input: TopPolicyViolationsInput!
-    ): [PolicyViolationsCount!]! @requiresPermissions(anyOf: [])
+    ): [PolicyViolationsCount!]! @requiresPermissions(anyOf: [VIEW_MRT_DATA])
     recentUserStrikeActions(
       input: RecentUserStrikeActionsInput!
-    ): [RecentUserStrikeActions!]! @requiresPermissions(anyOf: [])
+    ): [RecentUserStrikeActions!]! @requiresPermissions(anyOf: [MANAGE_ORG])
   }
 `;
 

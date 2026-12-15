@@ -108,14 +108,15 @@ const typeDefs = /* GraphQL */ `
 
   type Query {
     getUserStrikeCountDistribution: [UserStrikeBucket!]!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     getFullRuleResultForItem(
       input: GetFullResultForItemInput!
-    ): GetFullResultForItemResponse! @requiresPermissions(anyOf: [])
+    ): GetFullResultForItemResponse!
+      @requiresPermissions(anyOf: [VIEW_RULES_DASHBOARD])
     getFullReportingRuleResultForItem(
       input: GetFullResultForItemInput!
     ): GetFullReportingRuleResultForItemResponse!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [VIEW_RULES_DASHBOARD])
   }
 
   union GetFullResultForItemResponse = RuleExecutionResult | NotFoundError
@@ -191,11 +192,6 @@ function normalizeReportingRuleSample(
 
 const RuleInsights: GQLRuleInsightsResolvers = {
   async passRateData(rule, args, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
     return context.dataSources.ruleAPI.ruleInsights.getRulePassRateData(
       rule.id,
       rule.orgId,
@@ -203,11 +199,6 @@ const RuleInsights: GQLRuleInsightsResolvers = {
     );
   },
   async latestVersionSamples(rule, _args, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
     const samples =
       await context.dataSources.ruleAPI.ruleInsights.getRulePassingContentSamples(
         {
@@ -234,11 +225,6 @@ const RuleInsights: GQLRuleInsightsResolvers = {
     /* eslint-enable @typescript-eslint/no-explicit-any */
   },
   async priorVersionSamples(rule, _args, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
     const samples =
       await context.dataSources.ruleAPI.ruleInsights.getRulePassingContentSamples(
         {
@@ -266,11 +252,6 @@ const RuleInsights: GQLRuleInsightsResolvers = {
 
 const ReportingRuleInsights: GQLReportingRuleInsightsResolvers = {
   async passRateData(rule, args, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
     return context.services.ReportingService.getReportingRulePassRateData({
       ruleId: rule.id,
       orgId: rule.orgId,
@@ -280,11 +261,6 @@ const ReportingRuleInsights: GQLReportingRuleInsightsResolvers = {
     });
   },
   async latestVersionSamples(rule, _args, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
     const samples =
       await context.services.ReportingService.getReportingRulePassingContentSamples(
         {
@@ -298,11 +274,6 @@ const ReportingRuleInsights: GQLReportingRuleInsightsResolvers = {
     return samples.map((sample) => normalizeReportingRuleSample(sample, rule));
   },
   async priorVersionSamples(rule, _args, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
     const samples =
       await context.services.ReportingService.getReportingRulePassingContentSamples(
         {
