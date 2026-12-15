@@ -226,7 +226,7 @@ Most PR checks are defined as `docker compose` services so you can reproduce the
 | `check_api_server` (typecheck)           | `docker compose run --rm backend pnpm run typecheck`                                         |
 | `check_api_server` (build)               | `docker compose run --rm backend pnpm run build`                                             |
 | `run_frontend_checks_if_changed` (lint)  | `docker compose run --rm client pnpm run lint`                                               |
-| `run_frontend_checks_if_changed` (build) | `docker compose run --rm client pnpm run build`                                              |
+| `run_frontend_checks_if_changed` (build) | `bash scripts/smoke-test-client-image.sh`                                                    |
 | `check_api_server` (test)                | `docker compose run --rm test`                                                               |
 
 Run the full suite (stops at first failure):
@@ -238,7 +238,7 @@ pnpm install --frozen-lockfile && pnpm run prettier \
   && docker compose run --rm backend pnpm run typecheck \
   && docker compose run --rm backend pnpm run build \
   && docker compose run --rm client pnpm run lint \
-  && docker compose run --rm client pnpm run build \
+  && bash scripts/smoke-test-client-image.sh \
   && docker compose run --rm test
 ```
 

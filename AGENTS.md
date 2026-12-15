@@ -133,7 +133,6 @@ docker compose run --rm --build backend pnpm run lint
 docker compose run --rm --build backend pnpm run typecheck
 docker compose run --rm --build backend pnpm run build
 docker compose run --rm --build client pnpm run lint
-docker compose run --rm --build client pnpm run build
 bash scripts/smoke-test-client-image.sh
 docker compose run --rm --build test
 ```
@@ -148,8 +147,7 @@ Individual checks:
 | `check_api_server` (typecheck)           | `docker compose run --rm --build backend pnpm run typecheck`                                 |
 | `check_api_server` (build)               | `docker compose run --rm --build backend pnpm run build`                                     |
 | `run_frontend_checks_if_changed` (lint)  | `docker compose run --rm --build client pnpm run lint`                                       |
-| `run_frontend_checks_if_changed` (build) | `docker compose run --rm --build client pnpm run build`                                      |
-| `run_frontend_checks_if_changed` (image) | `bash scripts/smoke-test-client-image.sh`                                                    |
+| `run_frontend_checks_if_changed` (build) | `bash scripts/smoke-test-client-image.sh`                                                    |
 | `check_api_server` (test)                | `docker compose run --rm --build test`                                                       |
 | `new-advisories` (dependency-review)     | `bash scripts/check-new-advisories.sh "$(git merge-base origin/main HEAD)"`                  |
 
