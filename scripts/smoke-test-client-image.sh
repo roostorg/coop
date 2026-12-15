@@ -25,7 +25,14 @@ iidfile=$(mktemp)
 image=
 cleanup() {
   status=$?
-  if [ "$status" -ne 0 ]; then docker logs "$container" 2>&1 || true; fi
+  if [ "$status" -ne 0 ]; then
+    for c in "$container" "$upstream"; do
+      if docker container inspect "$c" >/dev/null 2>&1; then
+        echo "--- logs of $c"
+        docker logs "$c" 2>&1 || true
+      fi
+    done
+  fi
   docker rm -f "$container" "$upstream" >/dev/null 2>&1 || true
   docker network rm "$network" >/dev/null 2>&1 || true
   if [ -n "$image" ]; then docker image rm "$image" >/dev/null 2>&1 || true; fi
@@ -76,6 +83,8 @@ ready=false
 for _ in $(seq 1 30); do
   [ "$(docker inspect --format '{{.State.Running}}' "$container")" = true ] ||
     fail "nginx exited at startup (logs below)"
+  [ "$(docker inspect --format '{{.State.Running}}' "$upstream")" = true ] ||
+    fail "the stand-in upstream exited at startup (logs below)"
   if [[ $(status_of / 2) =~ ^[1-5][0-9][0-9]$ ]] &&
     docker exec "$container" curl --silent --fail --max-time 2 --output /dev/null http://server:8080/; then
     ready=true
