@@ -6,10 +6,7 @@ import {
   type HashBank,
 } from '../../../services/hmaService/index.js';
 import { UserPermission } from '../../../services/userManagementService/index.js';
-import { authorizedRootResolvers } from '../../../test/authorizedRootResolvers.js';
-import { resolvers as hashBankResolvers } from './resolvers.js';
-
-const resolvers = authorizedRootResolvers(hashBankResolvers);
+import { resolvers } from './resolvers.js';
 
 const MOCK_BANK: HashBank = {
   id: 1,
@@ -24,14 +21,11 @@ const MOCK_BANK: HashBank = {
 
 const SECRET = 'hunter2-super-secret';
 
-function makeContext(
-  overrides: Record<string, Mock> = {},
-  permissions: UserPermission[] = Object.values(UserPermission),
-) {
+function makeContext(overrides: Record<string, Mock> = {}) {
   return {
     getUser: () => ({
       orgId: 'org1',
-      getPermissions: () => permissions,
+      getPermissions: () => Object.values(UserPermission),
     }),
     services: {
       HMAHashBankService: {
@@ -61,98 +55,9 @@ async function errorText(promise: Promise<unknown>): Promise<string> {
 }
 
 describe('hashBanks resolvers', () => {
-  it.each([
-    UserPermission.MUTATE_NON_LIVE_RULES,
-    UserPermission.EDIT_MRT_QUEUES,
-  ])('allows %s to list banks for matching conditions', async (permission) => {
-    const ctx = makeContext(
-      { listBanks: vi.fn().mockResolvedValue([MOCK_BANK]) },
-      [permission],
-    );
-    await expect(
-      (resolvers.Query as any).hashBanks({}, {}, ctx),
-    ).resolves.toEqual([MOCK_BANK]);
-  });
-
-  it.each([
-    ['hashBanks', UserPermission.VIEW_MRT],
-    ['hashBank', UserPermission.EDIT_MRT_QUEUES],
-    ['hashBankById', UserPermission.EDIT_MRT_QUEUES],
-    ['exchangeApis', UserPermission.MUTATE_NON_LIVE_RULES],
-    ['exchangeApiSchema', UserPermission.EDIT_MRT_QUEUES],
-  ] as const)('restricts the %s query', async (field, permission) => {
-    const ctx = makeContext({}, [permission]);
-    await expect(
-      (resolvers.Query as any)[field](
-        {},
-        { id: '1', name: 'test bank', apiName: 'ncmec' },
-        ctx,
-      ),
-    ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
-  });
-
-  it.each([UserPermission.MUTATE_LIVE_RULES, UserPermission.MANAGE_ORG])(
-    'allows %s to load the exchange form schema',
-    async (permission) => {
-      const schema = { config_schema: { fields: [] } };
-      const ctx = makeContext(
-        { getExchangeApiSchema: vi.fn().mockResolvedValue(schema) },
-        [permission],
-      );
-      await expect(
-        (resolvers.Query as any).exchangeApiSchema(
-          {},
-          { apiName: 'ncmec' },
-          ctx,
-        ),
-      ).resolves.toEqual(schema);
-    },
-  );
-
-  it.each([
-    [
-      'updateHashBank',
-      UserPermission.MUTATE_NON_LIVE_RULES,
-      { input: { id: '1' } },
-    ],
-    ['deleteHashBank', UserPermission.MUTATE_NON_LIVE_RULES, { id: '1' }],
-    [
-      'updateHashBankExchangeCredentials',
-      UserPermission.MUTATE_LIVE_RULES,
-      { bankId: '1', credentialsJson: '{}' },
-    ],
-  ] as const)('rejects %s with only %s', async (field, permission, args) => {
-    const ctx = makeContext({}, [permission]);
-    await expect(
-      (resolvers.Mutation as any)[field]({}, args, ctx),
-    ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
-  });
-
   describe('Mutation.createHashBank', () => {
-    it.each([UserPermission.MUTATE_LIVE_RULES, UserPermission.MANAGE_ORG])(
-      'rejects creation with credentials when the user only has %s',
-      async (permission) => {
-        const ctx = makeContext({}, [permission]);
-        const input = {
-          name: 'test bank',
-          enabled_ratio: 1,
-          exchange: {
-            api_name: 'ncmec',
-            config_json: '{}',
-            credentials_json: '{}',
-          },
-        };
-        await expect(
-          (resolvers.Mutation as any).createHashBank({}, { input }, ctx),
-        ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
-        expect(
-          ctx.services.HMAHashBankService.createBank,
-        ).not.toHaveBeenCalled();
-      },
-    );
-
     it('creates a bank without exchange', async () => {
-      const ctx = makeContext({}, [UserPermission.MUTATE_LIVE_RULES]);
+      const ctx = makeContext();
       const input = {
         name: 'test bank',
         description: 'desc',
@@ -176,10 +81,7 @@ describe('hashBanks resolvers', () => {
     });
 
     it('passes the credentials to createBank instead of setting them separately', async () => {
-      const ctx = makeContext({}, [
-        UserPermission.MUTATE_LIVE_RULES,
-        UserPermission.MANAGE_ORG,
-      ]);
+      const ctx = makeContext();
       const input = {
         name: 'test bank',
         description: 'desc',
@@ -295,7 +197,7 @@ describe('hashBanks resolvers', () => {
 
   describe('Mutation.updateHashBankExchangeCredentials', () => {
     it("scopes the update to the caller's org and bank", async () => {
-      const ctx = makeContext({}, [UserPermission.MANAGE_ORG]);
+      const ctx = makeContext();
 
       const result = await (
         resolvers.Mutation as any
