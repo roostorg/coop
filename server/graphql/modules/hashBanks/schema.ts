@@ -91,15 +91,22 @@ export const typeDefs = /* GraphQL */ `
 
   type Query {
     hashBanks: [HashBank!]!
-      @requiresPermissions(anyOf: [MUTATE_NON_LIVE_RULES, EDIT_MRT_QUEUES])
+      @requiresPermissions(
+        anyOf: [
+          MUTATE_NON_LIVE_RULES
+          MUTATE_LIVE_RULES
+          EDIT_MRT_QUEUES
+          MANAGE_ROUTING_RULES
+        ]
+      )
     hashBank(name: String!): HashBank
-      @requiresPermissions(anyOf: [MUTATE_NON_LIVE_RULES])
+      @requiresPermissions(anyOf: [MUTATE_NON_LIVE_RULES, MUTATE_LIVE_RULES])
     hashBankById(id: ID!): HashBank
-      @requiresPermissions(anyOf: [MUTATE_NON_LIVE_RULES])
+      @requiresPermissions(anyOf: [MUTATE_NON_LIVE_RULES, MUTATE_LIVE_RULES])
     exchangeApis: [ExchangeApiInfo!]!
-      @requiresPermissions(anyOf: [MUTATE_LIVE_RULES])
+      @requiresPermissions(anyOf: [MUTATE_NON_LIVE_RULES, MUTATE_LIVE_RULES])
     exchangeApiSchema(apiName: String!): ExchangeApiSchema
-      @requiresPermissions(anyOf: [MUTATE_LIVE_RULES, MANAGE_ORG])
+      @requiresPermissions(anyOf: [MUTATE_NON_LIVE_RULES, MUTATE_LIVE_RULES])
   }
 
   type Mutation {
@@ -112,7 +119,7 @@ export const typeDefs = /* GraphQL */ `
     updateExchangeCredentials(
       apiName: String!
       credentialsJson: String!
-    ): Boolean! @deprecated @requiresPermissions(anyOf: [MANAGE_ORG])
+    ): Boolean! @deprecated @requiresPermissions(anyOf: [])
     updateHashBankExchangeCredentials(
       bankId: ID!
       credentialsJson: String!
