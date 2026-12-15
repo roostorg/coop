@@ -6,38 +6,70 @@ set -euo pipefail
 # service stops at `client_base`, so this is what exercises the nginx base
 # image and client/nginx.conf.
 #
-# Usage: scripts/smoke-test-client-image.sh   (from the repo root)
+# Usage: scripts/smoke-test-client-image.sh
 
-image=coop-client:smoke-test
-container=coop-client-smoke-test
-port=${SMOKE_TEST_PORT:-8081}
-base=http://127.0.0.1:$port
-
-docker build --quiet --target serve --tag "$image" --file client/Dockerfile .
-
-docker rm -f "$container" >/dev/null 2>&1 || true
-docker run --detach --name "$container" --publish "127.0.0.1:$port:80" "$image" >/dev/null
-cleanup() {
-  status=$?
-  if [ "$status" -ne 0 ]; then docker logs "$container" || true; fi
-  docker rm -f "$container" >/dev/null || true
-  exit "$status"
-}
-trap cleanup EXIT
-
-for _ in $(seq 1 30); do
-  if curl --silent --fail --output /dev/null "$base/"; then break; fi
-  sleep 1
-done
+cd "$(dirname "$0")/.."
 
 fail() {
   echo "::error::$1" >&2
   exit 1
 }
 
+# Pull the nginx base with retries, as .github/actions/prepare-docker-images
+# does for the compose images: registry pulls fail now and then.
+base_image=$(awk '$1 == "FROM" && $NF == "serve" { print $2 }' client/Dockerfile)
+[ -n "$base_image" ] || fail "no 'FROM ... AS serve' line in client/Dockerfile"
+for attempt in 1 2 3; do
+  if docker pull --quiet "$base_image"; then break; fi
+  [ "$attempt" -lt 3 ] || fail "pulling $base_image failed after 3 attempts"
+  sleep $((attempt * 15))
+done
+
+image=coop-client:smoke-test
+docker build --target serve --tag "$image" --file client/Dockerfile .
+
+# The SBOM must be in the image for image scanners, but outside the web root.
+docker run --rm --entrypoint test "$image" -s /usr/share/sbom/coop-client.cdx.json ||
+  fail "the image has no SBOM at /usr/share/sbom/coop-client.cdx.json"
+
+# An internal network has no DNS beyond Docker's, so the proxied `server`
+# host never resolves and /api/ reliably answers 502. Requests are made from
+# inside the container, so no host port is needed.
+suffix=$$-$RANDOM
+network=coop-client-smoke-test-$suffix
+container=coop-client-smoke-test-$suffix
+docker network create --internal "$network" >/dev/null
+cleanup() {
+  status=$?
+  if [ "$status" -ne 0 ]; then docker logs "$container" 2>&1 || true; fi
+  docker rm -f "$container" >/dev/null 2>&1 || true
+  docker network rm "$network" >/dev/null 2>&1 || true
+  exit "$status"
+}
+trap cleanup EXIT
+docker run --detach --name "$container" --network "$network" "$image" >/dev/null
+
+# Prints the HTTP status of a request from inside the container, or 000.
+status_of() {
+  docker exec "$container" curl --silent --max-time 10 --output /dev/null \
+    --write-out '%{http_code}' "http://127.0.0.1$1" || true
+}
+
+ready=false
+for _ in $(seq 1 30); do
+  [ "$(docker inspect --format '{{.State.Running}}' "$container")" = true ] ||
+    fail "nginx exited at startup (logs below)"
+  if [[ $(status_of /) =~ ^[1-5][0-9][0-9]$ ]]; then
+    ready=true
+    break
+  fi
+  sleep 1
+done
+[ "$ready" = true ] || fail "nginx did not accept connections within 30s"
+
 # Prints the body of a successful response; fails on anything else.
 get() {
-  curl --silent --show-error --fail "$base$1"
+  docker exec "$container" curl --silent --show-error --fail --max-time 10 "http://127.0.0.1$1"
 }
 
 app_marker='<div id="root">'
@@ -50,16 +82,14 @@ deep=$(get /some/client/route) || fail "GET of a client-side route failed"
 
 asset=$(grep -m 1 -oE '/assets/[^"]+\.js' <<<"$index" || true)
 [ -n "$asset" ] || fail "index.html references no /assets/*.js bundle"
-headers=$(curl --silent --show-error --fail --output /dev/null --dump-header - "$base$asset") ||
-  fail "GET $asset failed"
+headers=$(docker exec "$container" curl --silent --show-error --fail --max-time 10 \
+  --output /dev/null --dump-header - "http://127.0.0.1$asset") || fail "GET $asset failed"
 grep -qi '^cache-control:.*immutable' <<<"$headers" || fail "$asset is not served with immutable caching"
 
-# The SBOM sits outside the nginx root, so this path falls back to index.html.
 sbom=$(get /coop-client.cdx.json) || fail "GET /coop-client.cdx.json failed"
 [[ $sbom == *"$app_marker"* ]] || fail "the SBOM is served from the web root"
 
-# /api/ is proxied to the server; with no server running, nginx answers 502.
-api_status=$(curl --silent --output /dev/null --write-out '%{http_code}' "$base/api/v1/graphql")
+api_status=$(status_of /api/v1/graphql)
 [ "$api_status" = 502 ] || fail "GET /api/ returned $api_status, expected 502 from the proxy"
 
 echo "Client image serves the app."

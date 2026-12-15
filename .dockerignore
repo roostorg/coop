@@ -19,6 +19,7 @@ server/coverage
 **/node_modules/
 .pnpm-store/
 server/reports
+client/reports
 models-service
 **/build
 **/*.tsbuildinfo
