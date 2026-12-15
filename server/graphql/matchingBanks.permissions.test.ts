@@ -61,19 +61,19 @@ it.each([
   await expectReadAccess(`${field} { __typename }`, ruleEditors);
 });
 
-it('lists hash banks for rule and routing editors', async () => {
-  await expectReadAccess('hashBanks { id }', [
-    ...ruleEditors,
-    ...routingEditors,
-  ]);
-});
-
-it('lists org banks for rule editors, routing editors and rule viewers', async () => {
-  await expectReadAccess(
-    'myOrg { banks { textBanks { id } locationBanks { id } hashBanks { id } } }',
-    [...ruleEditors, ...routingEditors, 'VIEW_RULES_DASHBOARD'],
-  );
-});
+it.each([
+  'hashBanks { id }',
+  'myOrg { banks { textBanks { id } locationBanks { id } hashBanks { id } } }',
+])(
+  'allows rule viewers, rule editors and routing editors to read %s',
+  async (field) => {
+    await expectReadAccess(field, [
+      'VIEW_RULES_DASHBOARD',
+      ...ruleEditors,
+      ...routingEditors,
+    ]);
+  },
+);
 
 it('requires both live rule editing and org management to create a bank with credentials', async () => {
   const mutation = `mutation {
