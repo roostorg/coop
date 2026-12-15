@@ -24,6 +24,7 @@ import {
   GQLWebhookSigningAlgorithm,
   useGQLApiAuthQuery,
   useGQLRotateWebhookSigningKeyMutation,
+  type GQLApiAuthQueryResult,
 } from '../../graphql/generated';
 import { userHasPermissions } from '../../routing/permissions';
 import ApiKeyManagement from './ApiKeyManagement';
@@ -31,11 +32,11 @@ import ApiKeyManagement from './ApiKeyManagement';
 function WebhookKey({
   algorithm,
   pem,
-  refetch,
+  updateQuery,
 }: {
   algorithm: GQLWebhookSigningAlgorithm;
   pem: string;
-  refetch: () => Promise<unknown>;
+  updateQuery: GQLApiAuthQueryResult['updateQuery'];
 }) {
   const legacy = algorithm === GQLWebhookSigningAlgorithm.Rsa;
   const name = legacy ? 'RSA-2048' : 'ML-DSA-44';
@@ -55,7 +56,14 @@ function WebhookKey({
         setError(response?.detail ?? `Could not rotate the ${name} key.`);
         return;
       }
-      await refetch();
+      const field = legacy ? 'publicSigningKey' : 'mlDsaPublicSigningKey';
+      updateQuery((data) => ({
+        ...data,
+        myOrg: data.myOrg && {
+          ...data.myOrg,
+          [field]: response.publicSigningKey,
+        },
+      }));
       setOpen(false);
       setRotated(true);
     } catch {
@@ -158,7 +166,7 @@ function WebhookKey({
 }
 
 const ApiAuthenticationSettings = () => {
-  const { data, loading, error, refetch } = useGQLApiAuthQuery({
+  const { data, loading, error, refetch, updateQuery } = useGQLApiAuthQuery({
     fetchPolicy: 'network-only',
   });
   const navigate = useNavigate();
@@ -248,12 +256,12 @@ const ApiAuthenticationSettings = () => {
       <WebhookKey
         algorithm={GQLWebhookSigningAlgorithm.MlDsa_44}
         pem={org.mlDsaPublicSigningKey}
-        refetch={refetch}
+        updateQuery={updateQuery}
       />
       <WebhookKey
         algorithm={GQLWebhookSigningAlgorithm.Rsa}
         pem={org.publicSigningKey}
-        refetch={refetch}
+        updateQuery={updateQuery}
       />
     </div>
   );
