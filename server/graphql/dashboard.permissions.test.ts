@@ -21,6 +21,8 @@ async function execute(field: string, permissions: string[]) {
       getSkippedJobCounts: [],
       getTimeToAction: [],
       getHandleTime: [],
+      manualReviewQueue: { id: 'queue' },
+      myOrg: { routingRules: [], appealsRoutingRules: [] },
       actionStatistics: [],
       topPolicyViolations: [],
       getUserStrikeCountDistribution: [],
@@ -78,6 +80,25 @@ it.each([
   `getHandleTime(input: { groupBy: [], filterBy: { ${reviewFilters} } }) { handleTimeSeconds }`,
 ])('requires VIEW_MRT_DATA for %s', async (field) =>
   expectAccessWithAnyOf(field, 'VIEW_MRT_DATA'),
+);
+
+it('allows queue viewers and editors to request an assigned queue', async () => {
+  await expectAccessWithAnyOf(
+    'manualReviewQueue(id: "queue") { id }',
+    'VIEW_MRT',
+    'EDIT_MRT_QUEUES',
+  );
+});
+
+it.each(['routingRules', 'appealsRoutingRules'])(
+  'allows queue editors and routing editors to read %s',
+  async (field) => {
+    await expectAccessWithAnyOf(
+      `myOrg { ${field} { id } }`,
+      'EDIT_MRT_QUEUES',
+      'MANAGE_ROUTING_RULES',
+    );
+  },
 );
 
 it.each([
