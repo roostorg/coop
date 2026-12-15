@@ -7,7 +7,7 @@
 # Docker's cache will let us skip installs when the dependencies haven't changed.
 # We build on debian because it has fewer dependency issues than Alpine for our
 # native modules, and we don't really care about the larger image size.
-FROM node:24.22.3-trixie-slim AS server_base
+FROM node:26.15.0-trixie-slim AS server_base
 WORKDIR /app
 
 RUN npm install -g pnpm@11.28.2
@@ -30,7 +30,7 @@ RUN pnpm run build
 # server/clientAssets.ts), so only its output goes into the server image.
 # The build output is static, so build it once on the build machine rather than
 # per target platform under emulation.
-FROM --platform=$BUILDPLATFORM node:24.22.3-trixie-slim AS build_client
+FROM --platform=$BUILDPLATFORM node:26.15.0-trixie-slim AS build_client
 WORKDIR /app
 RUN npm install -g pnpm@11.28.2
 COPY ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", "./"]
@@ -46,7 +46,7 @@ RUN NODE_OPTIONS="--max-old-space-size=5250" VITE_OTEL_EXPORTER_OTLP_TRACES_ENDP
 # List the client's production dependencies in an SBOM that Trivy picks up.
 RUN pnpm --filter client sbom --sbom-format cyclonedx --prod --lockfile-only > /app/client/coop-client.cdx.json
 
-FROM node:24.22.3-trixie-slim AS backend_prod_deps
+FROM node:26.15.0-trixie-slim AS backend_prod_deps
 WORKDIR /app
 RUN npm install -g pnpm@11.28.2
 COPY ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", "./"]
@@ -55,7 +55,7 @@ RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --filte
     pnpm rebuild --filter server
 
 # make a shared layer that can be the base for worker and api images.
-FROM node:24.22.3-trixie-slim AS backend_base
+FROM node:26.15.0-trixie-slim AS backend_base
 WORKDIR /app
 RUN apt-get update && apt-get install -y --no-install-recommends dumb-init && rm -rf /var/lib/apt/lists/*
 # The server and worker run with plain `node`, so drop the package managers

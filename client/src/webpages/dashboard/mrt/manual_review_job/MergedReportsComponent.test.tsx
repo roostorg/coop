@@ -4,7 +4,6 @@ import {
 } from '@/graphql/generated';
 import { MockedProvider } from '@apollo/client/testing';
 import { fireEvent, render, screen, within } from '@testing-library/react';
-import React from 'react';
 import { MemoryRouter } from 'react-router';
 
 import MergedReportsComponent from './MergedReportsComponent';
