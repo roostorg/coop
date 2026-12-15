@@ -1090,10 +1090,11 @@ const typeDefs = /* GraphQL */ `
 
   type Mutation {
     dequeueManualReviewJob(queueId: ID!): DequeueManualReviewJobResponse
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [VIEW_MRT, EDIT_MRT_QUEUES])
     submitManualReviewDecision(
       input: SubmitDecisionInput!
-    ): SubmitDecisionResponse! @requiresPermissions(anyOf: [])
+    ): SubmitDecisionResponse!
+      @requiresPermissions(anyOf: [VIEW_MRT, EDIT_MRT_QUEUES])
     createManualReviewQueue(
       input: CreateManualReviewQueueInput!
     ): CreateManualReviewQueueResponse!
@@ -1131,9 +1132,10 @@ const typeDefs = /* GraphQL */ `
     deleteManualReviewJobComment(
       input: DeleteManualReviewJobCommentInput!
     ): Boolean! @requiresPermissions(anyOf: [])
-    logSkip(input: LogSkipInput!): Boolean! @requiresPermissions(anyOf: [])
+    logSkip(input: LogSkipInput!): Boolean!
+      @requiresPermissions(anyOf: [VIEW_MRT, EDIT_MRT_QUEUES])
     releaseJobLock(input: ReleaseJobLockInput!): Boolean!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [VIEW_MRT, EDIT_MRT_QUEUES])
     setJobPriorityWeights(
       input: SetJobPriorityWeightsInput!
     ): SetJobPriorityWeightsResponse! @requiresPermissions(anyOf: [MANAGE_ORG])
