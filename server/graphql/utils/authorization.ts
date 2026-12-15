@@ -1,10 +1,11 @@
 import { getDirective, MapperKind, mapSchema } from '@graphql-tools/utils';
 import {
   defaultFieldResolver,
+  isInterfaceType,
   type GraphQLFieldConfig,
   type GraphQLResolveInfo,
   type GraphQLSchema,
-} from 'graphql';
+} from 'graphql/index.js';
 
 import { UserPermission } from '../../services/userManagementService/index.js';
 import { type GraphQLUserParent } from '../datasources/userKyselyPersistence.js';
@@ -13,29 +14,41 @@ import { forbiddenError, unauthenticatedError } from './errors.js';
 
 export function authorizeSchema(schema: GraphQLSchema): GraphQLSchema {
   return mapSchema(schema, {
-    [MapperKind.QUERY_ROOT_FIELD]: (field, _, __, schema) =>
-      authSchemaWrapper(field, schema),
-    [MapperKind.MUTATION_ROOT_FIELD]: (field, _, __, schema) =>
-      authSchemaWrapper(field, schema),
+    [MapperKind.COMPOSITE_FIELD]: authSchemaWrapper,
   });
 }
 
 function authSchemaWrapper(
   fieldConfig: GraphQLFieldConfig<unknown, unknown>,
+  fieldName: string,
+  typeName: string,
   schema: GraphQLSchema,
 ) {
+  const isRoot =
+    typeName === schema.getQueryType()?.name ||
+    typeName === schema.getMutationType()?.name;
   const isPublic = Boolean(
     getDirective(schema, fieldConfig, 'publicResolver')?.length,
   );
   const anyOf = getDirective(schema, fieldConfig, 'requiresPermissions')?.[0]
     ?.anyOf as readonly UserPermission[] | undefined;
 
-  if (isPublic === (anyOf !== undefined)) {
+  if (isRoot && isPublic === (anyOf !== undefined)) {
     throw new Error(
-      `Root field ${fieldConfig.astNode?.name.value ?? '(unknown)'} must declare exactly one of @publicResolver or @requiresPermissions.`,
+      `Root field ${typeName}.${fieldName} must declare exactly one of @publicResolver or @requiresPermissions.`,
+    );
+  }
+  if (!isRoot && isPublic) {
+    throw new Error(
+      `${typeName}.${fieldName}: @publicResolver is only valid on root fields.`,
     );
   }
   if (!anyOf) return fieldConfig;
+  if (isInterfaceType(schema.getType(typeName))) {
+    throw new Error(
+      `${typeName}.${fieldName}: declare @requiresPermissions on the concrete object fields instead of the interface.`,
+    );
+  }
 
   const originalResolver = fieldConfig.resolve ?? defaultFieldResolver;
   return {

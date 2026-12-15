@@ -460,8 +460,9 @@ const typeDefs = /* GraphQL */ `
 
   directive @publicResolver on FIELD_DEFINITION
 
-  # Root operations require authentication. A non-empty list requires at least
-  # one listed permission.
+  # Query and mutation fields must declare this directive or @publicResolver.
+  # Nested object fields can add requirements to those of their parent.
+  # An empty list requires sign-in; otherwise one listed permission is required.
   # Keep resource-specific checks in the resolver or service.
   directive @requiresPermissions(anyOf: [UserPermission!]!) on FIELD_DEFINITION
 
