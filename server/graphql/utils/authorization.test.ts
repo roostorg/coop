@@ -13,6 +13,14 @@ const typeDefs = `
     publicField: String @publicResolver
     authenticatedField: String @requiresPermissions(anyOf: [])
     restrictedField: String @requiresPermissions(anyOf: [READ, ADMIN])
+    preview: Document @publicResolver
+    document: Document @requiresPermissions(anyOf: [READ])
+  }
+
+  type Document {
+    title: String
+    author: String @requiresPermissions(anyOf: [])
+    draft: String @requiresPermissions(anyOf: [WRITE, ADMIN])
   }
 
   type Mutation {
@@ -45,6 +53,39 @@ it.each([
 ])('rejects an absent or contradictory policy: %s', (extension) => {
   const invalid = makeExecutableSchema({ typeDefs: [typeDefs, extension] });
   expect(() => authorizeSchema(invalid)).toThrow(/value.*exactly one/);
+});
+
+it.each([
+  'extend type Document { value: String @publicResolver }',
+  'interface Node { value: String @requiresPermissions(anyOf: [READ]) }',
+])('rejects unsupported nested policies: %s', (extension) => {
+  const invalid = makeExecutableSchema({ typeDefs: [typeDefs, extension] });
+  expect(() => authorizeSchema(invalid)).toThrow(/(Document|Node)\.value/);
+});
+
+it('requires both the parent policy and the selected field policy', async () => {
+  const document = { title: 'Title', draft: vi.fn(() => 'Draft') };
+  const query = '{ document { title draft } }';
+  const reader = await execute(query, ['READ'], { document });
+  expect(reader.data).toEqual({ document: { title: 'Title', draft: null } });
+  expect(reader.errors?.[0].path).toEqual(['document', 'draft']);
+  expect(document.draft).not.toHaveBeenCalled();
+
+  const writer = await execute(query, ['WRITE'], { document });
+  expect(writer.errors?.[0].path).toEqual(['document']);
+  const editor = await execute(query, ['READ', 'ADMIN'], { document });
+  expect(editor.data).toEqual({ document: { title: 'Title', draft: 'Draft' } });
+});
+
+it('checks nested fields even when the same type has a public entry point', async () => {
+  const preview = { title: 'Title', author: 'Author', draft: 'Draft' };
+  const query = '{ preview { title author draft } }';
+  const anonymous = await execute(query, undefined, { preview });
+  expect(anonymous.data).toEqual({
+    preview: { title: 'Title', author: null, draft: null },
+  });
+  const writer = await execute(query, ['WRITE'], { preview });
+  expect(writer.data).toEqual({ preview });
 });
 
 it('allows anonymous access only on public fields', async () => {
