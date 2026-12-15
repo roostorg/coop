@@ -6,7 +6,7 @@ import { inject } from '../../iocContainer/utils.js';
 import { cached, type Cached } from '../../utils/caching.js';
 
 const generateKeyPair = promisify(crypto.generateKeyPair);
-const sign = promisify(crypto.sign);
+const signMlDsa = promisify(crypto.sign);
 export type Algorithm = 'RSA' | 'ML_DSA_44';
 type PublicKey = crypto.webcrypto.CryptoKey | crypto.KeyObject;
 
@@ -109,7 +109,7 @@ class SigningKeyPairService {
       orgId,
     });
     return {
-      signatureV2: await sign(null, new Uint8Array(data), mlDsaPrivateKey),
+      signatureV2: await signMlDsa(null, new Uint8Array(data), mlDsaPrivateKey),
       signature: await crypto.subtle.sign(
         'RSASSA-PKCS1-v1_5',
         // We're relying on the `sign()` function to not mutate the key it's
