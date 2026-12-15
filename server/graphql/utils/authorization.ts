@@ -60,7 +60,7 @@ function authSchemaWrapper(
 
 export function requireAuthenticatedUser(context: Context): GraphQLUserParent {
   const user = context.getUser();
-  if (!user) throw unauthenticatedError('No user in context.');
+  if (!user) throw unauthenticatedError('You must be signed in.');
   return user;
 }
 
