@@ -36,6 +36,7 @@ const typeDefs = /* GraphQL */ `
     actions: [Action!]!
     policies: [Policy!]!
     insights: ReportingRuleInsights!
+      @requiresPermissions(anyOf: [VIEW_RULES_DASHBOARD])
   }
 
   input CreateReportingRuleInput {
