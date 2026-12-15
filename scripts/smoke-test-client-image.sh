@@ -48,6 +48,7 @@ cleanup() {
   if [ "$status" -ne 0 ]; then docker logs "$container" 2>&1 || true; fi
   docker rm -f "$container" >/dev/null 2>&1 || true
   docker network rm "$network" >/dev/null 2>&1 || true
+  docker image rm "$image" >/dev/null 2>&1 || true
   exit "$status"
 }
 trap cleanup EXIT
@@ -70,7 +71,7 @@ for _ in $(seq 1 30); do
   fi
   sleep 1
 done
-[ "$ready" = true ] || fail "nginx did not accept connections within 30s"
+[ "$ready" = true ] || fail "nginx did not accept connections after 30 attempts"
 
 # Prints the body of a successful response; fails on anything else.
 get() {
