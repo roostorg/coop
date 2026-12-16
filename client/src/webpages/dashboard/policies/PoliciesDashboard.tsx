@@ -146,6 +146,8 @@ export default function PoliciesDashboard() {
     refetch();
   };
 
+  // TODO: Switch policy management controls from MANAGE_ORG to MANAGE_POLICIES
+  // once we review which default roles should be able to edit policies.
   const permissions = data?.me?.permissions;
   const policyList = data?.myOrg?.policies;
 
