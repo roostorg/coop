@@ -1010,9 +1010,6 @@ export default class JobDecisioning {
       .insertInto('manual_review_tool.manual_review_decisions')
       .values({
         id,
-        // The job payload embeds user-submitted content, which can contain
-        // characters Postgres rejects in jsonb; one of those would otherwise
-        // fail this insert and leave the job stuck (issue #1097).
         job_payload: sanitizeForJsonb(job),
         queue_id: queueId,
         // Automatic decisions (AUTOMATIC_CLOSE) have no human reviewer, but the

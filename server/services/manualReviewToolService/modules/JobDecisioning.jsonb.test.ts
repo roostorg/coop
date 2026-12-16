@@ -14,9 +14,8 @@ import {
 } from '../../itemProcessingService/index.js';
 import { type ItemSubmissionWithTypeIdentifier } from '../../itemProcessingService/makeItemSubmissionWithTypeIdentifier.js';
 
-// Regression tests for issue #1097: submitting a decision failed with
-// "invalid input syntax for type json" -- leaving the job stuck -- when the
-// reviewed item's content contained a character Postgres rejects in jsonb.
+// A character Postgres rejects in jsonb must not fail the decision insert, or
+// the job can never be decided.
 const testWithFixture = () =>
   makeTestWithFixture(async () => {
     const container = (await getBottle()).container;
@@ -119,7 +118,7 @@ const testWithFixture = () =>
     };
   });
 
-describe('JobDecisioning jsonb sanitization (issue #1097)', () => {
+describe('JobDecisioning jsonb sanitization', () => {
   testWithFixture()(
     'records a decision for content containing a lone UTF-16 surrogate',
     async ({ submitIgnoreDecisionForItemWithText }) => {
