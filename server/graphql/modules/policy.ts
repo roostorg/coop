@@ -64,12 +64,12 @@ const typeDefs = /* GraphQL */ `
   }
 
   type Mutation {
-    # The service enforces MANAGE_POLICIES per entry so denials use failureDetails.
     addPolicies(policies: [AddPolicyInput!]!): AddPoliciesResponse!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [MANAGE_POLICIES])
     updatePolicy(input: UpdatePolicyInput!): UpdatePolicyResponse!
-      @requiresPermissions(anyOf: [])
-    deletePolicy(id: ID!): Boolean @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [MANAGE_POLICIES])
+    deletePolicy(id: ID!): Boolean
+      @requiresPermissions(anyOf: [MANAGE_POLICIES])
   }
 
   union UpdatePolicyResponse = Policy | NotFoundError
