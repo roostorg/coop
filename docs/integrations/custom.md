@@ -8,6 +8,8 @@ You build a package that exports a **plugin** (manifest + optional signals). The
 
 **See the example package for a full reference implementation:** [**`coop-integration-example`**](https://github.com/roostorg/coop-integration-example). It includes a manifest, config field, model card, logos, and a sample signal. Use it as the template for building your own integration; the contract and types live in `@roostorg/coop-types`.
 
+List `@roostorg/coop-types` in `peerDependencies` with a caret range for the major version you build against, for example `"@roostorg/coop-types": "^3.0.0"`, and in `devDependencies` to type-check against it. A new major version can change the plugin contract: with a caret range, the package manager reports the mismatch when an adopter installs your plugin into a Coop with a different major version, while an open range such as `>=3.0.0` accepts it and the plugin fails at runtime.
+
 ## For adopters
 
 1. **Install** the integration package (e.g. `pnpm --filter server add @roostorg/coop-integration-example` from the repo root). For container deployments, add the package before building the server and worker images.
