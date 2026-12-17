@@ -1,6 +1,3 @@
-import { Tooltip } from 'antd';
-import { Link } from 'react-router';
-
 import CoopButton from './CoopButton';
 
 export default function EmptyDashboard(
@@ -36,25 +33,12 @@ export default function EmptyDashboard(
     <CoopButton
       title={buttonTitle}
       disabled={buttonDisabled}
+      disabledTooltipTitle={disabledTooltipTitle}
+      disabledTooltipPlacement="bottom"
+      destination={buttonLinkPath}
       onClick={onClick}
     />
   );
-
-  const createButtonWrapped = (() => {
-    if (buttonDisabled && disabledTooltipTitle) {
-      return (
-        <Tooltip title={disabledTooltipTitle} placement="bottom">
-          {createButton}
-        </Tooltip>
-      );
-    }
-
-    if (buttonLinkPath) {
-      return <Link to={buttonLinkPath}>{createButton}</Link>;
-    }
-
-    return createButton;
-  })();
 
   return (
     <div className="flex items-center justify-center w-full h-full">
@@ -67,7 +51,7 @@ export default function EmptyDashboard(
           Looks like you haven't created any {dashboardName.toLowerCase()} yet.
           Click the button below to get started!
         </div>
-        {createButtonWrapped}
+        {createButton}
       </div>
     </div>
   );
