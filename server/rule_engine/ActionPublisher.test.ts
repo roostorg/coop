@@ -12,7 +12,10 @@ import getBottle, { type Dependencies } from '../iocContainer/index.js';
 import { ActionType } from '../services/moderationConfigService/index.js';
 import { type CorrelationId } from '../utils/correlationIds.js';
 import { jsonParse } from '../utils/encoding.js';
-import { ActionPublisher } from './ActionPublisher.js';
+import {
+  ActionPublisher,
+  WEBHOOK_DELIVERY_BUDGET_MS,
+} from './ActionPublisher.js';
 import { RuleEnvironment } from './RuleEngine.js';
 
 type IsolatedPublisherOptions = {
@@ -1215,7 +1218,9 @@ describe('ActionPublisher', () => {
         ...args: Parameters<ActionPublisher['publishActions']>
       ) => {
         const resultsPromise = publisher.publishActions(...args);
-        await vi.runAllTimersAsync();
+        // A fixed span, not runAllTimersAsync: timers from other files (e.g. a
+        // cache's cleanup job) can reschedule forever on the fake clock.
+        await vi.advanceTimersByTimeAsync(2 * WEBHOOK_DELIVERY_BUDGET_MS);
         return resultsPromise;
       };
 

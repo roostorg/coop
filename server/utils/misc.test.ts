@@ -248,7 +248,9 @@ describe('Misc utils', () => {
         (value): { value?: string; error?: unknown } => ({ value }),
         (error: unknown): { value?: string; error?: unknown } => ({ error }),
       );
-      await vi.runAllTimersAsync();
+      // Longer than any schedule below. Not runAllTimersAsync: timers from
+      // other files (e.g. a cache's cleanup job) can reschedule forever.
+      await vi.advanceTimersByTimeAsync(10 * 60_000);
       const gaps = times.slice(1).map((time, i) => time - times[i]);
       return { ...(await outcome), gaps, attempts: times.length };
     }
