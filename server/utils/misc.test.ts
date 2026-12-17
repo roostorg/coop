@@ -7,6 +7,7 @@ import {
   safeGet,
   setOwn,
   snakeToCamelCase,
+  withRetries,
 } from './misc.js';
 
 describe('Misc utils', () => {
@@ -211,6 +212,90 @@ describe('Misc utils', () => {
       expect(safeGet(false, ['a', 'c', 'd', 'e'])).toBe(noPropertyValueFound);
 
       expect(safeGet(false, ['a', 'c', 'f'])).toBe(noPropertyValueFound);
+    });
+  });
+
+  describe('withRetries', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    async function callTimes(
+      policy: Partial<Parameters<typeof withRetries>[0]>,
+      results: Array<'fail' | 'ok'>,
+    ) {
+      let times: readonly number[] = [];
+      const fn = vi.fn(async () => {
+        times = [...times, Date.now()];
+        if (results[times.length - 1] === 'fail') {
+          throw new Error(`attempt ${times.length} failed`);
+        }
+        return 'done';
+      });
+      const outcome = withRetries(
+        {
+          maxRetries: results.length - 1,
+          initialTimeMsBetweenRetries: 1_000,
+          maxTimeMsBetweenRetries: 16_000,
+          jitter: false,
+          ...policy,
+        },
+        fn,
+      )().then(
+        (value): { value?: string; error?: unknown } => ({ value }),
+        (error: unknown): { value?: string; error?: unknown } => ({ error }),
+      );
+      await vi.runAllTimersAsync();
+      const gaps = times.slice(1).map((time, i) => time - times[i]);
+      return { ...(await outcome), gaps, attempts: times.length };
+    }
+
+    test('waits what waitTimeMsForError returns, given the error and the computed wait', async () => {
+      const waitTimeMsForError = vi.fn(
+        (error: unknown, defaultWaitTimeMs: number) =>
+          String(error).includes('attempt 1') ? 7_000 : defaultWaitTimeMs,
+      );
+
+      const { value, gaps } = await callTimes({ waitTimeMsForError }, [
+        'fail',
+        'fail',
+        'ok',
+      ]);
+
+      expect(value).toBe('done');
+      expect(gaps).toEqual([7_000, 2_000]);
+      expect(waitTimeMsForError).toHaveBeenNthCalledWith(
+        1,
+        expect.objectContaining({ message: 'attempt 1 failed' }),
+        1_000,
+      );
+    });
+
+    test('throws the last error instead of starting a retry after latestRetryStartMs', async () => {
+      const { error, attempts, gaps } = await callTimes(
+        { latestRetryStartMs: 3_500 },
+        ['fail', 'fail', 'fail', 'ok'],
+      );
+
+      // Retries would start at 1 s, 3 s and 7 s; the third is past 3.5 s.
+      expect(gaps).toEqual([1_000, 2_000]);
+      expect(attempts).toBe(3);
+      expect(error).toEqual(
+        expect.objectContaining({ message: 'attempt 3 failed' }),
+      );
+    });
+
+    test('allows a retry that starts exactly at latestRetryStartMs', async () => {
+      const { value, attempts } = await callTimes(
+        { latestRetryStartMs: 3_000 },
+        ['fail', 'fail', 'ok'],
+      );
+
+      expect(value).toBe('done');
+      expect(attempts).toBe(3);
     });
   });
 });

@@ -26,7 +26,12 @@ import {
 import { asyncIterableToArray } from '../utils/collections.js';
 import { getSourceType, type CorrelationId } from '../utils/correlationIds.js';
 import { jsonStringify } from '../utils/encoding.js';
-import { assertUnreachable, safePick, withRetries } from '../utils/misc.js';
+import {
+  assertUnreachable,
+  parseRetryAfterMs,
+  safePick,
+  withRetries,
+} from '../utils/misc.js';
 import { type RuleEnvironment } from './RuleEngine.js';
 
 export type ActionExecutionData<
@@ -238,9 +243,12 @@ class ActionPublisher {
           const publishActionWithRetries = withRetries(
             {
               maxRetries: 5,
-              initialTimeMsBetweenRetries: 5,
-              maxTimeMsBetweenRetries: 500,
-              jitter: true,
+              initialTimeMsBetweenRetries: 1_000,
+              maxTimeMsBetweenRetries: 16_000,
+              jitter: false,
+              waitTimeMsForError: webhookRetryWaitTimeMs,
+              latestRetryStartMs:
+                WEBHOOK_DELIVERY_BUDGET_MS - WEBHOOK_ATTEMPT_TIMEOUT_MS,
             },
             async () => {
               return this.publishAction(
@@ -561,11 +569,18 @@ class ActionPublisher {
               });
 
               span.setAttribute('response.status', response.status);
-              if (response.status >= 400 && response.status < 500) {
+              if (
+                response.status >= 400 &&
+                response.status < 500 &&
+                !RETRYABLE_4XX_STATUSES.has(response.status)
+              ) {
                 return false;
               }
               if (!response.ok) {
-                throw Error(`User's server returned non-success status`);
+                throw new WebhookRetryableResponseError(
+                  response.status,
+                  parseRetryAfterMs(response.headers.get('retry-after')),
+                );
               }
 
               return true;
@@ -762,8 +777,8 @@ class ActionPublisher {
         } catch (e) {
           span.recordException(e as Exception);
           if (action.actionType === ActionType.CUSTOM_ACTION) {
-            // Rethrown so withRetries retries it. A 4xx returns false above
-            // and never reaches here.
+            // Rethrown so withRetries retries it. A 4xx other than 408 or 429
+            // returns false above and never reaches here.
             throw e;
           }
           // Log to stderr so operators see action failures without having
@@ -791,6 +806,30 @@ class ActionPublisher {
 }
 
 export const WEBHOOK_ATTEMPT_TIMEOUT_MS = 30_000;
+
+/** No retry starts unless its timeout would end within this budget. */
+export const WEBHOOK_DELIVERY_BUDGET_MS = 2 * 60_000;
+
+export const WEBHOOK_MAX_RETRY_WAIT_MS = 30_000;
+
+const RETRYABLE_4XX_STATUSES: ReadonlySet<number> = new Set([408, 429]);
+
+class WebhookRetryableResponseError extends Error {
+  constructor(
+    readonly status: number,
+    readonly retryAfterMs: number,
+  ) {
+    super(`User's server returned HTTP ${status}`);
+  }
+}
+
+// Half to all of each backoff step, raised to Retry-After, capped at 30 s.
+function webhookRetryWaitTimeMs(error: unknown, defaultWaitTimeMs: number) {
+  const jittered = defaultWaitTimeMs * (0.5 + Math.random() * 0.5);
+  const retryAfterMs =
+    error instanceof WebhookRetryableResponseError ? error.retryAfterMs : 0;
+  return Math.min(WEBHOOK_MAX_RETRY_WAIT_MS, Math.max(jittered, retryAfterMs));
+}
 
 // Headers Coop sets on every webhook. Header names are case-insensitive, and
 // fetch joins two spellings of one name into "theirs, ours", so a custom

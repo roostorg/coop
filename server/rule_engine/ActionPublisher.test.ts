@@ -1177,6 +1177,57 @@ describe('ActionPublisher', () => {
         },
       });
 
+      const fakeResponse = (
+        status: number,
+        headers: Record<string, string> = {},
+      ) => ({
+        status,
+        ok: status >= 200 && status < 300,
+        headers: new Headers(headers),
+      });
+
+      // Each attempt gets the next reply (the last repeats); records start times.
+      const fakeReceiver = (
+        ...replies: Array<
+          ReturnType<typeof fakeResponse> | Error | (() => Promise<never>)
+        >
+      ) => {
+        let startTimes: readonly number[] = [];
+        const fetchHTTP = vi.fn(async () => {
+          startTimes = [...startTimes, Date.now()];
+          const reply =
+            replies[Math.min(startTimes.length, replies.length) - 1];
+          if (reply instanceof Error) {
+            throw reply;
+          }
+          return typeof reply === 'function' ? reply() : reply;
+        });
+        return {
+          fetchHTTP,
+          attemptTimes: () => startTimes.map((time) => time - startTimes[0]),
+          gaps: () =>
+            startTimes.slice(1).map((time, n) => time - startTimes[n]),
+        };
+      };
+
+      const publishWithFakeTimers = async (
+        publisher: ActionPublisher,
+        ...args: Parameters<ActionPublisher['publishActions']>
+      ) => {
+        const resultsPromise = publisher.publishActions(...args);
+        await vi.runAllTimersAsync();
+        return resultsPromise;
+      };
+
+      beforeEach(() => {
+        vi.useFakeTimers();
+      });
+      afterEach(() => {
+        vi.useRealTimers();
+        // Math.random and console.error stubs must not reach other tests.
+        vi.restoreAllMocks();
+      });
+
       it('includes a UUID v4 webhookId in the body and a matching webhook-id header', async () => {
         const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
         const { publisher } = makeIsolatedPublisher({ fetchHTTP });
@@ -1197,11 +1248,12 @@ describe('ActionPublisher', () => {
       it('gives each attempt 30 seconds before it times out', async () => {
         const fetchHTTP = vi
           .fn()
-          .mockResolvedValueOnce({ status: 500, ok: false })
-          .mockResolvedValue({ status: 200, ok: true });
+          .mockResolvedValueOnce(fakeResponse(500))
+          .mockResolvedValue(fakeResponse(200));
         const { publisher } = makeIsolatedPublisher({ fetchHTTP });
 
-        const results = await publisher.publishActions(
+        const results = await publishWithFakeTimers(
+          publisher,
           [makeWebhookAction('action-timeout-limit')],
           makeExecutionContext('webhook-id-timeout-limit'),
         );
@@ -1216,14 +1268,15 @@ describe('ActionPublisher', () => {
         // Two 500s then a 200: three attempts of one delivery.
         const fetchHTTP = vi
           .fn()
-          .mockResolvedValueOnce({ status: 500, ok: false })
-          .mockResolvedValueOnce({ status: 500, ok: false })
-          .mockResolvedValue({ status: 200, ok: true });
+          .mockResolvedValueOnce(fakeResponse(500))
+          .mockResolvedValueOnce(fakeResponse(500))
+          .mockResolvedValue(fakeResponse(200));
         const { publisher, logActionExecutions } = makeIsolatedPublisher({
           fetchHTTP,
         });
 
-        const results = await publisher.publishActions(
+        const results = await publishWithFakeTimers(
+          publisher,
           [makeWebhookAction('action-retries')],
           makeExecutionContext('webhook-id-retries'),
         );
@@ -1249,12 +1302,13 @@ describe('ActionPublisher', () => {
         const fetchHTTP = vi
           .fn()
           .mockRejectedValueOnce(new Error('ECONNRESET'))
-          .mockResolvedValue({ status: 200, ok: true });
+          .mockResolvedValue(fakeResponse(200));
         const { publisher, logActionExecutions } = makeIsolatedPublisher({
           fetchHTTP,
         });
 
-        const results = await publisher.publishActions(
+        const results = await publishWithFakeTimers(
+          publisher,
           [makeWebhookAction('action-network-error')],
           makeExecutionContext('webhook-id-network-error'),
         );
@@ -1268,7 +1322,7 @@ describe('ActionPublisher', () => {
       });
 
       it('does not retry a 4xx response: one attempt, permanent failure, one analytics record', async () => {
-        const fetchHTTP = vi.fn().mockResolvedValue({ status: 400, ok: false });
+        const fetchHTTP = vi.fn().mockResolvedValue(fakeResponse(400));
         using consoleSpy = vi
           .spyOn(console, 'error')
           .mockImplementation(() => {});
@@ -1291,7 +1345,7 @@ describe('ActionPublisher', () => {
       });
 
       it('exhausts retries on persistent 5xx: initial attempt + 5 retries, one failure log, one analytics record', async () => {
-        const fetchHTTP = vi.fn().mockResolvedValue({ status: 500, ok: false });
+        const fetchHTTP = vi.fn().mockResolvedValue(fakeResponse(500));
         using consoleSpy = vi
           .spyOn(console, 'error')
           .mockImplementation(() => {});
@@ -1299,7 +1353,8 @@ describe('ActionPublisher', () => {
           fetchHTTP,
         });
 
-        const results = await publisher.publishActions(
+        const results = await publishWithFakeTimers(
+          publisher,
           [makeWebhookAction('action-all-5xx')],
           makeExecutionContext('webhook-id-all-5xx'),
         );
@@ -1319,6 +1374,168 @@ describe('ActionPublisher', () => {
           `"webhookId":"${headerIds[0]}"`,
         );
         expect(logActionExecutions).toHaveBeenCalledTimes(1);
+        expect(logActionExecutions).toHaveBeenCalledWith(
+          expect.objectContaining({ failed: true }),
+        );
+      });
+
+      it('waits 1, 2, 4, 8 and 16 seconds between attempts at most', async () => {
+        vi.spyOn(Math, 'random').mockReturnValue(1);
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const receiver = fakeReceiver(fakeResponse(500));
+        const { publisher } = makeIsolatedPublisher({
+          fetchHTTP: receiver.fetchHTTP,
+        });
+
+        await publishWithFakeTimers(
+          publisher,
+          [makeWebhookAction('action-gaps-max')],
+          makeExecutionContext('webhook-gaps-max'),
+        );
+
+        expect(receiver.gaps()).toEqual([1_000, 2_000, 4_000, 8_000, 16_000]);
+      });
+
+      it('waits at least half of each backoff step', async () => {
+        vi.spyOn(Math, 'random').mockReturnValue(0);
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const receiver = fakeReceiver(fakeResponse(503));
+        const { publisher } = makeIsolatedPublisher({
+          fetchHTTP: receiver.fetchHTTP,
+        });
+
+        await publishWithFakeTimers(
+          publisher,
+          [makeWebhookAction('action-gaps-min')],
+          makeExecutionContext('webhook-gaps-min'),
+        );
+
+        expect(receiver.gaps()).toEqual([500, 1_000, 2_000, 4_000, 8_000]);
+      });
+
+      it.each([408, 429])(
+        'retries a %i response and delivers on the next attempt',
+        async (status) => {
+          const receiver = fakeReceiver(
+            fakeResponse(status),
+            fakeResponse(200),
+          );
+          const { publisher } = makeIsolatedPublisher({
+            fetchHTTP: receiver.fetchHTTP,
+          });
+
+          const results = await publishWithFakeTimers(
+            publisher,
+            [makeWebhookAction(`action-${status}`)],
+            makeExecutionContext(`webhook-${status}`),
+          );
+
+          expect(results).toEqual([expect.objectContaining({ success: true })]);
+          expect(receiver.fetchHTTP).toHaveBeenCalledTimes(2);
+        },
+      );
+
+      it('waits for a Retry-After in seconds when it is longer than the backoff', async () => {
+        vi.spyOn(Math, 'random').mockReturnValue(1);
+        const receiver = fakeReceiver(
+          fakeResponse(429, { 'retry-after': '10' }),
+          fakeResponse(200),
+        );
+        const { publisher } = makeIsolatedPublisher({
+          fetchHTTP: receiver.fetchHTTP,
+        });
+
+        const results = await publishWithFakeTimers(
+          publisher,
+          [makeWebhookAction('action-retry-after')],
+          makeExecutionContext('webhook-retry-after'),
+        );
+
+        expect(results).toEqual([expect.objectContaining({ success: true })]);
+        expect(receiver.gaps()).toEqual([10_000]);
+      });
+
+      it('waits for a Retry-After given as an HTTP date', async () => {
+        vi.setSystemTime(new Date('2026-12-17T12:00:00Z'));
+        vi.spyOn(Math, 'random').mockReturnValue(1);
+        const receiver = fakeReceiver(
+          fakeResponse(503, { 'retry-after': 'Thu, 17 Dec 2026 12:00:05 GMT' }),
+          fakeResponse(200),
+        );
+        const { publisher } = makeIsolatedPublisher({
+          fetchHTTP: receiver.fetchHTTP,
+        });
+
+        await publishWithFakeTimers(
+          publisher,
+          [makeWebhookAction('action-retry-after-date')],
+          makeExecutionContext('webhook-retry-after-date'),
+        );
+
+        expect(receiver.gaps()).toEqual([5_000]);
+      });
+
+      it('waits no longer than 30 seconds whatever Retry-After asks', async () => {
+        const receiver = fakeReceiver(
+          fakeResponse(429, { 'retry-after': '3600' }),
+          fakeResponse(200),
+        );
+        const { publisher } = makeIsolatedPublisher({
+          fetchHTTP: receiver.fetchHTTP,
+        });
+
+        await publishWithFakeTimers(
+          publisher,
+          [makeWebhookAction('action-retry-after-cap')],
+          makeExecutionContext('webhook-retry-after-cap'),
+        );
+
+        expect(receiver.gaps()).toEqual([30_000]);
+      });
+
+      it('ignores Retry-After on a 4xx it does not retry', async () => {
+        const receiver = fakeReceiver(
+          fakeResponse(403, { 'retry-after': '5' }),
+        );
+        const { publisher } = makeIsolatedPublisher({
+          fetchHTTP: receiver.fetchHTTP,
+        });
+
+        const results = await publishWithFakeTimers(
+          publisher,
+          [makeWebhookAction('action-403')],
+          makeExecutionContext('webhook-403'),
+        );
+
+        expect(results).toEqual([expect.objectContaining({ success: false })]);
+        expect(receiver.fetchHTTP).toHaveBeenCalledTimes(1);
+      });
+
+      it('finishes every attempt within two minutes when each one times out', async () => {
+        vi.spyOn(Math, 'random').mockReturnValue(1);
+        vi.spyOn(console, 'error').mockImplementation(() => {});
+        const receiver = fakeReceiver(
+          async () =>
+            new Promise<never>((_resolve, reject) => {
+              setTimeout(() => {
+                reject(new Error('Timeout limit reached 30000ms'));
+              }, 30_000);
+            }),
+        );
+        const { publisher, logActionExecutions } = makeIsolatedPublisher({
+          fetchHTTP: receiver.fetchHTTP,
+        });
+
+        const results = await publishWithFakeTimers(
+          publisher,
+          [makeWebhookAction('action-budget')],
+          makeExecutionContext('webhook-budget'),
+        );
+
+        // Attempts start at 0 s, 31 s and 63 s; a fourth would start at
+        // 97 s and could run past 120 s, so delivery stops after three.
+        expect(receiver.attemptTimes()).toEqual([0, 31_000, 63_000]);
+        expect(results).toEqual([expect.objectContaining({ success: false })]);
         expect(logActionExecutions).toHaveBeenCalledWith(
           expect.objectContaining({ failed: true }),
         );

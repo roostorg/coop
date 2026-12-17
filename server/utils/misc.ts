@@ -329,6 +329,11 @@ export function pickFromKeys<
  *   bail early. This option accepts a predicate function that receives the
  *   rejection value and returns whether the error is retryable. By default, all
  *   errors are considered retryable.
+ * @param retryPolicy.waitTimeMsForError - Returns the wait before the next
+ *   retry, given the error and the computed wait. Not capped by
+ *   maxTimeMsBetweenRetries.
+ * @param retryPolicy.latestRetryStartMs - No retry starts later than this
+ *   after the first attempt; the last error is thrown instead.
  * @param fn The function that will be run and retried as needed.
  * @returns A version of the function with automatic retries.
  */
@@ -340,6 +345,11 @@ export function withRetries<Args extends unknown[], Return>(
     jitter?: boolean;
     nextRetryWaitTimeMultiple?: number;
     isRetryableError?: (rejectionValue: unknown) => boolean;
+    waitTimeMsForError?: (
+      rejectionValue: unknown,
+      defaultWaitTimeMs: number,
+    ) => number;
+    latestRetryStartMs?: number;
   },
   fn: (this: void, ...args: Args) => Promise<Return>,
 ): (...args: Args) => Promise<Return> {
@@ -350,8 +360,11 @@ export function withRetries<Args extends unknown[], Return>(
     jitter = true,
     nextRetryWaitTimeMultiple = 2,
     isRetryableError = () => true,
+    waitTimeMsForError,
+    latestRetryStartMs = Infinity,
   } = retryPolicy;
   return async (...args) => {
+    const startedAt = Date.now();
     for (let i = 0; i <= maxRetries; ++i) {
       try {
         return await fn(...args);
@@ -359,11 +372,17 @@ export function withRetries<Args extends unknown[], Return>(
         if (i === maxRetries || !isRetryableError(ex)) {
           throw ex;
         }
-        const waitTimeMs = Math.min(
+        const defaultWaitTimeMs = Math.min(
           maxTimeMsBetweenRetries,
           (jitter ? Math.random() : 1) *
             (initialTimeMsBetweenRetries * nextRetryWaitTimeMultiple ** i),
         );
+        const waitTimeMs = waitTimeMsForError
+          ? waitTimeMsForError(ex, defaultWaitTimeMs)
+          : defaultWaitTimeMs;
+        if (Date.now() + waitTimeMs - startedAt > latestRetryStartMs) {
+          throw ex;
+        }
         await sleep(waitTimeMs);
       }
     }

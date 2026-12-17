@@ -33,7 +33,7 @@ For each Action you define in Coop, provide a publicly accessible callback URL a
 
 To verify that an incoming request actually came from Coop, check the `Coop-Signature` header. See [API Keys & Authentication](../development/api-auth.md#verifying-incoming-requests-from-coop) for the signature verification algorithm and a code example.
 
-Each attempt times out after 30 seconds. A timeout, a network error or a 5xx response is retried up to five times with exponential backoff. A 4xx response is not retried. Every attempt of one delivery carries the same `webhook-id` header, so your endpoint can drop duplicates.
+Each attempt times out after 30 seconds. A timeout, a network error, a 5xx, a 408 or a 429 response is retried up to five times, waiting about 1, 2, 4, 8 and 16 seconds between attempts, or as long as your `Retry-After` header asks, up to 30 seconds. All attempts of one delivery finish within 2 minutes. Any other 4xx response is not retried. Every attempt of one delivery carries the same `webhook-id` header, so your endpoint can drop duplicates.
 
 ## Request body
 
