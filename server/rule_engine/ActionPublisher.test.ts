@@ -1361,6 +1361,30 @@ describe('ActionPublisher', () => {
         expect(call.headers['webhook-id']).not.toBe('user-supplied-value');
         expect(call.headers['webhook-id']).toMatch(UUID_V4_REGEX);
       });
+
+      it('drops custom headers that differ from a Coop header only in case', async () => {
+        const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
+        const { publisher } = makeIsolatedPublisher({ fetchHTTP });
+
+        await publisher.publishActions(
+          [
+            makeWebhookAction('action-header-case', {
+              'Webhook-Id': 'user-supplied-id',
+              'content-type': 'text/plain',
+              'COOP-SIGNATURE': 'user-supplied-signature',
+              'X-Platform-Key': 'kept',
+            }),
+          ],
+          makeExecutionContext('webhook-id-header-case'),
+        );
+
+        const { headers } = fetchHTTP.mock.calls[0]?.[0];
+        expect(headers).toEqual({
+          'webhook-id': expect.stringMatching(UUID_V4_REGEX),
+          'Content-Type': 'application/json',
+          'X-Platform-Key': 'kept',
+        });
+      });
     });
   });
 });

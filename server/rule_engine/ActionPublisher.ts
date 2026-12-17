@@ -542,7 +542,7 @@ class ActionPublisher {
                   // in here -- like something that would somehow lead fetch to do something
                   // unexpected.
 
-                  ...((customHeaders as JsonObject | undefined) ?? undefined),
+                  ...withoutCoopHeaders(customHeaders as JsonObject | null),
                   // After customHeaders so they can't override it.
                   ...(webhookId !== undefined
                     ? { 'webhook-id': webhookId }
@@ -791,6 +791,23 @@ class ActionPublisher {
 }
 
 export const WEBHOOK_ATTEMPT_TIMEOUT_MS = 30_000;
+
+// Headers Coop sets on every webhook. Header names are case-insensitive, and
+// fetch joins two spellings of one name into "theirs, ours", so a custom
+// header in any case is dropped rather than merged.
+const COOP_WEBHOOK_HEADERS = new Set([
+  'webhook-id',
+  'content-type',
+  'coop-signature',
+]);
+
+function withoutCoopHeaders(headers: JsonObject | null | undefined) {
+  return Object.fromEntries(
+    Object.entries(headers ?? {}).filter(
+      ([name]) => !COOP_WEBHOOK_HEADERS.has(name.toLowerCase()),
+    ),
+  );
+}
 
 export default inject(
   [
