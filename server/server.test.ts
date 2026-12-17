@@ -1,5 +1,5 @@
 /* eslint-disable security/detect-non-literal-fs-filename -- temp-dir fixtures */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'fs';
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import path from 'path';
 
@@ -20,6 +20,9 @@ describe('client assets', () => {
     writeFileSync(path.join(buildDir, 'index.html'), SHELL);
     writeFileSync(path.join(buildDir, 'assets', 'index-abc123.js'), 'run();');
     writeFileSync(path.join(buildDir, 'favicon.svg'), '<svg/>');
+    // Reading a symlink loop fails with ELOOP, which serve-static passes on as
+    // a 500 rather than a 404.
+    symlinkSync('loop.js', path.join(buildDir, 'loop.js'));
     server = await makeMockedServer({ clientBuildPath: buildDir });
   });
 
@@ -77,19 +80,37 @@ describe('client assets', () => {
       .get('/dashboard')
       .set('Accept', 'application/json')
       .expect(404);
+    await server.request.get('/dashboard').set('Accept', '*/*').expect(404);
     await server.request
       .post('/dashboard')
       .set('Accept', 'text/html')
       .expect(404);
   });
 
-  it.each(['/api', '/api/v2/items'])(
+  it.each(['/api', '/api/v2/items', '/API/v2/items', '/assets/missing'])(
     'returns 404 for %s instead of the shell',
     async (url) => {
-      const res = await server.request.get(url).expect(404);
+      const res = await server.request
+        .get(url)
+        .set('Accept', 'text/html')
+        .expect(404);
       expect(res.text).not.toBe(SHELL);
     },
   );
+
+  it('records errors outside the API before responding', async () => {
+    const addActiveSpan = vi.spyOn(server.deps.Tracer, 'addActiveSpan');
+    try {
+      const res = await server.request.get('/loop.js').expect(500);
+      expect(res.headers['content-type']).toMatch(/^text\/plain/);
+      expect(addActiveSpan).toHaveBeenCalledWith(
+        { resource: 'app', operation: 'handleError' },
+        expect.any(Function),
+      );
+    } finally {
+      addActiveSpan.mockRestore();
+    }
+  });
 
   it('keeps unknown API routes as JSON 404s', async () => {
     const res = await server.request

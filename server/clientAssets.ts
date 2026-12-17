@@ -53,12 +53,15 @@ export function makeClientAssetsHandlers(
   });
 
   const serveShell: RequestHandler = (req, res, next) => {
-    // Only browser navigations get the shell. A missing asset (anything with a
-    // file extension), an API path or a non-HTML request falls through to a 404.
+    // Only browser navigations get the shell; browsers always list text/html
+    // when navigating, so `Accept: */*` alone isn't one. A missing asset (under
+    // /assets or with a file extension), an API path or a non-HTML request
+    // falls through to a 404. Express routes paths case-insensitively.
     if (
       (req.method !== 'GET' && req.method !== 'HEAD') ||
-      /^\/api(\/|$)/.test(req.path) ||
+      /^\/(api|assets)(\/|$)/i.test(req.path) ||
       path.posix.extname(req.path) !== '' ||
+      !/\btext\/html\b/i.test(req.get('accept') ?? '') ||
       !req.accepts('html')
     ) {
       return next();

@@ -1,4 +1,5 @@
 import { STATUS_CODES } from 'http';
+import { SpanStatusCode } from '@opentelemetry/api';
 import express, { type ErrorRequestHandler } from 'express';
 import helmet, { type HelmetOptions } from 'helmet';
 
@@ -74,7 +75,14 @@ export default async function createServer(
   app.use((_req, res) => {
     res.status(404).type('text').send('Not Found');
   });
-  app.use(((err, _req, res, next) => {
+  app.use((async (err, _req, res, next) => {
+    await deps.Tracer.addActiveSpan(
+      { resource: 'app', operation: 'handleError' },
+      async (span) => {
+        span.recordException(err);
+        span.setStatus({ code: SpanStatusCode.ERROR, message: err?.message });
+      },
+    );
     if (res.headersSent) {
       return next(err);
     }
