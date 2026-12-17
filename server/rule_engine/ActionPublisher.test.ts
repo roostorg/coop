@@ -1265,7 +1265,7 @@ describe('ActionPublisher', () => {
 
       it('does not retry a 4xx response: one attempt, permanent failure, one analytics record', async () => {
         const fetchHTTP = vi.fn().mockResolvedValue({ status: 400, ok: false });
-        const consoleSpy = vi
+        using consoleSpy = vi
           .spyOn(console, 'error')
           .mockImplementation(() => {});
         const { publisher, logActionExecutions } = makeIsolatedPublisher({
@@ -1284,12 +1284,11 @@ describe('ActionPublisher', () => {
           expect.objectContaining({ failed: true }),
         );
         expect(consoleSpy).not.toHaveBeenCalled();
-        consoleSpy.mockRestore();
       });
 
       it('exhausts retries on persistent 5xx: initial attempt + 5 retries, one failure log, one analytics record', async () => {
         const fetchHTTP = vi.fn().mockResolvedValue({ status: 500, ok: false });
-        const consoleSpy = vi
+        using consoleSpy = vi
           .spyOn(console, 'error')
           .mockImplementation(() => {});
         const { publisher, logActionExecutions } = makeIsolatedPublisher({
@@ -1319,7 +1318,6 @@ describe('ActionPublisher', () => {
         expect(logActionExecutions).toHaveBeenCalledWith(
           expect.objectContaining({ failed: true }),
         );
-        consoleSpy.mockRestore();
       });
 
       it('uses a distinct webhook-id for each logical dispatch', async () => {
