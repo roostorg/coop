@@ -157,7 +157,7 @@ describe('content security policy outside development', () => {
   }
 
   it.each(['production', undefined])(
-    'keeps scripts to our origin when NODE_ENV is %s',
+    'blocks inline scripts but allows embedding when NODE_ENV is %s',
     async (nodeEnv) => {
       vi.stubEnv('NODE_ENV', nodeEnv);
       let server: MockedServer | undefined;
@@ -170,8 +170,14 @@ describe('content security policy outside development', () => {
         const csp = directives(res.headers['content-security-policy']);
         expect(csp['script-src']).toEqual([
           "'self'",
-          'https://maps.googleapis.com',
+          'https:',
+          'blob:',
+          "'unsafe-eval'",
         ]);
+        expect(csp['script-src-attr']).toEqual(["'none'"]);
+        expect(csp['object-src']).toEqual(["'none'"]);
+        expect(csp).not.toHaveProperty('frame-ancestors');
+        expect(res.headers).not.toHaveProperty('x-frame-options');
         expect(csp['frame-src']).toContain('https:');
         expect(csp['img-src']).toContain('blob:');
         expect(csp['media-src']).toContain('https:');
