@@ -8,7 +8,7 @@ You build a package that exports a **plugin** (manifest + optional signals). The
 
 **See the example package for a full reference implementation:** [**`coop-integration-example`**](https://github.com/roostorg/coop-integration-example). It includes a manifest, config field, model card, logos, and a sample signal. Use it as the template for building your own integration; the contract and types live in `@roostorg/coop-types`.
 
-List `@roostorg/coop-types` in `peerDependencies` with a caret range for the major version you build against, for example `"@roostorg/coop-types": "^3.0.0"`, and in `devDependencies` to type-check against it. A new major version of `@roostorg/coop-types` can change the plugin contract. A caret range makes the package manager flag a Coop that uses a different major version when your plugin is installed; an open range such as `>=3.0.0` leaves any incompatibility to show up at runtime.
+List `@roostorg/coop-types` in `peerDependencies` with a caret range for the major version you build against, for example `"@roostorg/coop-types": "^3.0.0"`, and in `devDependencies` to type-check against it. A new major version of `@roostorg/coop-types` can change the plugin contract. A caret range makes the package manager report a mismatch when your plugin is installed into a Coop that uses a different major version of `@roostorg/coop-types`; an open range such as `>=3.0.0` leaves any incompatibility to show up at runtime.
 
 ## For adopters
 
