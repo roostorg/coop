@@ -200,12 +200,18 @@ export async function runLeafCondition(
             contentType: isFullSubmission(ruleInput)
               ? ruleInput.itemType.name
               : undefined,
-            inputFieldName:
-              conditionInput.type === 'CONTENT_FIELD'
-                ? conditionInput.name
-                : undefined,
             args: signal.args,
-            ...(signalContext === undefined ? {} : { context: signalContext }),
+            // Only signals that load context need the field name; passing it to
+            // other signals would split their cached results by field.
+            ...(signalContext === undefined
+              ? {}
+              : {
+                  context: signalContext,
+                  inputFieldName:
+                    conditionInput.type === 'CONTENT_FIELD'
+                      ? conditionInput.name
+                      : undefined,
+                }),
             runtimeArgs: isFullSubmission(ruleInput)
               ? await getSignalRuntimeArgs(evaluationContext, ruleInput, signal)
               : undefined,

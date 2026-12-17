@@ -146,9 +146,11 @@ Evaluation context requires `@roostorg/coop-types >= 3.0.0`.
 
 ### Which field is scored (`inputFieldName`)
 
-When a rule runs a plugin signal on a content field, `input.inputFieldName`
-holds that field's name. A signal that scores a conversation can use it to read
-the same field from each earlier message:
+When a rule runs a plugin signal on a content field and Coop loads evaluation
+context for that signal (see [Evaluation context](#evaluation-context-contextneeds)),
+`input.inputFieldName` holds that field's name. A signal for which Coop loads
+no context does not receive it. A signal that scores a conversation can use it
+to read the same field from each earlier message:
 
 ```ts
 async run(input) {
@@ -160,9 +162,14 @@ async run(input) {
 }
 ```
 
-`inputFieldName` is absent when the rule scores something other than a single
-content field: a derived field, a combined Coop input such as **All text**, or
-the user ID. A signal that reads earlier messages therefore needs a default
-field name, as in the example above.
+Earlier messages in the thread can belong to a different item type than the
+item being scored, so `message.data[field]` can be missing. When the scored
+field has type `ARRAY` or `MAP`, its value is an array or an object, and the
+`typeof value === 'string'` filter in the example drops it.
+
+`inputFieldName` is also absent when the rule scores something other than a
+single content field: a derived field, a combined Coop input such as
+**All text**, or the user ID. A signal that reads earlier messages therefore
+needs a default field name, as in the example above.
 
 `inputFieldName` requires `@roostorg/coop-types >= 3.1.0`.
