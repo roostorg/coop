@@ -186,7 +186,12 @@ describe('content security policy without the vite dev server', () => {
         expect(csp['script-src-attr']).toEqual(["'none'"]);
         expect(csp['object-src']).toEqual(["'none'"]);
         expect(csp).not.toHaveProperty('frame-ancestors');
+        expect(csp['worker-src']).toContain('blob:');
         expect(res.headers).not.toHaveProperty('x-frame-options');
+        expect(res.headers).not.toHaveProperty('cross-origin-opener-policy');
+        expect(res.headers['referrer-policy']).toBe(
+          'strict-origin-when-cross-origin',
+        );
         expect(csp['frame-src']).toContain('https:');
         expect(csp['img-src']).toContain('blob:');
         expect(csp['media-src']).toContain('https:');
@@ -230,7 +235,7 @@ describe('in development', () => {
         expect(shell.text).toContain('/@vite/client');
         expect(shell.text).toContain('<div id="root"></div>');
         const csp = shell.headers['content-security-policy'];
-        expect(csp).toContain("'unsafe-eval'");
+        expect(csp).toMatch(/script-src [^;]*'unsafe-inline'/);
         expect(csp).toMatch(/connect-src [^;]*ws:/);
 
         const entry = await server.request.get('/src/index.tsx').expect(200);
