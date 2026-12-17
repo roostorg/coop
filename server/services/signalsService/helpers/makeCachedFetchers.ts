@@ -33,7 +33,7 @@ export function makeCachedFetchers(
   // entry, which seems conservative, that's only a meager ~2mb per cache.
 
   return {
-    googleContentSafetyFetcher: toCachedFetcher(
+    googleContentSafetyImageFetcher: toCachedFetcher(
       getGoogleContentSafetyScores.bind(null, fetchHTTP, tracer),
     ),
     openAiCsamClassifierFetcher: toCachedFetcher(

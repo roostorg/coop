@@ -59,7 +59,7 @@ export function instantiateBuiltInSignals(
   hmaService: HmaService,
 ) {
   const {
-    googleContentSafetyFetcher: getGoogleContentSafetyScores,
+    googleContentSafetyImageFetcher: getCachedGoogleContentImageSafetyScores,
     openAiCsamClassifierFetcher: getOpenAiCsamClassifierScores,
     openAiModerationFetcher: getOpenAiScores,
     openAiWhisperTranscriptionFetcher: getOpenAiTranscription,
@@ -87,7 +87,7 @@ export function instantiateBuiltInSignals(
     [SignalType.GOOGLE_CONTENT_SAFETY_API_IMAGE]:
       new GoogleContentSafetyImageSignal(
         credentialGetters.GOOGLE_CONTENT_SAFETY_API,
-        getGoogleContentSafetyScores,
+        getCachedGoogleContentImageSafetyScores,
       ),
     [SignalType.OPEN_AI_CSAM_GENAI_IMAGE_MODEL]: new OpenAiCsamGenAiImageSignal(
       credentialGetters.OPEN_AI,
