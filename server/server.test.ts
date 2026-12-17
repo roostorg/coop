@@ -235,7 +235,7 @@ describe('in development', () => {
         expect(shell.text).toContain('/@vite/client');
         expect(shell.text).toContain('<div id="root"></div>');
         const csp = shell.headers['content-security-policy'];
-        expect(csp).toContain("'unsafe-eval'");
+        expect(csp).toMatch(/script-src [^;]*'unsafe-inline'/);
         expect(csp).toMatch(/connect-src [^;]*ws:/);
 
         const entry = await server.request.get('/src/index.tsx').expect(200);
