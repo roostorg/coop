@@ -139,7 +139,7 @@ class ActionExecutionLogger {
 
     // A dispatch belongs to exactly one execution; its attempts are keyed by
     // that execution's org and action.
-    const [execution] = executions;
+    const execution = executions.at(0);
     const { webhookId, attemptLog } = dispatch ?? {};
     if (execution && webhookId && attemptLog && attemptLog.length > 0) {
       await this.analytics.bulkWrite(
