@@ -137,45 +137,45 @@ const notFound: RequestHandler = (_req, res) => {
 };
 
 function helmetOptions(opts: { viteDevServer: boolean }): HelmetOptions {
-  // Reviewers look at user-submitted media and pages, which load from
-  // arbitrary origins, and the browser tracer posts to an operator-configured
-  // OTLP endpoint. Scripts stay restricted to our own origin plus the Google
-  // Maps loader used for location banks.
+  // A compatibility baseline: no directive may block something the client
+  // relies on. Reviewers look at user-submitted media and pages from arbitrary
+  // origins, the browser tracer posts to an operator-configured OTLP endpoint,
+  // and the Google Maps loader (location banks) pulls scripts, eval and blob
+  // workers from Google hosts. Inline scripts and plugins stay blocked.
   const directives = {
     defaultSrc: ["'self'"],
     baseUri: ["'self'"],
     objectSrc: ["'none'"],
-    scriptSrc: ["'self'", 'https://maps.googleapis.com'],
+    scriptSrc: ["'self'", 'https:', 'blob:', "'unsafe-eval'"],
     scriptSrcAttr: ["'none'"],
     styleSrc: ["'self'", "'unsafe-inline'", 'https:'],
     fontSrc: ["'self'", 'data:', 'https:'],
     imgSrc: ["'self'", 'data:', 'blob:', 'https:', 'http:'],
     mediaSrc: ["'self'", 'data:', 'blob:', 'https:', 'http:'],
     frameSrc: ["'self'", 'https:', 'http:'],
+    workerSrc: ["'self'", 'blob:'],
     connectSrc: ["'self'", 'https:', 'http:'],
     formAction: ["'self'"],
-    frameAncestors: ["'self'"],
+    // Operators may embed Coop in their own tools.
+    frameAncestors: null,
     // Deployments behind plain-HTTP URLs (local or demo) would otherwise have
     // their same-origin assets rewritten to https.
     upgradeInsecureRequests: null,
   };
-  // Vite's dev client needs inline/eval scripts and a websocket for HMR.
+  // Vite's dev client needs inline scripts and a websocket for HMR.
   // Everything else, including a production build run with
-  // NODE_ENV=development, gets the strict policy.
+  // NODE_ENV=development, gets the production policy.
   if (opts.viteDevServer) {
     return {
       contentSecurityPolicy: {
         directives: {
           ...directives,
-          scriptSrc: [
-            ...directives.scriptSrc,
-            "'unsafe-inline'",
-            "'unsafe-eval'",
-          ],
+          scriptSrc: [...directives.scriptSrc, "'unsafe-inline'"],
           connectSrc: [...directives.connectSrc, 'ws:', 'wss:'],
         },
       },
+      xFrameOptions: false,
     };
   }
-  return { contentSecurityPolicy: { directives } };
+  return { contentSecurityPolicy: { directives }, xFrameOptions: false };
 }
