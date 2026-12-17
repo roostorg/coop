@@ -2,6 +2,7 @@ import { ScalarTypes } from '@roostorg/coop-types';
 
 import { jsonStringify } from '../../../../../utils/encoding.js';
 import { makeSignalPermanentError } from '../../../../../utils/errors.js';
+import { parseRetryAfterMs } from '../../../../../utils/misc.js';
 import { type Bind1 } from '../../../../../utils/typescript-types.js';
 import { type FetchHTTP } from '../../../../networkingService/index.js';
 import {
@@ -117,21 +118,9 @@ function isRetryableStatus(status: number) {
 function retryDelayMs(attempt: number, retryAfter: string | null) {
   const backoff = BASE_RETRY_DELAY_MS * 2 ** (attempt - 1);
   return Math.min(
-    Math.max(backoff, retryAfterMs(retryAfter)),
+    Math.max(backoff, parseRetryAfterMs(retryAfter)),
     MAX_RETRY_DELAY_MS,
   );
-}
-
-function retryAfterMs(retryAfter: string | null) {
-  if (retryAfter == null) {
-    return 0;
-  }
-  const seconds = Number(retryAfter);
-  if (Number.isFinite(seconds)) {
-    return Math.max(0, seconds * 1_000);
-  }
-  const date = Date.parse(retryAfter);
-  return Number.isNaN(date) ? 0 : Math.max(0, date - Date.now());
 }
 
 async function sleep(ms: number) {

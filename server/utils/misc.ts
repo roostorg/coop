@@ -372,4 +372,17 @@ export function withRetries<Args extends unknown[], Return>(
   };
 }
 
+/** Milliseconds a Retry-After (seconds or HTTP date) asks for; 0 if invalid. */
+export function parseRetryAfterMs(retryAfter: string | null) {
+  if (retryAfter == null) {
+    return 0;
+  }
+  const seconds = Number(retryAfter);
+  if (Number.isFinite(seconds)) {
+    return Math.max(0, seconds * 1_000);
+  }
+  const date = Date.parse(retryAfter);
+  return Number.isNaN(date) ? 0 : Math.max(0, date - Date.now());
+}
+
 export const asyncRandomBytes = promisify(crypto.randomBytes);
