@@ -1,4 +1,5 @@
 import { STATUS_CODES, type Server } from 'http';
+import { SpanStatusCode } from '@opentelemetry/api';
 import express, {
   type ErrorRequestHandler,
   type RequestHandler,
@@ -100,7 +101,14 @@ export default async function createServer(
   // Requests outside /api/v1 that nothing served. Kept as plain text so error
   // details and stack traces never reach the browser.
   app.use(notFound);
-  app.use(((err, _req, res, next) => {
+  app.use((async (err, _req, res, next) => {
+    await deps.Tracer.addActiveSpan(
+      { resource: 'app', operation: 'handleError' },
+      async (span) => {
+        span.recordException(err);
+        span.setStatus({ code: SpanStatusCode.ERROR, message: err?.message });
+      },
+    );
     if (res.headersSent) {
       return next(err);
     }
