@@ -119,12 +119,20 @@ function helmetOptions(env: string | undefined): HelmetOptions {
     workerSrc: ["'self'", 'blob:'],
     connectSrc: ["'self'", 'https:', 'http:'],
     formAction: ["'self'"],
-    // Operators may embed Coop in their own tools.
+    // Framing isn't blocked (nor by X-Frame-Options below).
     frameAncestors: null,
     // Deployments behind plain-HTTP URLs (local or demo) would otherwise have
     // their same-origin assets rewritten to https.
     upgradeInsecureRequests: null,
   };
+  // helmet defaults that would newly restrict the client page: framing, a
+  // window.opener handle, and the Referer that referrer-restricted Google Maps
+  // keys need (this is the browser's own default policy).
+  const compatibility = {
+    xFrameOptions: false,
+    crossOriginOpenerPolicy: false,
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+  } satisfies HelmetOptions;
   // Vite's dev client needs inline scripts and a websocket for HMR. Any other
   // NODE_ENV, including unset, gets the production policy.
   if (env === 'development') {
@@ -136,8 +144,8 @@ function helmetOptions(env: string | undefined): HelmetOptions {
           connectSrc: [...directives.connectSrc, 'ws:', 'wss:'],
         },
       },
-      xFrameOptions: false,
+      ...compatibility,
     };
   }
-  return { contentSecurityPolicy: { directives }, xFrameOptions: false };
+  return { contentSecurityPolicy: { directives }, ...compatibility };
 }

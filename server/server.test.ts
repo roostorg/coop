@@ -177,7 +177,12 @@ describe('content security policy outside development', () => {
         expect(csp['script-src-attr']).toEqual(["'none'"]);
         expect(csp['object-src']).toEqual(["'none'"]);
         expect(csp).not.toHaveProperty('frame-ancestors');
+        expect(csp['worker-src']).toContain('blob:');
         expect(res.headers).not.toHaveProperty('x-frame-options');
+        expect(res.headers).not.toHaveProperty('cross-origin-opener-policy');
+        expect(res.headers['referrer-policy']).toBe(
+          'strict-origin-when-cross-origin',
+        );
         expect(csp['frame-src']).toContain('https:');
         expect(csp['img-src']).toContain('blob:');
         expect(csp['media-src']).toContain('https:');
