@@ -1,5 +1,4 @@
 import crypto from 'node:crypto';
-import { setTimeout } from 'node:timers';
 import { promisify } from 'node:util';
 import _ from 'lodash';
 import { type Simplify, type SnakeCasedProperties } from 'type-fest';
