@@ -8,6 +8,7 @@ export type HmaServicePg = {
     description: string | null;
     enabled_ratio: number;
     org_id: string;
+    is_private: Generated<boolean>;
     created_at: GeneratedAlways<Date>;
     updated_at: GeneratedAlways<Date>;
   };
@@ -21,6 +22,9 @@ export interface HashBank {
   description: string | null;
   enabled_ratio: number;
   org_id: string;
+  // CLIP embeddings for this bank, and those compared with it, are computed
+  // after faces, tattoos and text are blacked out. Set at creation only.
+  is_private: boolean;
   created_at: Date;
   updated_at: Date;
 }
@@ -32,6 +36,7 @@ export interface CreateHashBankInput {
   description?: string | null;
   enabled_ratio: number;
   org_id: string;
+  is_private?: boolean;
 }
 
 // Interface for updating a hash bank (all fields optional except id)
