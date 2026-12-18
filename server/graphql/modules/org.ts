@@ -43,7 +43,9 @@ const typeDefs = /* GraphQL */ `
     pendingInvites: [PendingInvite!]!
     rules: [Rule!]!
     routingRules: [RoutingRule!]!
+      @requiresPermissions(anyOf: [EDIT_MRT_QUEUES, MANAGE_ROUTING_RULES])
     appealsRoutingRules: [RoutingRule!]!
+      @requiresPermissions(anyOf: [EDIT_MRT_QUEUES, MANAGE_ROUTING_RULES])
     reportingRules: [ReportingRule!]!
     signals(customOnly: Boolean = false): [Signal!]!
     # Deprecated field. Actually returns all item types, whether they're
