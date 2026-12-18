@@ -395,11 +395,12 @@ export function parseRetryAfterMs(retryAfter: string | null) {
   if (retryAfter == null) {
     return 0;
   }
-  const seconds = Number(retryAfter);
-  if (Number.isFinite(seconds)) {
-    return Math.max(0, seconds * 1_000);
+  // RFC 9110 delay-seconds is digits only, so "1.5" or "0x10" isn't a delay.
+  const value = retryAfter.trim();
+  if (/^\d+$/.test(value)) {
+    return Number(value) * 1_000;
   }
-  const date = Date.parse(retryAfter);
+  const date = Date.parse(value);
   return Number.isNaN(date) ? 0 : Math.max(0, date - Date.now());
 }
 

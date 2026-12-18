@@ -3,6 +3,7 @@ import {
   camelToSnakeCase,
   getOwn,
   noPropertyValueFound,
+  parseRetryAfterMs,
   patchInPlace,
   safeGet,
   setOwn,
@@ -298,6 +299,41 @@ describe('Misc utils', () => {
 
       expect(value).toBe('done');
       expect(attempts).toBe(3);
+    });
+  });
+
+  describe('parseRetryAfterMs', () => {
+    const now = new Date('2026-12-18T10:00:00.000Z');
+
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(now);
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it('reads whole seconds, ignoring surrounding whitespace', () => {
+      expect(parseRetryAfterMs('0')).toBe(0);
+      expect(parseRetryAfterMs('120')).toBe(120_000);
+      expect(parseRetryAfterMs(' 5 ')).toBe(5_000);
+    });
+
+    it('reads an HTTP date as the time until it, and a past date as 0', () => {
+      expect(parseRetryAfterMs('Fri, 18 Dec 2026 10:00:30 GMT')).toBe(30_000);
+      expect(parseRetryAfterMs('Fri, 18 Dec 2026 09:00:00 GMT')).toBe(0);
+    });
+
+    it.each(['1.5', '0x10', '1e3', '-3', '', 'soon'])(
+      'treats %j as no delay',
+      (value) => {
+        expect(parseRetryAfterMs(value)).toBe(0);
+      },
+    );
+
+    it('treats a missing header as no delay', () => {
+      expect(parseRetryAfterMs(null)).toBe(0);
     });
   });
 });
