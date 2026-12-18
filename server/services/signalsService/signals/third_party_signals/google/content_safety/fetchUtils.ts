@@ -24,7 +24,7 @@ export async function fetchWithTimeout(
   });
 }
 
-export async function fetchImage(
+export async function fetchMedia(
   fetchHTTP: FetchHTTP,
   url: string,
   timeoutMs: number,
