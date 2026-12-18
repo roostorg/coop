@@ -48,6 +48,7 @@ export function integrationForSignalType(type: string) {
     case 'GEO_CONTAINED_WITHIN':
     case 'IMAGE_SIMILARITY_MATCH':
     case 'IMAGE_CLIP_MATCH':
+    case 'VIDEO_CLIP_MATCH':
     case 'IMAGE_SIMILARITY_DOES_NOT_MATCH':
     case 'TEXT_MATCHING_CONTAINS_REGEX':
     case 'TEXT_MATCHING_CONTAINS_TEXT':

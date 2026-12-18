@@ -8,14 +8,18 @@ import { jsonStringify } from '../../utils/encoding.js';
 import { isUniqueViolationError } from '../../utils/kysely.js';
 import { getOwn } from '../../utils/misc.js';
 import { makeMatchingBankNameExistsError } from '../moderationConfigService/modules/MatchingBankOperations.js';
+import { CLIP_MAX_DISTANCE, parseDistance } from './clip.js';
 import type { HashBank } from './dbTypes.js';
 import { HashBankUserError, HmaRequestError } from './errors.js';
 import { HashBankService } from './hashBankService.js';
+import * as videoMatching from './videoMatching.js';
 
 // Export types for external use
 export type { HashBank } from './dbTypes.js';
-export { HashBankUserError } from './errors.js';
+export { HashBankUserError, HmaRequestError } from './errors.js';
 export { HashBankService } from './hashBankService.js';
+export { isClipEmbedding } from './clip.js';
+export type { BankedVideo, VideoFrame, VideoMatch } from './videoMatching.js';
 
 export type ContentType = 'photo' | 'video';
 
@@ -35,33 +39,6 @@ export interface BankMatches {
 
 export interface LookupResponse {
   [bankName: string]: BankMatch[] | undefined;
-}
-
-// A clip_float embedding is always 4096 hex characters.
-const CLIP_EMBEDDING_LENGTH = 4096;
-
-/** Whether a value has the shape of a CLIP embedding: a hex string of the fixed length. */
-export function isClipEmbedding(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    value.length === CLIP_EMBEDDING_LENGTH &&
-    /^[0-9a-f]+$/i.test(value)
-  );
-}
-
-// Cosine distance at which HMA stops reporting a CLIP match. It is also
-// enforced locally so that scores below 0.90 never depend on how HMA is
-// configured.
-const CLIP_MAX_DISTANCE = 0.1;
-
-// HMA reports distances as strings. Blank or non-numeric ones are not
-// distances at all, which a bare Number() would hide ('' and null both become 0).
-function parseDistance(distance: unknown): number | undefined {
-  if (typeof distance !== 'string' || distance.trim() === '') {
-    return undefined;
-  }
-  const value = Number(distance);
-  return Number.isFinite(value) ? value : undefined;
 }
 
 export interface ExchangeFieldDescriptor {
@@ -281,6 +258,8 @@ function validateExchangeCredentials(
 export class HmaService {
   private readonly hmaServiceUrl: string;
   private readonly hashBankService: HashBankService;
+  // Made on first use: its cleanup timer keeps the process alive until closed.
+  private bankItems?: ReturnType<typeof videoMatching.cachedBankItemReader>;
 
   constructor(
     private readonly fetchHTTP: Dependencies['fetchHTTP'],
@@ -1107,6 +1086,57 @@ export class HmaService {
     }
 
     return { matchedBanks, closestDistance };
+  }
+
+  /** The key frames of the video at `url`; see videoMatching.ts. */
+  async selectVideoFrames(url: string): Promise<videoMatching.VideoFrame[]> {
+    return videoMatching.selectVideoFrames(this.videoClient(), url);
+  }
+
+  /** The banked videos and images that `frames` match, best first; see videoMatching.ts. */
+  async findVideoMatches(
+    hmaBankIds: string[],
+    frames: readonly videoMatching.VideoFrame[],
+  ): Promise<videoMatching.VideoMatch[]> {
+    return videoMatching.findVideoMatches(
+      this.videoClient(),
+      hmaBankIds,
+      frames,
+    );
+  }
+
+  /** Adds a video's key frames to a bank; see videoMatching.ts. */
+  async addVideoToBank(
+    hmaBankName: string,
+    video: Blob,
+    fileName?: string,
+  ): Promise<videoMatching.BankedVideo> {
+    return videoMatching.addVideoToBank(
+      this.videoClient(),
+      hmaBankName,
+      video,
+      fileName,
+    );
+  }
+
+  private videoClient(): videoMatching.HmaVideoClient {
+    const connection = {
+      fetchHTTP: this.fetchHTTP,
+      hmaServiceUrl: this.hmaServiceUrl,
+    };
+    return {
+      ...connection,
+      lookupContent: async (options) => this.lookupContent(options),
+      bankItem: async (bankName, bankContentId) => {
+        this.bankItems ??= videoMatching.cachedBankItemReader(connection);
+        return this.bankItems(bankName, bankContentId);
+      },
+    };
+  }
+
+  /** Stops the bank item cache, so the process can exit. */
+  async close(): Promise<void> {
+    await this.bankItems?.close();
   }
 
   async hashContentFromUrl(url: string): Promise<Record<string, string>> {

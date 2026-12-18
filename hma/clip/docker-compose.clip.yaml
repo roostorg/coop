@@ -24,6 +24,9 @@ services:
         TORCHVISION_VERSION: ${TORCHVISION_VERSION:-0.29.2}
     environment:
       HMA_ALLOWED_HOSTNAMES: ${HMA_ALLOWED_HOSTNAMES:-}
+      # Video limits; see docs/integrations/hma-clip-video.md. Empty keeps the defaults.
+      HMA_VIDEO_MAX_BYTES: ${HMA_VIDEO_MAX_BYTES:-}
+      HMA_VIDEO_MAX_FRAMES: ${HMA_VIDEO_MAX_FRAMES:-}
     # deploy:
     #   resources:
     #     reservations:
