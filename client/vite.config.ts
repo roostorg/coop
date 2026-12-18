@@ -29,6 +29,9 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react({
         babel: {
+          // Resolve babel plugins from this package, not the working
+          // directory: the server runs vite from server/ in development.
+          cwd: __dirname,
           plugins: [['babel-plugin-react-compiler', reactCompilerConfig]],
         },
       }),

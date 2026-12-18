@@ -3,7 +3,7 @@ import { defineConfig, devices } from '@playwright/test';
 /**
  * https://playwright.dev/docs/test-configuration
  */
-const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:3000';
+const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? 'http://localhost:8080';
 
 export default defineConfig({
   testDir: './tests',
