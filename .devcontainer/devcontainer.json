@@ -2,11 +2,13 @@
   "name": "Coop demo",
   "image": "mcr.microsoft.com/devcontainers/base:ubuntu-24.04",
   "features": {
-    "ghcr.io/devcontainers/features/docker-in-docker:2": {
-      // Only the `docker compose` plugin is used. Skipping the standalone
-      // docker-compose binary avoids a download from GitHub that, when it
-      // fails, fails the whole container build.
-      "dockerDashComposeVersion": "none"
+    // Pinned to an exact version so each release, patches included, arrives
+    // as a Dependabot PR: patch releases have changed what gets installed.
+    "ghcr.io/devcontainers/features/docker-in-docker:4.1.4": {
+      // The demo needs the `docker compose` plugin. "none" skips it along
+      // with the standalone docker-compose binary, so any other value is
+      // required, even though the binary itself goes unused.
+      "dockerDashComposeVersion": "latest"
     }
   },
   "hostRequirements": {
