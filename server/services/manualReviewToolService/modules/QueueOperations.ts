@@ -136,6 +136,8 @@ export type QueueOperationsErrorType =
 type QueueKey = { orgId: string; queueId: string };
 
 const MANUAL_REVIEW_LOCK_DURATION_MS = 600_000;
+const ORPHANED_QUEUE_SWEEP_INTERVAL_MS = 5 * 60 * 1000;
+const QUEUE_LOOKUP_BATCH_SIZE = 1000;
 
 /**
  * Registry key for a queue's Bull resources.
@@ -208,6 +210,9 @@ export default class QueueOperations {
   private readonly transactionWithRetry: KyselyTransactionWithRetry<ManualReviewToolServicePg>;
   private readonly pendingJobIndex: PendingJobIndex;
   readonly #pendingJobIndexBackfills = new Map<string, Promise<void>>();
+  #sweepTimer: NodeJS.Timeout | undefined;
+  #activeSweep: Promise<void> | undefined;
+  #closed = false;
 
   constructor(
     private readonly pgQuery: Kysely<ManualReviewToolServicePg>,
@@ -241,6 +246,110 @@ export default class QueueOperations {
         getOrCreateBullQueue<ManualReviewAppealJob>(redis, key),
       keyToString: bullResourceKey,
     });
+
+    this.#sweepTimer = setInterval(() => {
+      this.pruneOrphanedBullResources().catch(() => undefined);
+    }, ORPHANED_QUEUE_SWEEP_INTERVAL_MS).unref();
+  }
+
+  /**
+   * Periodically closes Bull Queue/Worker handles for queues that no longer
+   * exist in Postgres (for instance when deleted out-of-band or on another
+   * instance), so orphaned Redis connections and stalled-job timers don't leak.
+   */
+  async pruneOrphanedBullResources(): Promise<void> {
+    if (this.#closed || this.#activeSweep) {
+      return;
+    }
+
+    const snapshotById = new Map<string, QueueKey>();
+    for (const registry of [
+      this.bullQueues,
+      this.bullWorkers,
+      this.bullAppealQueues,
+      this.bullAppealWorkers,
+    ]) {
+      for (const key of registry.keys()) {
+        snapshotById.set(bullResourceKey(key), key);
+      }
+    }
+
+    if (snapshotById.size === 0) {
+      return;
+    }
+
+    const sweep = this.tracer
+      .addActiveSpan(
+        {
+          resource: 'manualReviewTool.queueOperations',
+          operation: 'pruneOrphanedBullResources',
+        },
+        async (span) => {
+          const uniqueQueueIds = [
+            ...new Set([...snapshotById.values()].map((key) => key.queueId)),
+          ];
+
+          const liveKeyIds = new Set<string>();
+
+          // Query primary (matching checkQueueExists) in bounded batches so
+          // replica lag cannot cause newly created queues to be treated as
+          // orphaned, and large queue counts stay under Postgres parameter limits.
+          for (
+            let i = 0;
+            i < uniqueQueueIds.length;
+            i += QUEUE_LOOKUP_BATCH_SIZE
+          ) {
+            const batch = uniqueQueueIds.slice(i, i + QUEUE_LOOKUP_BATCH_SIZE);
+            const liveRows = await this.pgQuery
+              .selectFrom('manual_review_tool.manual_review_queues')
+              .select(['id', 'org_id'])
+              .where('id', 'in', batch)
+              .execute();
+
+            if (this.#closed) {
+              return;
+            }
+
+            for (const row of liveRows) {
+              liveKeyIds.add(
+                bullResourceKey({ orgId: row.org_id, queueId: row.id }),
+              );
+            }
+          }
+
+          await Promise.allSettled(
+            [...snapshotById.entries()]
+              .filter(([id]) => !liveKeyIds.has(id))
+              .map(async ([, key]) => {
+                // Settle all 4 closes independently so one rejection does not
+                // skip or fail-fast before the other 3 handles finish closing.
+                const closeResults = await Promise.allSettled([
+                  this.bullQueues.remove(key),
+                  this.bullWorkers.remove(key),
+                  this.bullAppealQueues.remove(key),
+                  this.bullAppealWorkers.remove(key),
+                ]);
+                for (const result of closeResults) {
+                  if (result.status === 'rejected') {
+                    this.tracer.logSpanFailed(span, result.reason);
+                  }
+                }
+                span.addEvent('prunedBullResource', {
+                  orgId: key.orgId,
+                  queueId: key.queueId,
+                });
+              }),
+          );
+        },
+      )
+      .finally(() => {
+        if (this.#activeSweep === sweep) {
+          this.#activeSweep = undefined;
+        }
+      });
+
+    this.#activeSweep = sweep;
+    await sweep;
   }
 
   /**
@@ -1677,6 +1786,27 @@ export default class QueueOperations {
     await this.pendingJobIndex.clear({ orgId, queueId });
   }
 
+  async #getNextJobOrCheckQueueExists<JobData>(
+    worker: {
+      getNextJob: (
+        lockToken: string,
+        opts?: { block?: boolean },
+      ) => Promise<Job<JobData> | undefined>;
+    },
+    orgId: string,
+    queueId: string,
+    lockToken: string,
+  ): Promise<Job<JobData> | undefined> {
+    try {
+      return await worker.getNextJob(lockToken, { block: false });
+    } catch (e) {
+      // If the queue was deleted and its worker closed mid-flight, surface
+      // QueueDoesNotExistError rather than a raw Bull/Redis connection error.
+      await this.checkQueueExists(orgId, queueId);
+      throw e;
+    }
+  }
+
   async dequeueNextAppealJobWithLock(opts: {
     orgId: string;
     queueId: string;
@@ -1693,7 +1823,12 @@ export default class QueueOperations {
     while (true) {
       // block: false so a drained queue returns null immediately instead of
       // long-polling and hanging the reviewer's request.
-      const job = await worker.getNextJob(lockToken, { block: false });
+      const job = await this.#getNextJobOrCheckQueueExists(
+        worker,
+        orgId,
+        queueId,
+        lockToken,
+      );
 
       if (!job) {
         return null;
@@ -1749,7 +1884,12 @@ export default class QueueOperations {
 
     try {
       while (true) {
-        const job = await worker.getNextJob(lockToken, { block: false });
+        const job = await this.#getNextJobOrCheckQueueExists(
+          worker,
+          orgId,
+          queueId,
+          lockToken,
+        );
 
         if (!job) {
           return null;
@@ -2381,6 +2521,10 @@ export default class QueueOperations {
   }
 
   async close() {
+    this.#closed = true;
+    clearInterval(this.#sweepTimer);
+    this.#sweepTimer = undefined;
+    await this.#activeSweep?.catch(() => undefined);
     return Promise.all([
       this.bullQueues.close(),
       this.bullWorkers.close(),
