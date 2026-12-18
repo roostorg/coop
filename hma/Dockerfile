@@ -1,4 +1,4 @@
-FROM ghcr.io/meta/threatexchange/hma:1.2.2@sha256:9975bd6b4d57de0da776de8ea07fdddeb22cd0515c64c9301cc176836da514cf
+FROM ghcr.io/meta/threatexchange/hma:1.2.3@sha256:24e6036e38d6ca003ff7bef9605b3dd9586c8dea1b0c063858d0a80eafa001cf
 
 WORKDIR /app
 
