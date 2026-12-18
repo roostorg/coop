@@ -1,4 +1,4 @@
-import { vi, type Mock } from 'vitest';
+import { afterEach, vi, type Mock } from 'vitest';
 
 import { type Dependencies } from '../../iocContainer/index.js';
 import { type ActionExecutionData } from '../../rule_engine/ActionPublisher.js';
@@ -14,8 +14,9 @@ type BulkWriteMock = Mock<BulkWrite>;
 
 function makeLogger() {
   const bulkWrite = vi.fn<BulkWrite>(async () => {});
-  const logger = new ActionExecutionLogger({ bulkWrite });
-  return { logger, bulkWrite };
+  const tracer = { logActiveSpanFailedIfAny: vi.fn() };
+  const logger = new ActionExecutionLogger({ bulkWrite }, tracer);
+  return { logger, bulkWrite, tracer };
 }
 
 // `bulkWrite` is generic over `TableName`, so the recorded `rows` arg is a
@@ -247,5 +248,80 @@ describe('ActionExecutionLogger', () => {
 
     expect(bulkWrite).toHaveBeenCalledTimes(1);
     expect(actionRows(bulkWrite)[0]).toMatchObject({ webhook_id: null });
+  });
+
+  describe('when a write fails', () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    const failedDispatch = {
+      attempts: 1,
+      responseStatus: 500,
+      failureReason: 'HTTP 500',
+      webhookId: 'wh-1',
+      attemptLog: [
+        {
+          attempt: 1,
+          startedAt: new Date('2026-12-18T10:00:00.000Z'),
+          durationMs: 20,
+          outcome: 'http_error' as const,
+          responseStatus: 500,
+        },
+      ],
+    };
+
+    it('keeps the execution row and logs the error when the attempts write fails', async () => {
+      const { logger, bulkWrite, tracer } = makeLogger();
+      const consoleError = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => {});
+      const writeError = Object.assign(
+        new Error('Table analytics.ACTION_EXECUTION_ATTEMPTS does not exist.'),
+        { code: '60', type: 'UNKNOWN_TABLE' },
+      );
+      bulkWrite.mockImplementation(async (table) => {
+        if (table === 'ACTION_EXECUTION_ATTEMPTS') throw writeError;
+      });
+
+      await expect(
+        logger.logActionExecutions({
+          executions: [baseExecution],
+          failed: true,
+          dispatch: failedDispatch,
+        }),
+      ).resolves.toBeUndefined();
+
+      expect(bulkWrite.mock.calls.map(([table]) => table)).toEqual([
+        'ACTION_EXECUTIONS',
+        'ACTION_EXECUTION_ATTEMPTS',
+      ]);
+      expect(actionRows(bulkWrite)[0]).toMatchObject({
+        failed: true,
+        failure_reason: 'HTTP 500',
+        webhook_id: 'wh-1',
+      });
+      expect(tracer.logActiveSpanFailedIfAny).toHaveBeenCalledWith(writeError);
+      expect(consoleError).toHaveBeenCalledTimes(1);
+      const logged = String(consoleError.mock.calls[0]?.[0]);
+      expect(logged).toContain(
+        'ACTION_EXECUTION_ATTEMPTS write failed orgId=org-1 actionId=action-1 webhookId=wh-1',
+      );
+      expect(logged).toContain('UNKNOWN_TABLE');
+    });
+
+    it('still rejects when the execution row write fails', async () => {
+      const { logger, bulkWrite } = makeLogger();
+      bulkWrite.mockRejectedValueOnce(new Error('ACTION_EXECUTIONS is down'));
+
+      await expect(
+        logger.logActionExecutions({
+          executions: [baseExecution],
+          failed: true,
+          dispatch: failedDispatch,
+        }),
+      ).rejects.toThrow('ACTION_EXECUTIONS is down');
+      expect(bulkWrite).toHaveBeenCalledTimes(1);
+    });
   });
 });

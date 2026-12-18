@@ -17,6 +17,7 @@ import {
   type CorrelationId,
 } from '../../utils/correlationIds.js';
 import { jsonStringify } from '../../utils/encoding.js';
+import { logErrorJson } from '../../utils/logging.js';
 import { safePick } from '../../utils/misc.js';
 import { getUtcDateOnlyString } from '../../utils/time.js';
 
@@ -48,6 +49,7 @@ export type MatchingRule = Omit<
 // Constructor takes only the slice it actually uses so callers (incl. tests)
 // can supply a narrower stub without casting.
 type AnalyticsDep = Pick<Dependencies['DataWarehouseAnalytics'], 'bulkWrite'>;
+type TracerDep = Pick<Dependencies['Tracer'], 'logActiveSpanFailedIfAny'>;
 
 /**
  * How one logical action dispatch went, across its retries. Filled in by
@@ -67,7 +69,10 @@ export type DispatchOutcome = {
 };
 
 class ActionExecutionLogger {
-  constructor(private readonly analytics: AnalyticsDep) {}
+  constructor(
+    private readonly analytics: AnalyticsDep,
+    private readonly tracer: TracerDep,
+  ) {}
   async logActionExecutions<T extends ActionExecutionCorrelationId>(opts: {
     executions: ActionExecutionData<T>[];
     failed: boolean;
@@ -142,29 +147,44 @@ class ActionExecutionLogger {
     const execution = executions.at(0);
     const { webhookId, attemptLog } = dispatch ?? {};
     if (execution && webhookId && attemptLog && attemptLog.length > 0) {
-      await this.analytics.bulkWrite(
-        'ACTION_EXECUTION_ATTEMPTS',
-        attemptLog.map((attempt) => ({
-          ds: getUtcDateOnlyString(attempt.startedAt),
-          ts: attempt.startedAt.valueOf(),
-          org_id: execution.orgId,
-          webhook_id: webhookId,
-          action_id: execution.action.id,
-          attempt: attempt.attempt,
-          duration_ms: attempt.durationMs,
-          outcome: attempt.outcome,
-          response_status: attempt.responseStatus ?? null,
-          response_content_type: attempt.responseContentType ?? null,
-          retry_after: attempt.retryAfter ?? null,
-          error: attempt.error ?? null,
-          response_body: attempt.responseBody ?? null,
-          response_body_truncated: attempt.responseBodyTruncated ?? false,
-        })),
-        { batchTimeout: sync ? 0 : undefined },
-      );
+      // The attempt history is best-effort: the action has already run, so a
+      // failed write (e.g. the table's migration hasn't run yet) is logged
+      // rather than reported as a failed action.
+      await this.analytics
+        .bulkWrite(
+          'ACTION_EXECUTION_ATTEMPTS',
+          attemptLog.map((attempt) => ({
+            ds: getUtcDateOnlyString(attempt.startedAt),
+            ts: attempt.startedAt.valueOf(),
+            org_id: execution.orgId,
+            webhook_id: webhookId,
+            action_id: execution.action.id,
+            attempt: attempt.attempt,
+            duration_ms: attempt.durationMs,
+            outcome: attempt.outcome,
+            response_status: attempt.responseStatus ?? null,
+            response_content_type: attempt.responseContentType ?? null,
+            retry_after: attempt.retryAfter ?? null,
+            error: attempt.error ?? null,
+            response_body: attempt.responseBody ?? null,
+            response_body_truncated: attempt.responseBodyTruncated ?? false,
+          })),
+          { batchTimeout: sync ? 0 : undefined },
+        )
+        .catch((error: unknown) => {
+          this.tracer.logActiveSpanFailedIfAny(error);
+          // eslint-disable-next-line no-restricted-syntax -- a failed span alone isn't visible without tracing
+          logErrorJson({
+            message: `ACTION_EXECUTION_ATTEMPTS write failed orgId=${execution.orgId} actionId=${execution.action.id} webhookId=${webhookId}`,
+            error,
+          });
+        });
     }
   }
 }
 
-export default inject(['DataWarehouseAnalytics'], ActionExecutionLogger);
+export default inject(
+  ['DataWarehouseAnalytics', 'Tracer'],
+  ActionExecutionLogger,
+);
 export { ActionExecutionLogger };
