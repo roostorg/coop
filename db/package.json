@@ -18,7 +18,7 @@
   "author": "Roostorg",
   "license": "Apache-2.0",
   "dependencies": {
-    "@clickhouse/client": "^1.25.0",
+    "@clickhouse/client": "^1.26.0",
     "@roostorg/db-migrator": "^1.1.1",
     "cassandra-driver": "^4.10.0",
     "kysely": "^0.29.9",
