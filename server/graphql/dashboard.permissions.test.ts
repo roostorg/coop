@@ -14,6 +14,13 @@ async function execute(field: string, permissions: string[]) {
     rootValue: {
       allRuleInsights: {},
       reportingInsights: {},
+      getDecisionCounts: [],
+      getDecisionsTable: [],
+      getJobCreationCounts: [],
+      getResolvedJobCounts: [],
+      getSkippedJobCounts: [],
+      getTimeToAction: [],
+      getHandleTime: [],
       actionStatistics: [],
       topPolicyViolations: [],
       getUserStrikeCountDistribution: [],
@@ -56,9 +63,19 @@ it.each([
   expectAccessWithAnyOf(field, 'VIEW_RULES_DASHBOARD'),
 );
 
+const reviewFilters = `${dates}, queueIds: [], reviewerIds: []`;
+const chart = 'groupBy: [], timeDivision: DAY, timeZone: "UTC"';
+
 it.each([
   'reportingInsights { __typename }',
   `topPolicyViolations(input: { filterBy: { ${dates} }, timeZone: "UTC" }) { count }`,
+  `getDecisionCounts(input: { ${chart}, filterBy: { ${reviewFilters}, type: [], actionIds: [], policyIds: [], itemTypeIds: [] } }) { count }`,
+  `getDecisionsTable(input: { groupBy: QUEUE_ID, timeZone: "UTC", filterBy: { ${reviewFilters} } }) { count }`,
+  `getJobCreationCounts(input: { ${chart}, filterBy: { ${dates}, queueIds: [], itemTypeIds: [], policyIds: [], ruleIds: [], sources: [] } }) { count }`,
+  `getResolvedJobCounts(input: { ${chart}, filterBy: { ${reviewFilters} } }) { count }`,
+  `getSkippedJobCounts(input: { ${chart}, filterBy: { ${reviewFilters} } }) { count }`,
+  `getTimeToAction(input: { groupBy: [], filterBy: { ${dates}, queueIds: [], itemTypeIds: [] } }) { timeToAction }`,
+  `getHandleTime(input: { groupBy: [], filterBy: { ${reviewFilters} } }) { handleTimeSeconds }`,
 ])('requires VIEW_MRT_DATA for %s', async (field) =>
   expectAccessWithAnyOf(field, 'VIEW_MRT_DATA'),
 );
