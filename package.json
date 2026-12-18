@@ -44,7 +44,7 @@
     "@ianvs/prettier-plugin-sort-imports": "^4.7.1",
     "lint-staged": "^16.4.0",
     "@types/express": "^5.0.6",
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "@types/passport": "^1.0.17",
     "@types/validator": "^13.15.11",
     "concurrently": "^10.1.0",
