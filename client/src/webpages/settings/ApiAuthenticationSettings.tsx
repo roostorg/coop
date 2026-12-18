@@ -1,4 +1,12 @@
 import { Button } from '@/coop-ui/Button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/coop-ui/Dialog';
 import { Label } from '@/coop-ui/Label';
 import { Link } from '@/coop-ui/Link';
 import { Textarea } from '@/coop-ui/Textarea';
@@ -13,25 +21,154 @@ import FullScreenLoading from '../../components/common/FullScreenLoading';
 
 import {
   GQLUserPermission,
+  GQLWebhookSigningAlgorithm,
   useGQLApiAuthQuery,
   useGQLRotateWebhookSigningKeyMutation,
+  type GQLApiAuthQueryResult,
 } from '../../graphql/generated';
 import { userHasPermissions } from '../../routing/permissions';
 import ApiKeyManagement from './ApiKeyManagement';
 
+function WebhookKey({
+  algorithm,
+  pem,
+  updateQuery,
+}: {
+  algorithm: GQLWebhookSigningAlgorithm;
+  pem: string;
+  updateQuery: GQLApiAuthQueryResult['updateQuery'];
+}) {
+  const legacy = algorithm === GQLWebhookSigningAlgorithm.Rsa;
+  const name = legacy ? 'RSA-2048' : 'ML-DSA-44';
+  const [rotate] = useGQLRotateWebhookSigningKeyMutation();
+  const [loading, setLoading] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState<string>();
+  const [rotated, setRotated] = useState(false);
+
+  async function confirmRotation() {
+    setLoading(true);
+    setError(undefined);
+    try {
+      const result = await rotate({ variables: { algorithm } });
+      const response = result.data?.rotateWebhookSigningKey;
+      if (response?.__typename !== 'RotateWebhookSigningKeySuccessResponse') {
+        setError(response?.detail ?? `Could not rotate the ${name} key.`);
+        return;
+      }
+      const field = legacy ? 'publicSigningKey' : 'mlDsaPublicSigningKey';
+      updateQuery((data) => ({
+        ...data,
+        myOrg: data.myOrg && {
+          ...data.myOrg,
+          [field]: response.publicSigningKey,
+        },
+      }));
+      setOpen(false);
+      setRotated(true);
+    } catch {
+      setError(
+        'Could not confirm rotation. Reload the page to check the current key.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="mt-5 flex flex-col gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <Label htmlFor={algorithm}>
+            {name}
+            {legacy && ' (deprecated)'}
+          </Label>
+          <div className="font-mono text-xs text-gray-500">
+            {legacy ? 'Coop-Signature' : 'Coop-Signature-V2'}
+          </div>
+        </div>
+        <Button
+          variant="outline"
+          size="sm"
+          aria-label={`Rotate ${name} key`}
+          onClick={() => {
+            setError(undefined);
+            setOpen(true);
+          }}
+        >
+          <RotateCcw className="size-4 mr-2" />
+          Rotate
+        </Button>
+      </div>
+      <Textarea
+        id={algorithm}
+        readOnly
+        className="h-32 font-mono text-xs"
+        value={pem}
+        endSlot={
+          <Tooltip delayDuration={0}>
+            <TooltipTrigger asChild>
+              <Button
+                variant="white"
+                size="icon"
+                className="rounded-none rounded-r-lg border-l-0"
+                aria-label={`Copy ${name} key`}
+                onClick={async () => navigator.clipboard.writeText(pem)}
+              >
+                <Clipboard />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="top">Copy to clipboard</TooltipContent>
+          </Tooltip>
+        }
+      />
+      {rotated && (
+        <p role="status" className="text-sm text-green-800">
+          Update your receivers with the new {name} public key.
+        </p>
+      )}
+      <Dialog
+        open={open}
+        onOpenChange={(value) => {
+          if (!loading) setOpen(value);
+        }}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Rotate the {name} key?</DialogTitle>
+          </DialogHeader>
+          <DialogDescription>
+            Receivers that verify {name} signatures will reject new webhooks
+            until you update their public key. The{' '}
+            {legacy ? 'ML-DSA-44' : 'RSA-2048'} key will stay the same.
+          </DialogDescription>
+          {error && (
+            <p role="alert" className="px-4 text-sm text-red-800">
+              {error}
+            </p>
+          )}
+          <DialogFooter>
+            <Button
+              variant="outline"
+              disabled={loading}
+              onClick={() => setOpen(false)}
+            >
+              Cancel
+            </Button>
+            <Button color="red" disabled={loading} onClick={confirmRotation}>
+              {loading ? 'Rotating…' : 'Rotate key'}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
 const ApiAuthenticationSettings = () => {
-  const { data, loading, error, refetch } = useGQLApiAuthQuery();
-  const [rotateWebhookSigningKey] = useGQLRotateWebhookSigningKeyMutation();
-  const [showWebhookKeyRotationDialog, setShowWebhookKeyRotationDialog] =
-    useState(false);
-  const [isRotatingWebhookKey, setIsRotatingWebhookKey] = useState(false);
-  const [newWebhookSigningKey, setNewWebhookSigningKey] = useState<
-    string | null
-  >(null);
-  const [webhookKeyRotationError, setWebhookKeyRotationError] = useState<
-    string | null
-  >(null);
-  const [webhookKeyCopied, setWebhookKeyCopied] = useState(false);
+  const { data, loading, error, refetch, updateQuery } = useGQLApiAuthQuery({
+    fetchPolicy: 'network-only',
+  });
   const navigate = useNavigate();
 
   if (loading) {
@@ -91,53 +228,6 @@ const ApiAuthenticationSettings = () => {
     );
   }
 
-  const { publicSigningKey } = org;
-
-  const copyText = (text: string) => {
-    navigator.clipboard.writeText(text);
-  };
-
-  const handleRotateWebhookSigningKey = async () => {
-    setIsRotatingWebhookKey(true);
-    setWebhookKeyRotationError(null);
-
-    try {
-      const result = await rotateWebhookSigningKey();
-
-      if (
-        result.data?.rotateWebhookSigningKey.__typename ===
-        'RotateWebhookSigningKeySuccessResponse'
-      ) {
-        setNewWebhookSigningKey(
-          result.data.rotateWebhookSigningKey.publicSigningKey,
-        );
-        await refetch();
-      } else if (
-        result.data?.rotateWebhookSigningKey.__typename ===
-        'RotateWebhookSigningKeyError'
-      ) {
-        setWebhookKeyRotationError(
-          result.data.rotateWebhookSigningKey.detail ??
-            'Failed to generate new webhook signing key',
-        );
-      }
-    } catch {
-      setWebhookKeyRotationError(
-        'An error occurred while generating the new webhook signing key',
-      );
-    } finally {
-      setIsRotatingWebhookKey(false);
-      setShowWebhookKeyRotationDialog(false);
-    }
-  };
-
-  const confirmWebhookKeyRotation = () => {
-    setShowWebhookKeyRotationDialog(true);
-  };
-
-  const showWebhookDialog = showWebhookKeyRotationDialog;
-  const onConfirmWebhookRotation = handleRotateWebhookSigningKey;
-
   return (
     <div className="flex flex-col w-full max-w-4xl text-start">
       <Helmet>
@@ -148,133 +238,31 @@ const ApiAuthenticationSettings = () => {
           API Keys
         </Heading>
         <Text size="SM">
-          Your authentication keys and secret are below. Never share these with
-          anyone outside your organization.
+          Use API keys to authenticate requests to Coop. Keep them private.
         </Text>
       </div>
-
       <ApiKeyManagement />
-      <div className="mb-8">
-        <div className="flex justify-between items-center mb-2">
-          <Heading>Webhook Signature Verification Key</Heading>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={confirmWebhookKeyRotation}
-            disabled={isRotatingWebhookKey}
-            className="flex items-center gap-2"
-          >
-            <RotateCcw className="h-4 w-4" />
-            {isRotatingWebhookKey ? 'Generating...' : 'Generate new key'}
-          </Button>
-        </div>
-        <Text size="SM">
-          This is your webhook signature verification key. We will include a
-          signature in every HTTP request we send to you in case you'd like to
-          verify that the request is valid and came from Coop. To learn how to
-          verify requests with this secret, see our{' '}
-          <Link
-            href="https://roostorg.github.io/coop/api_authentication.html#verifying-incoming-requests-from-coop"
-            target="_blank"
-          >
-            API Keys and Authentication
-          </Link>
-          .
-        </Text>
-      </div>
-
-      {newWebhookSigningKey && (
-        <div className="mb-4 p-4 bg-green-50 border border-green-200 rounded-lg">
-          <Text size="SM" className="text-green-800 mb-2">
-            New webhook signature verification key generated. Copy and store it
-            securely; future webhook requests will be signed with the new key.
-          </Text>
-          <Textarea
-            className="h-44 font-mono text-sm mb-2"
-            value={newWebhookSigningKey}
-            readOnly
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              copyText(newWebhookSigningKey);
-              setWebhookKeyCopied(true);
-              setTimeout(() => setWebhookKeyCopied(false), 2000);
-            }}
-            className="flex items-center gap-2"
-          >
-            <Clipboard className="h-4 w-4" />
-            {webhookKeyCopied ? 'Copied!' : 'Copy to clipboard'}
-          </Button>
-        </div>
-      )}
-
-      {webhookKeyRotationError && (
-        <div className="mb-4 p-4 bg-red-50 border border-red-200 rounded-lg">
-          <Text size="SM" className="text-red-800">
-            {webhookKeyRotationError}
-          </Text>
-        </div>
-      )}
-
-      <div className="flex flex-col	gap-2">
-        <Label htmlFor="publicSigningKey">Key</Label>
-        <Textarea
-          id="publicSigningKey"
-          className="h-44"
-          value={publicSigningKey}
-          disabled
-          endSlot={
-            <Tooltip delayDuration={0}>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="white"
-                  size="icon"
-                  className="rounded-none rounded-r-lg border-l-0"
-                  onClick={() => copyText(publicSigningKey)}
-                >
-                  <Clipboard />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent side="top">Copy to clipboard</TooltipContent>
-            </Tooltip>
-          }
-        />
-      </div>
-
-      {/* Webhook signing key rotation confirmation dialog */}
-      {showWebhookDialog && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white p-6 rounded-lg max-w-md w-full mx-4">
-            <Heading size="LG" className="mb-4">
-              Generate new webhook verification key
-            </Heading>
-            <Text size="SM" className="mb-6">
-              This will generate a new webhook signature verification key. The
-              current key will stop working for verifying new webhook requests.
-              Update your systems with the new key after generating it.
-            </Text>
-            <div className="flex gap-3 justify-end">
-              <Button
-                variant="outline"
-                onClick={() => setShowWebhookKeyRotationDialog(false)}
-                disabled={isRotatingWebhookKey}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="outline"
-                onClick={onConfirmWebhookRotation}
-                disabled={isRotatingWebhookKey}
-                className="bg-red-600 text-white hover:bg-red-700"
-              >
-                {isRotatingWebhookKey ? 'Generating...' : 'Generate new key'}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      <Heading className="mb-2">Webhook verification keys</Heading>
+      <Text size="SM">
+        Use the ML-DSA-44 public key to{' '}
+        <Link
+          href="https://roostorg.github.io/coop/latest/development/api-auth.html#verifying-incoming-requests-from-coop"
+          target="_blank"
+        >
+          verify webhooks
+        </Link>
+        .
+      </Text>
+      <WebhookKey
+        algorithm={GQLWebhookSigningAlgorithm.MlDsa_44}
+        pem={org.mlDsaPublicSigningKey}
+        updateQuery={updateQuery}
+      />
+      <WebhookKey
+        algorithm={GQLWebhookSigningAlgorithm.Rsa}
+        pem={org.publicSigningKey}
+        updateQuery={updateQuery}
+      />
     </div>
   );
 };

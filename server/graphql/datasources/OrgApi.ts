@@ -8,12 +8,14 @@ import { b64EncodeArrayBuffer } from '../../utils/encoding.js';
 import {
   CoopError,
   ErrorType,
-  isCoopErrorOfType,
   makeBadRequestError,
   type ErrorInstanceData,
 } from '../../utils/errors.js';
 import { WEEK_MS } from '../../utils/time.js';
-import { type GQLInviteUserInput } from '../generated.js';
+import {
+  type GQLInviteUserInput,
+  type GQLWebhookSigningAlgorithm,
+} from '../generated.js';
 import {
   kyselyOrgFindById,
   kyselyOrgUpdate,
@@ -27,6 +29,17 @@ import {
   kyselyUserListByOrg,
   type GraphQLUserParent,
 } from './userKyselyPersistence.js';
+
+async function publicKeyPem(
+  key: crypto.webcrypto.CryptoKey | crypto.KeyObject,
+) {
+  if (key instanceof crypto.KeyObject) {
+    return key.export({ format: 'pem', type: 'spki' }).toString();
+  }
+  const exported = await crypto.subtle.exportKey('spki', key);
+  const exportedAsBase64 = b64EncodeArrayBuffer(exported);
+  return `-----BEGIN PUBLIC KEY-----\n${exportedAsBase64}\n-----END PUBLIC KEY-----`;
+}
 
 class OrgAPI {
   constructor(
@@ -162,36 +175,25 @@ class OrgAPI {
     };
   }
 
-  /**
-   * Returns the org's webhook public signing key as PEM. If no key exists yet
-   * (e.g. org created before this feature), we create and persist one once.
-   */
-  async getPublicSigningKeyPem(orgId: string) {
-    let key: crypto.webcrypto.CryptoKey;
-    try {
-      key =
-        await this.signingKeyPairService.getSignatureVerificationInfo(orgId);
-    } catch (error) {
-      if (isCoopErrorOfType(error, 'SigningKeyPairNotFound')) {
-        key = await this.signingKeyPairService.createAndStoreSigningKeys(orgId);
-      } else {
-        throw error;
-      }
-    }
-    const exported = await crypto.subtle.exportKey('spki', key);
-    const exportedAsBase64 = b64EncodeArrayBuffer(exported);
-    return `-----BEGIN PUBLIC KEY-----\n${exportedAsBase64}\n-----END PUBLIC KEY-----`;
+  async getPublicSigningKeyPem(
+    orgId: string,
+    algorithm: GQLWebhookSigningAlgorithm,
+  ) {
+    return publicKeyPem(
+      await this.signingKeyPairService.getSignatureVerificationInfo(
+        orgId,
+        algorithm,
+      ),
+    );
   }
 
-  /**
-   * Rotates the webhook signing key for the org: generates a new key pair,
-   * overwrites storage, invalidates cache, and returns the new public key as PEM.
-   */
-  async rotateWebhookSigningKey(orgId: string): Promise<string> {
-    const publicKey = await this.signingKeyPairService.rotateSigningKeys(orgId);
-    const exported = await crypto.subtle.exportKey('spki', publicKey);
-    const exportedAsBase64 = b64EncodeArrayBuffer(exported);
-    return `-----BEGIN PUBLIC KEY-----\n${exportedAsBase64}\n-----END PUBLIC KEY-----`;
+  async rotateWebhookSigningKey(
+    orgId: string,
+    algorithm: GQLWebhookSigningAlgorithm,
+  ) {
+    return publicKeyPem(
+      await this.signingKeyPairService.rotateSigningKeys(orgId, algorithm),
+    );
   }
 }
 

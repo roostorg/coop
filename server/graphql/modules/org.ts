@@ -55,7 +55,7 @@ const typeDefs = /* GraphQL */ `
     policies: [Policy!]!
     mrtQueues: [ManualReviewQueue!]!
     apiKey: String! @deprecated(reason: "Use Query.apiKeys instead.")
-    publicSigningKey: String!
+    publicSigningKey(algorithm: WebhookSigningAlgorithm! = RSA): String!
     integrationConfigs: [IntegrationConfig!]!
     hasReportingRulesEnabled: Boolean!
     hasNCMECReportingEnabled: Boolean!
@@ -516,7 +516,7 @@ const Org: GQLOrgResolvers = {
     }
     return context.services.OrgSettingsService.userStrikeTTLInDays(org.id);
   },
-  async publicSigningKey(org, _, context) {
+  async publicSigningKey(org, { algorithm }, context) {
     const user = context.getUser();
     if (!user || user.orgId !== org.id) {
       throw unauthenticatedError('User required.');
@@ -526,7 +526,7 @@ const Org: GQLOrgResolvers = {
         'User does not have permission to view the webhook signing key',
       );
     }
-    return context.dataSources.orgAPI.getPublicSigningKeyPem(org.id);
+    return context.dataSources.orgAPI.getPublicSigningKeyPem(org.id, algorithm);
   },
   async hasNCMECReportingEnabled(org, _, context) {
     const user = context.getUser();

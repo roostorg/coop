@@ -3101,6 +3101,10 @@ export type GQLMutationRotateApiKeyArgs = {
   input: GQLRotateApiKeyInput;
 };
 
+export type GQLMutationRotateWebhookSigningKeyArgs = {
+  algorithm?: GQLWebhookSigningAlgorithm;
+};
+
 export type GQLMutationRunRetroactionArgs = {
   input: GQLRunRetroactionInput;
 };
@@ -3629,6 +3633,10 @@ export type GQLOrg = {
   readonly users: ReadonlyArray<GQLUser>;
   readonly usersWhoCanReviewEveryQueue: ReadonlyArray<GQLUser>;
   readonly websiteUrl: Scalars['String']['output'];
+};
+
+export type GQLOrgPublicSigningKeyArgs = {
+  algorithm?: GQLWebhookSigningAlgorithm;
 };
 
 export type GQLOrgSignalsArgs = {
@@ -5683,6 +5691,13 @@ export const GQLValueComparator = {
 
 export type GQLValueComparator =
   (typeof GQLValueComparator)[keyof typeof GQLValueComparator];
+export const GQLWebhookSigningAlgorithm = {
+  MlDsa_44: 'ML_DSA_44',
+  Rsa: 'RSA',
+} as const;
+
+export type GQLWebhookSigningAlgorithm =
+  (typeof GQLWebhookSigningAlgorithm)[keyof typeof GQLWebhookSigningAlgorithm];
 export type GQLWindowConfiguration = {
   readonly __typename?: 'WindowConfiguration';
   readonly hopMs: Scalars['Int']['output'];
@@ -7089,6 +7104,7 @@ export type GQLResolversTypes = {
   UserSubmissionCount: ResolverTypeWrapper<GQLUserSubmissionCount>;
   UserSubmissionsHistory: ResolverTypeWrapper<GQLUserSubmissionsHistory>;
   ValueComparator: GQLValueComparator;
+  WebhookSigningAlgorithm: GQLWebhookSigningAlgorithm;
   WindowConfiguration: ResolverTypeWrapper<GQLWindowConfiguration>;
   WindowConfigurationInput: GQLWindowConfigurationInput;
   ZentropiIntegrationApiCredential: ResolverTypeWrapper<GQLZentropiIntegrationApiCredential>;
@@ -12219,7 +12235,8 @@ export type GQLMutationResolvers<
   rotateWebhookSigningKey?: Resolver<
     GQLResolversTypes['RotateWebhookSigningKeyResponse'],
     ParentType,
-    ContextType
+    ContextType,
+    RequireFields<GQLMutationRotateWebhookSigningKeyArgs, 'algorithm'>
   >;
   runRetroaction?: Resolver<
     Maybe<GQLResolversTypes['RunRetroactionResponse']>,
@@ -13047,7 +13064,8 @@ export type GQLOrgResolvers<
   publicSigningKey?: Resolver<
     GQLResolversTypes['String'],
     ParentType,
-    ContextType
+    ContextType,
+    RequireFields<GQLOrgPublicSigningKeyArgs, 'algorithm'>
   >;
   reportingRules?: Resolver<
     ReadonlyArray<GQLResolversTypes['ReportingRule']>,
