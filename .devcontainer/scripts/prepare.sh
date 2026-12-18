@@ -34,7 +34,7 @@ step "Downloading database images (Postgres, Redis, ScyllaDB, ClickHouse)"
 docker compose pull --ignore-buildable --quiet || pull_failed
 ok "Images downloaded"
 
-step "Building the Coop server, client and migrations images from this branch"
+step "Building the Coop server and migrations images from this branch"
 # The full build log is long, so show its end only if the build fails.
 BUILD_LOG=$(mktemp)
 if ! docker compose --progress plain build >"$BUILD_LOG" 2>&1; then

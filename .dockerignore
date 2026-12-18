@@ -16,9 +16,14 @@ otel-collector.yaml
 coop.code-workspace
 **/README.md
 server/coverage
+client/coverage
+client/reports
 **/node_modules/
 .pnpm-store/
 server/reports
 models-service
 **/build
+# vite would bake a local client .env into the image's JavaScript.
+client/.env*
+!client/.env.example
 **/*.tsbuildinfo
