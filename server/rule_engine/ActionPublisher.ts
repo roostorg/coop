@@ -9,6 +9,7 @@ import { inject } from '../iocContainer/utils.js';
 import {
   type ActionExecutionCorrelationId,
   type ActionExecutionSourceType,
+  type DispatchOutcome,
   type MatchingRule,
   type Policy,
 } from '../services/analyticsLoggers/index.js';
@@ -23,6 +24,7 @@ import {
   type Action,
   type ItemType,
 } from '../services/moderationConfigService/index.js';
+import { cancelReadableStream } from '../services/networkingService/index.js';
 import { asyncIterableToArray } from '../utils/collections.js';
 import { getSourceType, type CorrelationId } from '../utils/correlationIds.js';
 import { jsonStringify } from '../utils/encoding.js';
@@ -33,6 +35,11 @@ import {
   withRetries,
 } from '../utils/misc.js';
 import { type RuleEnvironment } from './RuleEngine.js';
+import {
+  isTimeoutError,
+  readResponseBodyPrefix,
+  type WebhookAttempt,
+} from './webhookAttempts.js';
 
 export type ActionExecutionData<
   T extends ActionExecutionCorrelationId = ActionExecutionCorrelationId,
@@ -239,6 +246,13 @@ class ActionPublisher {
 
           // Created outside withRetries so every attempt sends the same ID.
           const webhookId = randomUUID();
+          // Shared by every attempt of this dispatch; publishAction records
+          // each attempt's status and failure in it.
+          const dispatch: DispatchOutcome = {
+            attempts: 0,
+            webhookId,
+            attemptLog: [],
+          };
 
           const publishActionWithRetries = withRetries(
             {
@@ -268,6 +282,7 @@ class ActionPublisher {
                 userStrikeCount,
                 actionUser,
                 webhookId,
+                dispatch,
               );
             },
           );
@@ -275,26 +290,36 @@ class ActionPublisher {
             try {
               return await publishActionWithRetries();
             } catch (e) {
-              // Every attempt failed: log once per delivery, identifiers only.
-              // eslint-disable-next-line no-console
-              console.error(
-                jsonStringify({
-                  event: 'actionPublisher.publishAction.failed',
-                  orgId,
-                  actionId: action.id,
-                  actionName: action.name,
-                  actionType: action.actionType,
-                  itemId: targetItem.itemId,
-                  itemTypeId: targetItem.itemType.id,
-                  itemTypeKind: targetItem.itemType.kind,
-                  correlationId,
-                  webhookId,
-                  error: e instanceof Error ? e.message : String(e),
-                }),
-              );
+              // Reached only when every retry attempt failed (or the error
+              // was thrown by a non-retryable code path).
+              dispatch.failureReason ??= describeDispatchError(e);
               return false;
             }
           })();
+
+          if (!success) {
+            // Once per logical dispatch, not once per attempt, so operators
+            // see action failures without having to pull traces.
+            // Identifiers only, no item `data`.
+            // eslint-disable-next-line no-console
+            console.error(
+              jsonStringify({
+                event: 'actionPublisher.publishAction.failed',
+                orgId,
+                actionId: action.id,
+                actionName: action.name,
+                actionType: action.actionType,
+                itemId: targetItem.itemId,
+                itemTypeId: targetItem.itemType.id,
+                itemTypeKind: targetItem.itemType.kind,
+                correlationId,
+                webhookId,
+                error: dispatch.failureReason,
+                responseStatus: dispatch.responseStatus,
+                attempts: dispatch.attempts,
+              }),
+            );
+          }
 
           await this.actionExecutionLogger.logActionExecutions({
             executions: [
@@ -323,6 +348,7 @@ class ActionPublisher {
               },
             ],
             failed: success === false,
+            dispatch,
             sync,
           });
 
@@ -430,6 +456,7 @@ class ActionPublisher {
     userStrikeCount?: number,
     creator?: ItemIdentifier,
     webhookId?: string,
+    dispatch?: DispatchOutcome,
   ): Promise<boolean> {
     return this.tracer.addActiveSpan(
       { resource: 'actionPublisher', operation: 'publishAction' },
@@ -538,6 +565,27 @@ class ActionPublisher {
                 ...(webhookId !== undefined ? { webhookId } : {}),
               };
 
+              if (dispatch) {
+                dispatch.attempts += 1;
+                dispatch.responseStatus = undefined;
+                dispatch.failureReason = undefined;
+              }
+              const startedAt = new Date();
+              const startMs = performance.now();
+              const recordAttempt = (
+                attempt: Omit<
+                  WebhookAttempt,
+                  'attempt' | 'startedAt' | 'durationMs'
+                >,
+                durationMs: number,
+              ) => {
+                dispatch?.attemptLog?.push({
+                  attempt: dispatch.attempts,
+                  startedAt,
+                  durationMs,
+                  ...attempt,
+                });
+              };
               const response = await this.fetchHTTP({
                 url: action.callbackUrl,
                 isUntrustedUrl: false,
@@ -561,29 +609,73 @@ class ActionPublisher {
                   'Content-Type': 'application/json',
                 },
                 timeoutMs: WEBHOOK_ATTEMPT_TIMEOUT_MS,
-                handleResponseBody: 'discard',
+                // Read below: failed bodies are kept, others cancelled.
+                handleResponseBody: 'as-readable-stream',
+                iWillConsumeTheResponseBodyStreamQuicklyToAvoidACrash: true,
                 signWith: this.signingKeyPairService.sign.bind(
                   this.signingKeyPairService,
                   orgId,
                 ),
+              }).catch((e: unknown) => {
+                recordAttempt(
+                  {
+                    outcome: isTimeoutError(e) ? 'timeout' : 'network_error',
+                    error: describeDispatchError(e),
+                  },
+                  Math.round(performance.now() - startMs),
+                );
+                throw e;
               });
+              const durationMs = Math.round(performance.now() - startMs);
 
               span.setAttribute('response.status', response.status);
+              if (dispatch) {
+                dispatch.responseStatus = response.status;
+              }
+              const responseHeaders = {
+                responseContentType:
+                  response.headers.get('content-type') ?? undefined,
+                retryAfter: response.headers.get('retry-after') ?? undefined,
+              };
+              if (response.ok) {
+                await cancelReadableStream(response.body);
+                recordAttempt(
+                  {
+                    outcome: 'success',
+                    responseStatus: response.status,
+                    ...responseHeaders,
+                  },
+                  durationMs,
+                );
+                return true;
+              }
+
+              const failedBody = await readResponseBodyPrefix(response.body);
+              recordAttempt(
+                {
+                  outcome: 'http_error',
+                  responseStatus: response.status,
+                  ...responseHeaders,
+                  responseBody:
+                    failedBody.text === '' ? undefined : failedBody.text,
+                  responseBodyTruncated: failedBody.truncated,
+                },
+                durationMs,
+              );
               if (
                 response.status >= 400 &&
                 response.status < 500 &&
                 !RETRYABLE_4XX_STATUSES.has(response.status)
               ) {
+                if (dispatch) {
+                  dispatch.failureReason = `HTTP ${response.status}`;
+                }
                 return false;
               }
-              if (!response.ok) {
-                throw new WebhookRetryableResponseError(
-                  response.status,
-                  parseRetryAfterMs(response.headers.get('retry-after')),
-                );
-              }
-
-              return true;
+              throw new WebhookRetryableResponseError(
+                response.status,
+                parseRetryAfterMs(response.headers.get('retry-after')),
+              );
             case ActionType.ENQUEUE_TO_MRT: {
               const fullItemForMrt =
                 await getFullItemOrSyntheticUserForUserTarget();
@@ -776,10 +868,17 @@ class ActionPublisher {
           }
         } catch (e) {
           span.recordException(e as Exception);
+          if (dispatch) {
+            dispatch.failureReason = describeDispatchError(e);
+          }
           if (action.actionType === ActionType.CUSTOM_ACTION) {
             // Rethrown so withRetries retries it. A 4xx other than 408 or 429
             // returns false above and never reaches here.
             throw e;
+          }
+          if (dispatch) {
+            // publishActions logs the failure once with the outcome.
+            return false;
           }
           // Log to stderr so operators see action failures without having
           // to pull traces. Identifiers only, no item `data`.
@@ -819,7 +918,7 @@ class WebhookRetryableResponseError extends Error {
     readonly status: number,
     readonly retryAfterMs: number,
   ) {
-    super(`User's server returned HTTP ${status}`);
+    super(`HTTP ${status}`);
   }
 }
 
@@ -829,6 +928,21 @@ function webhookRetryWaitTimeMs(error: unknown, defaultWaitTimeMs: number) {
   const retryAfterMs =
     error instanceof WebhookRetryableResponseError ? error.retryAfterMs : 0;
   return Math.min(WEBHOOK_MAX_RETRY_WAIT_MS, Math.max(jittered, retryAfterMs));
+}
+
+/**
+ * A short, safe description of a failed dispatch for the action log: the
+ * error message plus the system error code (e.g. ECONNREFUSED) when there is
+ * one. Never the request URL or the receiver's response body.
+ */
+export function describeDispatchError(e: unknown): string {
+  const message = e instanceof Error ? e.message : String(e);
+  const cause =
+    e instanceof Error ? (e.cause as { code?: unknown }) : undefined;
+  const code = typeof cause?.code === 'string' ? cause.code : undefined;
+  const reason =
+    code && !message.includes(code) ? `${message} (${code})` : message;
+  return reason.length > 300 ? `${reason.slice(0, 297)}...` : reason;
 }
 
 // Headers Coop sets on every webhook. Header names are case-insensitive, and

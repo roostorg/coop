@@ -4,6 +4,7 @@ export {
   type ActionExecutionLogger,
   type ActionExecutionSourceType,
   type ActionExecutionCorrelationId,
+  type DispatchOutcome,
   type Policy,
   type MatchingRule,
 } from './ActionExecutionLogger.js';

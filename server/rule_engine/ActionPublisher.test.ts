@@ -11,12 +11,42 @@ import { vi, type Mock } from 'vitest';
 import getBottle, { type Dependencies } from '../iocContainer/index.js';
 import { ActionType } from '../services/moderationConfigService/index.js';
 import { type CorrelationId } from '../utils/correlationIds.js';
-import { jsonParse } from '../utils/encoding.js';
+import { jsonParse, type JsonOf } from '../utils/encoding.js';
 import {
   ActionPublisher,
   WEBHOOK_DELIVERY_BUDGET_MS,
 } from './ActionPublisher.js';
 import { RuleEnvironment } from './RuleEngine.js';
+
+/** The dispatch outcome passed with the only logged execution. */
+function loggedDispatch(logActionExecutions: Mock) {
+  expect(logActionExecutions).toHaveBeenCalledTimes(1);
+  return logActionExecutions.mock.calls[0]?.[0].dispatch as {
+    webhookId: string;
+    attemptLog: Array<Record<string, unknown>>;
+  };
+}
+
+/** A fetchHTTP response with a real header set and body stream. */
+function fakeResponse(
+  status: number,
+  body = '',
+  headers: Record<string, string> = {},
+) {
+  return {
+    status,
+    ok: status >= 200 && status < 300,
+    headers: new Headers(headers),
+    body: new ReadableStream<Uint8Array>({
+      start(controller) {
+        if (body !== '') {
+          controller.enqueue(new TextEncoder().encode(body));
+        }
+        controller.close();
+      },
+    }),
+  };
+}
 
 type IsolatedPublisherOptions = {
   fetchHTTP: Mock;
@@ -195,7 +225,7 @@ describe('ActionPublisher', () => {
     });
 
     it('builds the CUSTOM_ACTION webhook body with parameters merged into `custom` and actorNote at the top level', async () => {
-      const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
+      const fetchHTTP: Mock = vi.fn(async () => fakeResponse(200));
       const { publisher } = makeIsolatedPublisher({ fetchHTTP });
 
       await publisher.publishActions(
@@ -256,7 +286,7 @@ describe('ActionPublisher', () => {
     });
 
     it('includes the resolved creator for a USER target (the target itself)', async () => {
-      const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
+      const fetchHTTP: Mock = vi.fn(async () => fakeResponse(200));
       const { publisher } = makeIsolatedPublisher({ fetchHTTP });
 
       await publisher.publishActions(
@@ -303,7 +333,7 @@ describe('ActionPublisher', () => {
     });
 
     it('resolves and includes the creator for a CONTENT identifier-only target by fetching the submission', async () => {
-      const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
+      const fetchHTTP: Mock = vi.fn(async () => fakeResponse(200));
       const getItemByIdentifier = vi.fn().mockResolvedValue({
         latestSubmission: {
           itemId: 'message-456',
@@ -362,7 +392,7 @@ describe('ActionPublisher', () => {
     });
 
     it('omits the creator when a CONTENT target has no resolvable submission', async () => {
-      const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
+      const fetchHTTP: Mock = vi.fn(async () => fakeResponse(200));
       const { publisher } = makeIsolatedPublisher({
         fetchHTTP,
         itemInvestigationService: {
@@ -411,7 +441,7 @@ describe('ActionPublisher', () => {
     });
 
     it('still delivers the webhook (with creator omitted) when the creator lookup rejects', async () => {
-      const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
+      const fetchHTTP: Mock = vi.fn(async () => fakeResponse(200));
       const { publisher } = makeIsolatedPublisher({
         fetchHTTP,
         itemInvestigationService: {
@@ -463,7 +493,7 @@ describe('ActionPublisher', () => {
     });
 
     it('omits actorNote from the webhook body entirely when no note is supplied', async () => {
-      const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
+      const fetchHTTP: Mock = vi.fn(async () => fakeResponse(200));
       const { publisher } = makeIsolatedPublisher({ fetchHTTP });
 
       await publisher.publishActions(
@@ -507,7 +537,7 @@ describe('ActionPublisher', () => {
     });
 
     it('includes the decision reason as a top-level `decisionReason` field', async () => {
-      const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
+      const fetchHTTP: Mock = vi.fn(async () => fakeResponse(200));
       const { publisher } = makeIsolatedPublisher({ fetchHTTP });
 
       await publisher.publishActions(
@@ -553,7 +583,7 @@ describe('ActionPublisher', () => {
     });
 
     it('omits `decisionReason` from the webhook body when no decision reason is supplied', async () => {
-      const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
+      const fetchHTTP: Mock = vi.fn(async () => fakeResponse(200));
       const { publisher } = makeIsolatedPublisher({ fetchHTTP });
 
       await publisher.publishActions(
@@ -597,7 +627,7 @@ describe('ActionPublisher', () => {
     });
 
     it('includes the user strike total (current total plus strikes this event applies)', async () => {
-      const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
+      const fetchHTTP: Mock = vi.fn(async () => fakeResponse(200));
       const getUserStrikeValue = vi.fn().mockResolvedValue(2);
       const findMostSeverePolicyViolationFromActions = vi
         .fn()
@@ -663,7 +693,7 @@ describe('ActionPublisher', () => {
     });
 
     it('omits the user strike total when there is no resolvable target user', async () => {
-      const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
+      const fetchHTTP: Mock = vi.fn(async () => fakeResponse(200));
       const getUserStrikeValue = vi.fn();
       const { publisher } = makeIsolatedPublisher({
         fetchHTTP,
@@ -716,7 +746,7 @@ describe('ActionPublisher', () => {
     });
 
     it('reports the resolved creator strike total (no applied delta) for an identifier-only CONTENT target', async () => {
-      const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
+      const fetchHTTP: Mock = vi.fn(async () => fakeResponse(200));
       const getUserStrikeValue = vi.fn().mockResolvedValue(4);
       // A strike weight exists, but for identifier-only CONTENT no strike is
       // actually applied, so it must not be added to the reported total.
@@ -1180,15 +1210,6 @@ describe('ActionPublisher', () => {
         },
       });
 
-      const fakeResponse = (
-        status: number,
-        headers: Record<string, string> = {},
-      ) => ({
-        status,
-        ok: status >= 200 && status < 300,
-        headers: new Headers(headers),
-      });
-
       // Each attempt gets the next reply (the last repeats); records start times.
       const fakeReceiver = (
         ...replies: Array<
@@ -1234,7 +1255,7 @@ describe('ActionPublisher', () => {
       });
 
       it('includes a UUID v4 webhookId in the body and a matching webhook-id header', async () => {
-        const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
+        const fetchHTTP: Mock = vi.fn(async () => fakeResponse(200));
         const { publisher } = makeIsolatedPublisher({ fetchHTTP });
 
         await publisher.publishActions(
@@ -1251,10 +1272,9 @@ describe('ActionPublisher', () => {
       });
 
       it('gives each attempt 30 seconds before it times out', async () => {
-        const fetchHTTP = vi
-          .fn()
-          .mockResolvedValueOnce(fakeResponse(500))
-          .mockResolvedValue(fakeResponse(200));
+        const fetchHTTP: Mock = vi
+          .fn(async () => fakeResponse(200))
+          .mockImplementationOnce(async () => fakeResponse(500));
         const { publisher } = makeIsolatedPublisher({ fetchHTTP });
 
         const results = await publishWithFakeTimers(
@@ -1273,9 +1293,9 @@ describe('ActionPublisher', () => {
         // Two 500s then a 200: three attempts of one delivery.
         const fetchHTTP = vi
           .fn()
-          .mockResolvedValueOnce(fakeResponse(500))
-          .mockResolvedValueOnce(fakeResponse(500))
-          .mockResolvedValue(fakeResponse(200));
+          .mockImplementationOnce(async () => fakeResponse(500))
+          .mockImplementationOnce(async () => fakeResponse(500))
+          .mockImplementation(async () => fakeResponse(200));
         const { publisher, logActionExecutions } = makeIsolatedPublisher({
           fetchHTTP,
         });
@@ -1307,7 +1327,7 @@ describe('ActionPublisher', () => {
         const fetchHTTP = vi
           .fn()
           .mockRejectedValueOnce(new Error('ECONNRESET'))
-          .mockResolvedValue(fakeResponse(200));
+          .mockImplementation(async () => fakeResponse(200));
         const { publisher, logActionExecutions } = makeIsolatedPublisher({
           fetchHTTP,
         });
@@ -1322,12 +1342,108 @@ describe('ActionPublisher', () => {
         expect(fetchHTTP).toHaveBeenCalledTimes(2);
         expect(logActionExecutions).toHaveBeenCalledTimes(1);
         expect(logActionExecutions).toHaveBeenCalledWith(
-          expect.objectContaining({ failed: false }),
+          expect.objectContaining({
+            failed: false,
+            // A later success clears the earlier attempt's failure.
+            dispatch: expect.objectContaining({
+              attempts: 2,
+              responseStatus: 200,
+              failureReason: undefined,
+            }),
+          }),
         );
+        const { webhookId, attemptLog } = loggedDispatch(logActionExecutions);
+        expect(webhookId).toBe(
+          fetchHTTP.mock.calls[0]?.[0].headers['webhook-id'],
+        );
+        expect(attemptLog).toMatchObject([
+          { attempt: 1, outcome: 'network_error' },
+          { attempt: 2, outcome: 'success', responseStatus: 200 },
+        ]);
+        // Successful bodies aren't kept.
+        expect(attemptLog[1]).not.toHaveProperty('responseBody');
+      });
+
+      it('records a network failure with its error code after the retries run out', async () => {
+        const fetchHTTP = vi.fn().mockRejectedValue(
+          new TypeError('fetch failed', {
+            cause: Object.assign(new Error('connect ECONNREFUSED'), {
+              code: 'ECONNREFUSED',
+            }),
+          }),
+        );
+        const consoleSpy = vi
+          .spyOn(console, 'error')
+          .mockImplementation(() => {});
+        const { publisher, logActionExecutions } = makeIsolatedPublisher({
+          fetchHTTP,
+        });
+
+        await publishWithFakeTimers(
+          publisher,
+          [makeWebhookAction('action-network-down')],
+          makeExecutionContext('webhook-id-network-down'),
+        );
+
+        expect(logActionExecutions).toHaveBeenCalledWith(
+          expect.objectContaining({
+            failed: true,
+            dispatch: expect.objectContaining({
+              attempts: 6,
+              responseStatus: undefined,
+              failureReason: 'fetch failed (ECONNREFUSED)',
+            }),
+          }),
+        );
+        const { attemptLog } = loggedDispatch(logActionExecutions);
+        expect(
+          attemptLog.map((it) => [it.attempt, it.outcome, it.error]),
+        ).toEqual(
+          [1, 2, 3, 4, 5, 6].map((n) => [
+            n,
+            'network_error',
+            'fetch failed (ECONNREFUSED)',
+          ]),
+        );
+        consoleSpy.mockRestore();
+      });
+
+      it('records a timed-out attempt as a timeout', async () => {
+        const fetchHTTP = vi
+          .fn()
+          .mockRejectedValueOnce(
+            new DOMException(
+              'The operation was aborted due to timeout',
+              'TimeoutError',
+            ),
+          )
+          .mockImplementation(async () => fakeResponse(200));
+        const { publisher, logActionExecutions } = makeIsolatedPublisher({
+          fetchHTTP,
+        });
+
+        await publishWithFakeTimers(
+          publisher,
+          [makeWebhookAction('action-timeout')],
+          makeExecutionContext('webhook-id-timeout'),
+        );
+
+        expect(loggedDispatch(logActionExecutions).attemptLog).toMatchObject([
+          {
+            attempt: 1,
+            outcome: 'timeout',
+            error: 'The operation was aborted due to timeout',
+          },
+          { attempt: 2, outcome: 'success' },
+        ]);
       });
 
       it('does not retry a 4xx response: one attempt, permanent failure, one analytics record', async () => {
-        const fetchHTTP = vi.fn().mockResolvedValue(fakeResponse(400));
+        const fetchHTTP: Mock = vi.fn(async () =>
+          fakeResponse(400, '{"error":"missing user_id"}', {
+            'content-type': 'application/json',
+          }),
+        );
         using consoleSpy = vi
           .spyOn(console, 'error')
           .mockImplementation(() => {});
@@ -1344,13 +1460,48 @@ describe('ActionPublisher', () => {
         expect(fetchHTTP).toHaveBeenCalledTimes(1);
         expect(logActionExecutions).toHaveBeenCalledTimes(1);
         expect(logActionExecutions).toHaveBeenCalledWith(
-          expect.objectContaining({ failed: true }),
+          expect.objectContaining({
+            failed: true,
+            dispatch: expect.objectContaining({
+              attempts: 1,
+              responseStatus: 400,
+              failureReason: 'HTTP 400',
+            }),
+          }),
         );
-        expect(consoleSpy).not.toHaveBeenCalled();
+        // What the receiver said is kept with the attempt.
+        expect(loggedDispatch(logActionExecutions).attemptLog).toMatchObject([
+          {
+            attempt: 1,
+            outcome: 'http_error',
+            responseStatus: 400,
+            responseContentType: 'application/json',
+            responseBody: '{"error":"missing user_id"}',
+            responseBodyTruncated: false,
+          },
+        ]);
+        // A 4xx isn't retried, but operators still get one failure log
+        // naming the status.
+        const failureLogs = consoleSpy.mock.calls.filter((call) =>
+          String(call[0]).includes('actionPublisher.publishAction.failed'),
+        );
+        expect(failureLogs).toHaveLength(1);
+        expect(
+          jsonParse(String(failureLogs[0]?.[0]) as JsonOf<unknown>),
+        ).toMatchObject({
+          actionId: 'action-4xx',
+          error: 'HTTP 400',
+          responseStatus: 400,
+          attempts: 1,
+        });
       });
 
       it('exhausts retries on persistent 5xx: initial attempt + 5 retries, one failure log, one analytics record', async () => {
-        const fetchHTTP = vi.fn().mockResolvedValue(fakeResponse(500));
+        // An error page bigger than what's kept.
+        const errorPage = 'x'.repeat(70 * 1024);
+        const fetchHTTP: Mock = vi.fn(async () =>
+          fakeResponse(500, errorPage, { 'retry-after': '2' }),
+        );
         using consoleSpy = vi
           .spyOn(console, 'error')
           .mockImplementation(() => {});
@@ -1374,14 +1525,40 @@ describe('ActionPublisher', () => {
           String(call[0]).includes('actionPublisher.publishAction.failed'),
         );
         expect(failureLogs).toHaveLength(1);
-        expect(String(failureLogs[0]?.[0])).toContain('action-all-5xx');
-        expect(String(failureLogs[0]?.[0])).toContain(
-          `"webhookId":"${headerIds[0]}"`,
-        );
+        expect(
+          jsonParse(String(failureLogs[0]?.[0]) as JsonOf<unknown>),
+        ).toMatchObject({
+          actionId: 'action-all-5xx',
+          webhookId: headerIds[0],
+          error: 'HTTP 500',
+          responseStatus: 500,
+          attempts: 6,
+        });
+        // Exactly one analytics record, marked failed, with the reason.
         expect(logActionExecutions).toHaveBeenCalledTimes(1);
         expect(logActionExecutions).toHaveBeenCalledWith(
-          expect.objectContaining({ failed: true }),
+          expect.objectContaining({
+            failed: true,
+            dispatch: expect.objectContaining({
+              attempts: 6,
+              responseStatus: 500,
+              failureReason: 'HTTP 500',
+            }),
+          }),
         );
+        const { attemptLog } = loggedDispatch(logActionExecutions);
+        expect(attemptLog.map((it) => it.attempt)).toEqual([1, 2, 3, 4, 5, 6]);
+        for (const attempt of attemptLog) {
+          expect(attempt).toMatchObject({
+            outcome: 'http_error',
+            responseStatus: 500,
+            retryAfter: '2',
+            responseBody: errorPage.slice(0, 64 * 1024),
+            responseBodyTruncated: true,
+          });
+        }
+        const starts = attemptLog.map((it) => (it.startedAt as Date).valueOf());
+        expect(starts).toEqual([...starts].sort((a, b) => a - b));
       });
 
       it('waits 1, 2, 4, 8 and 16 seconds between attempts at most', async () => {
@@ -1443,7 +1620,7 @@ describe('ActionPublisher', () => {
       it('waits for a Retry-After in seconds when it is longer than the backoff', async () => {
         vi.spyOn(Math, 'random').mockReturnValue(1);
         const receiver = fakeReceiver(
-          fakeResponse(429, { 'retry-after': '10' }),
+          fakeResponse(429, '', { 'retry-after': '10' }),
           fakeResponse(200),
         );
         const { publisher } = makeIsolatedPublisher({
@@ -1464,7 +1641,9 @@ describe('ActionPublisher', () => {
         vi.setSystemTime(new Date('2026-12-17T12:00:00Z'));
         vi.spyOn(Math, 'random').mockReturnValue(1);
         const receiver = fakeReceiver(
-          fakeResponse(503, { 'retry-after': 'Thu, 17 Dec 2026 12:00:05 GMT' }),
+          fakeResponse(503, '', {
+            'retry-after': 'Thu, 17 Dec 2026 12:00:05 GMT',
+          }),
           fakeResponse(200),
         );
         const { publisher } = makeIsolatedPublisher({
@@ -1482,7 +1661,7 @@ describe('ActionPublisher', () => {
 
       it('waits no longer than 30 seconds whatever Retry-After asks', async () => {
         const receiver = fakeReceiver(
-          fakeResponse(429, { 'retry-after': '3600' }),
+          fakeResponse(429, '', { 'retry-after': '3600' }),
           fakeResponse(200),
         );
         const { publisher } = makeIsolatedPublisher({
@@ -1500,7 +1679,7 @@ describe('ActionPublisher', () => {
 
       it('ignores Retry-After on a 4xx it does not retry', async () => {
         const receiver = fakeReceiver(
-          fakeResponse(403, { 'retry-after': '5' }),
+          fakeResponse(403, '', { 'retry-after': '5' }),
         );
         const { publisher } = makeIsolatedPublisher({
           fetchHTTP: receiver.fetchHTTP,
@@ -1547,7 +1726,7 @@ describe('ActionPublisher', () => {
       });
 
       it('uses a distinct webhook-id for each logical dispatch', async () => {
-        const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
+        const fetchHTTP: Mock = vi.fn(async () => fakeResponse(200));
         const { publisher } = makeIsolatedPublisher({ fetchHTTP });
 
         await publisher.publishActions(
@@ -1567,7 +1746,7 @@ describe('ActionPublisher', () => {
       });
 
       it('cannot be overridden by a user-configured webhook-id custom header', async () => {
-        const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
+        const fetchHTTP: Mock = vi.fn(async () => fakeResponse(200));
         const { publisher } = makeIsolatedPublisher({ fetchHTTP });
 
         const actionWithHeader = makeWebhookAction('action-header-clash', {
@@ -1585,7 +1764,7 @@ describe('ActionPublisher', () => {
       });
 
       it('drops custom headers that differ from a Coop header only in case', async () => {
-        const fetchHTTP = vi.fn().mockResolvedValue({ status: 200, ok: true });
+        const fetchHTTP: Mock = vi.fn(async () => fakeResponse(200));
         const { publisher } = makeIsolatedPublisher({ fetchHTTP });
 
         await publisher.publishActions(
