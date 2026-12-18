@@ -82,17 +82,17 @@ const typeDefs = /* GraphQL */ `
   }
 
   type Query {
-    reportingRule(id: ID!): ReportingRule
+    reportingRule(id: ID!): ReportingRule @requiresPermissions(anyOf: [])
   }
 
   type Mutation {
     createReportingRule(
       input: CreateReportingRuleInput!
-    ): CreateReportingRuleResponse!
+    ): CreateReportingRuleResponse! @requiresPermissions(anyOf: [])
     updateReportingRule(
       input: UpdateReportingRuleInput!
-    ): UpdateReportingRuleResponse!
-    deleteReportingRule(id: ID!): Boolean!
+    ): UpdateReportingRuleResponse! @requiresPermissions(anyOf: [])
+    deleteReportingRule(id: ID!): Boolean! @requiresPermissions(anyOf: [])
   }
 `;
 

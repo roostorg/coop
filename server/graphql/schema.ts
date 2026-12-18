@@ -460,16 +460,21 @@ const typeDefs = /* GraphQL */ `
 
   directive @publicResolver on FIELD_DEFINITION
 
+  # Root operations require authentication. A non-empty list requires at least
+  # one listed permission.
+  # Keep resource-specific checks in the resolver or service.
+  directive @requiresPermissions(anyOf: [UserPermission!]!) on FIELD_DEFINITION
+
   type PasswordRequirements {
     minLength: Int!
   }
 
   type Query {
-    myOrg: Org
-    userFromToken(token: String!): ID
+    myOrg: Org @requiresPermissions(anyOf: [])
+    userFromToken(token: String!): ID @requiresPermissions(anyOf: [])
     inviteUserToken(token: String!): InviteUserTokenResponse! @publicResolver
-    allRuleInsights: AllRuleInsights
-    isWarehouseAvailable: Boolean!
+    allRuleInsights: AllRuleInsights @requiresPermissions(anyOf: [])
+    isWarehouseAvailable: Boolean! @requiresPermissions(anyOf: [])
     passwordRequirements: PasswordRequirements! @publicResolver
   }
 
@@ -480,11 +485,13 @@ const typeDefs = /* GraphQL */ `
     sendPasswordReset(input: SendPasswordResetInput!): Boolean! @publicResolver
     resetPassword(input: ResetPasswordInput!): Boolean! @publicResolver
     generatePasswordResetToken(userId: ID!): String
-    updateRole(input: UpdateRoleInput!): Boolean
+      @requiresPermissions(anyOf: [MANAGE_USERS])
+    updateRole(input: UpdateRoleInput!): Boolean @requiresPermissions(anyOf: [])
     inviteUser(input: InviteUserInput!): String
-    deleteInvite(id: ID!): Boolean
-    approveUser(id: ID!): Boolean
-    rejectUser(id: ID!): Boolean
+      @requiresPermissions(anyOf: [MANAGE_USERS])
+    deleteInvite(id: ID!): Boolean @requiresPermissions(anyOf: [MANAGE_USERS])
+    approveUser(id: ID!): Boolean @requiresPermissions(anyOf: [MANAGE_USERS])
+    rejectUser(id: ID!): Boolean @requiresPermissions(anyOf: [MANAGE_USERS])
   }
 `;
 

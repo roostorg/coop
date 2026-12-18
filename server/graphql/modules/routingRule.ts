@@ -12,7 +12,8 @@ import {
   type GQLQueryResolvers,
   type GQLRoutingRuleResolvers,
 } from '../generated.js';
-import { forbiddenError, unauthenticatedError } from '../utils/errors.js';
+import { requireAuthenticatedUser } from '../utils/authorization.js';
+import { unauthenticatedError } from '../utils/errors.js';
 import { gqlErrorResult, gqlSuccessResult } from '../utils/gqlResult.js';
 
 const typeDefs = /* GraphQL */ `
@@ -107,13 +108,17 @@ const typeDefs = /* GraphQL */ `
     createRoutingRule(
       input: CreateRoutingRuleInput!
     ): CreateRoutingRuleResponse!
+      @requiresPermissions(anyOf: [MANAGE_ROUTING_RULES])
     updateRoutingRule(
       input: UpdateRoutingRuleInput!
     ): UpdateRoutingRuleResponse!
+      @requiresPermissions(anyOf: [MANAGE_ROUTING_RULES])
     deleteRoutingRule(input: DeleteRoutingRuleInput!): Boolean!
+      @requiresPermissions(anyOf: [MANAGE_ROUTING_RULES])
     reorderRoutingRules(
       input: ReorderRoutingRulesInput!
     ): ReorderRoutingRulesResponse!
+      @requiresPermissions(anyOf: [MANAGE_ROUTING_RULES])
   }
 `;
 
@@ -168,17 +173,8 @@ const Query: GQLQueryResolvers = {};
 
 const Mutation: GQLMutationResolvers = {
   async createRoutingRule(_, params, context) {
-    const user = context.getUser();
+    const user = requireAuthenticatedUser(context);
     const { itemTypeIds } = params.input;
-
-    if (user == null) {
-      throw unauthenticatedError('User required.');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ROUTING_RULES)) {
-      throw forbiddenError(
-        'User does not have permission to manage routing rules',
-      );
-    }
 
     if (!itemTypeIdsAreValid(itemTypeIds)) {
       throw new Error('itemTypeIds must be a non-empty array');
@@ -213,17 +209,8 @@ const Mutation: GQLMutationResolvers = {
     }
   },
   async updateRoutingRule(_, params, context) {
-    const user = context.getUser();
+    const user = requireAuthenticatedUser(context);
     const { itemTypeIds } = params.input;
-    if (user == null) {
-      throw unauthenticatedError('User required.');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ROUTING_RULES)) {
-      throw forbiddenError(
-        'User does not have permission to manage routing rules',
-      );
-    }
-
     if (itemTypeIds && !itemTypeIdsAreValid(itemTypeIds)) {
       throw new Error('itemTypeIds must be a non-empty array');
     }
@@ -264,16 +251,7 @@ const Mutation: GQLMutationResolvers = {
     }
   },
   async deleteRoutingRule(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('User required.');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ROUTING_RULES)) {
-      throw forbiddenError(
-        'User does not have permission to manage routing rules',
-      );
-    }
-
+    const user = requireAuthenticatedUser(context);
     return context.services.ManualReviewToolService.deleteRoutingRule({
       id: params.input.id,
       orgId: user.orgId,
@@ -281,16 +259,7 @@ const Mutation: GQLMutationResolvers = {
     });
   },
   async reorderRoutingRules(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('User required.');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ROUTING_RULES)) {
-      throw forbiddenError(
-        'User does not have permission to manage routing rules',
-      );
-    }
-
+    const user = requireAuthenticatedUser(context);
     const { order } = params.input;
     const reorderedRules =
       await context.services.ManualReviewToolService.reorderRoutingRules({

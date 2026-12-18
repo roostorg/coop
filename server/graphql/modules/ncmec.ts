@@ -1,15 +1,10 @@
-import { UserPermission } from '../../services/userManagementService/index.js';
 import type {
   GQLMutationResolvers,
   GQLNcmecOrgSettings,
   GQLQueryResolvers,
 } from '../generated.js';
-import { requireChildSafetyPermission } from '../utils/authorization.js';
-import {
-  forbiddenError,
-  unauthenticatedError,
-  userInputError,
-} from '../utils/errors.js';
+import { requireAuthenticatedUser } from '../utils/authorization.js';
+import { userInputError } from '../utils/errors.js';
 import {
   isValidContactEmail,
   parseInternetDetailType,
@@ -20,24 +15,27 @@ import {
 const typeDefs = /* GraphQL */ `
   type Query {
     ncmecReportById(reportId: ID!): NCMECReport
+      @requiresPermissions(anyOf: [VIEW_CHILD_SAFETY_DATA])
     ncmecThreads(
       userId: ItemIdentifierInput!
       reportedMessages: [ItemIdentifierInput!]!
     ): [ThreadWithMessagesAndIpAddress!]!
       @deprecated(reason: "Not supported. Always returns an empty list.")
-    ncmecOrgSettings: NcmecOrgSettings
+      @requiresPermissions(anyOf: [VIEW_CHILD_SAFETY_DATA])
+    ncmecOrgSettings: NcmecOrgSettings @requiresPermissions(anyOf: [MANAGE_ORG])
   }
 
   type Mutation {
     updateNcmecOrgSettings(
       input: NcmecOrgSettingsInput!
-    ): UpdateNcmecOrgSettingsResponse!
+    ): UpdateNcmecOrgSettingsResponse! @requiresPermissions(anyOf: [MANAGE_ORG])
     """
     Retries a previously-failed NCMEC submission. Org-scoped: callers can only
     retry decisions that belong to their own org. Returns success on a fresh
     successful submission, or an error with a user-safe summary on failure.
     """
     retryNcmecSubmission(decisionId: ID!): RetryNcmecSubmissionResponse!
+      @requiresPermissions(anyOf: [VIEW_CHILD_SAFETY_DATA])
   }
 
   enum NcmecInternetDetailType {
@@ -247,7 +245,7 @@ const typeDefs = /* GraphQL */ `
 
 const Query: GQLQueryResolvers = {
   async ncmecReportById(_, { reportId }, context) {
-    const user = requireChildSafetyPermission(context.getUser());
+    const user = requireAuthenticatedUser(context);
     const report = await context.services.NcmecService.getNcmecReportById({
       orgId: user.orgId,
       reportId,
@@ -276,20 +274,11 @@ const Query: GQLQueryResolvers = {
       reportedMessages: report.reportedMessages ?? [],
     };
   },
-  async ncmecThreads(_, __, context) {
-    requireChildSafetyPermission(context.getUser());
+  async ncmecThreads() {
     return [];
   },
   async ncmecOrgSettings(_, __, context): Promise<GQLNcmecOrgSettings | null> {
-    const user = context.getUser();
-    if (!user) {
-      throw unauthenticatedError('User required.');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError(
-        'User does not have permission to view NCMEC settings',
-      );
-    }
+    const user = requireAuthenticatedUser(context);
     const settings = await context.services.NcmecService.getNcmecOrgSettings(
       user.orgId,
     );
@@ -299,15 +288,7 @@ const Query: GQLQueryResolvers = {
 
 const Mutation: GQLMutationResolvers = {
   async updateNcmecOrgSettings(_, { input: rawInput }, context) {
-    const user = context.getUser();
-    if (!user) {
-      throw unauthenticatedError('User required.');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError(
-        'User does not have permission to update NCMEC settings',
-      );
-    }
+    const user = requireAuthenticatedUser(context);
     const input = rawInput as NcmecOrgSettingsInputShape;
 
     const username = input.username?.trim() ?? '';
@@ -356,17 +337,7 @@ const Mutation: GQLMutationResolvers = {
     return { success: true };
   },
   async retryNcmecSubmission(_, { decisionId }, context) {
-    const user = context.getUser();
-    if (!user) {
-      throw unauthenticatedError('User required.');
-    }
-    if (
-      !user.getPermissions().includes(UserPermission.VIEW_CHILD_SAFETY_DATA)
-    ) {
-      throw forbiddenError(
-        'VIEW_CHILD_SAFETY_DATA permission required to retry NCMEC submissions.',
-      );
-    }
+    const user = requireAuthenticatedUser(context);
     const result = await context.services.NcmecService.retrySubmission({
       orgId: user.orgId,
       decisionId,
