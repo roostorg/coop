@@ -90,6 +90,7 @@ export const typeDefs = /* GraphQL */ `
     | MatchingBankNameExistsError
 
   type Query {
+    isHmaConfigured: Boolean!
     hashBanks: [HashBank!]!
     hashBank(name: String!): HashBank
     hashBankById(id: ID!): HashBank

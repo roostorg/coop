@@ -12,7 +12,7 @@ Hash matching works by computing a perceptual fingerprint (PDQ for images, MD5 f
 
 3. **Your own hash banks** (optional), i.e. if you have your own collection of known violations.
 
-4. HMA service URL configured in Coop under **Settings** → **Integrations**.
+4. Set `HMA_SERVICE_URL` on the Coop server and restart it to show the **Hash Banks** tab. For a local HMA instance, use `http://localhost:9876`.
 
 Once connected, HMA signals will be available in Coop's signal library for use in routing rules and proactive rules.
 

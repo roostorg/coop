@@ -200,6 +200,23 @@ async function errorText(promise: Promise<unknown>): Promise<string> {
 }
 
 describe('HmaService', () => {
+  describe('isConfigured', () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    it.each([
+      [undefined, false],
+      ['', false],
+      ['   ', false],
+      ['http://localhost:9876', true],
+    ] as const)(
+      'reports configuration for HMA_SERVICE_URL=%j',
+      (url, expected) => {
+        vi.stubEnv('HMA_SERVICE_URL', url);
+        expect(makeService(vi.fn()).isConfigured).toBe(expected);
+      },
+    );
+  });
+
   describe('createBank', () => {
     it('creates a standalone bank via POST /c/banks when no exchange is provided', async () => {
       const fetchHTTP = routeFetch({

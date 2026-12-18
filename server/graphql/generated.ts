@@ -3844,6 +3844,7 @@ export type GQLQuery = {
   readonly hashBanks: ReadonlyArray<GQLHashBank>;
   readonly integrationConfig: GQLIntegrationConfigQueryResponse;
   readonly inviteUserToken: GQLInviteUserTokenResponse;
+  readonly isHmaConfigured: Scalars['Boolean']['output'];
   readonly isWarehouseAvailable: Scalars['Boolean']['output'];
   readonly itemActionHistory: ReadonlyArray<GQLItemAction>;
   readonly itemSubmissions: ReadonlyArray<GQLItemSubmissions>;
@@ -13672,6 +13673,11 @@ export type GQLQueryResolvers<
     ParentType,
     ContextType,
     RequireFields<GQLQueryInviteUserTokenArgs, 'token'>
+  >;
+  isHmaConfigured?: Resolver<
+    GQLResolversTypes['Boolean'],
+    ParentType,
+    ContextType
   >;
   isWarehouseAvailable?: Resolver<
     GQLResolversTypes['Boolean'],

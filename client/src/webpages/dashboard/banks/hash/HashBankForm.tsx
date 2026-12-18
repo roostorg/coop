@@ -1,7 +1,7 @@
 import { Button, Form, Input, Select, Slider, Switch, Tag } from 'antd';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { useNavigate, useParams } from 'react-router';
+import { Navigate, useNavigate, useParams } from 'react-router';
 
 import FullScreenLoading from '../../../../components/common/FullScreenLoading';
 import CoopButton from '../../components/CoopButton';
@@ -18,6 +18,7 @@ import {
   useGQLExchangeApiSchemaLazyQuery,
   useGQLExchangeApisQuery,
   useGQLHashBankByIdQuery,
+  useGQLHmaConfigurationQuery,
   useGQLPermissionsQuery,
   useGQLUpdateHashBankExchangeCredentialsMutation,
   useGQLUpdateHashBankMutation,
@@ -214,7 +215,22 @@ function DynamicSchemaFields({
   );
 }
 
-export default function HashBankForm() {
+export default function HashBankFormPage() {
+  const { data, loading, error } = useGQLHmaConfigurationQuery();
+  if (loading) {
+    return <FullScreenLoading />;
+  }
+  if (error) {
+    throw error;
+  }
+  return data?.isHmaConfigured ? (
+    <HashBankForm />
+  ) : (
+    <Navigate replace to="/dashboard/rules/banks" />
+  );
+}
+
+function HashBankForm() {
   const navigate = useNavigate();
   const { id } = useParams<{ id?: string }>();
   const [form] = Form.useForm();

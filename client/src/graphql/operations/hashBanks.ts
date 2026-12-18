@@ -1,5 +1,11 @@
 import { gql } from '@apollo/client';
 
+export const HMA_CONFIGURATION_QUERY = gql`
+  query HmaConfiguration {
+    isHmaConfigured
+  }
+`;
+
 export const HASH_BANKS_QUERY = gql`
   query HashBanks {
     hashBanks {
