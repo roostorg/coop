@@ -1,3 +1,5 @@
+import './recharts.css';
+
 import {
   Select,
   SelectContent,
@@ -553,7 +555,10 @@ export default function RuleDashboardInsightsChart(props: {
             {loading ? (
               <ComponentLoading />
             ) : (
-              <ComposedChart data={finalChartData}>
+              <ComposedChart
+                className="rules-insights-chart"
+                data={finalChartData}
+              >
                 <CartesianGrid vertical={false} />
                 <XAxis
                   dataKey="ds"
