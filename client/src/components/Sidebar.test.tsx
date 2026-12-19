@@ -1,14 +1,7 @@
 import { TooltipProvider } from '@/coop-ui/Tooltip';
-import { act, fireEvent, render, screen } from '@testing-library/react';
-import {
-  createMemoryRouter,
-  MemoryRouter,
-  RouterProvider,
-} from 'react-router-dom';
-
-import '@testing-library/jest-dom/extend-expect';
-
 import { GQLUserPermission } from '@/graphql/generated';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
 import { vi } from 'vitest';
 
 import Sidebar, { type MenuItem } from './Sidebar';
@@ -102,6 +95,25 @@ describe('Sidebar', () => {
     expect(screen.getByText('Overview')).toBeInTheDocument();
     expect(screen.getByText('Review Console')).toBeInTheDocument();
     expect(getSettingsButton()).toBeInTheDocument();
+  });
+
+  it('keeps the sidebar toggle focused when collapsing and expanding', () => {
+    renderSidebar();
+    const toggle = screen.getByRole('button', { name: 'Collapse sidebar' });
+    toggle.focus();
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBe(toggle);
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle).toHaveFocus();
+
+    fireEvent.click(toggle);
+    expect(screen.getByRole('button', { name: 'Collapse sidebar' })).toBe(
+      toggle,
+    );
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveFocus();
   });
 
   it('shows settings sub-items when on a settings page', () => {

@@ -1,6 +1,7 @@
 import { ScalarTypes } from '@roostorg/coop-types';
+import { vi } from 'vitest';
 
-import { type CachedGetCredentials } from '../../../../signalAuthService/signalAuthService.js';
+import { type GetCredentials } from '../../../../signalAuthService/signalAuthService.js';
 import { Integration } from '../../../types/Integration.js';
 import { SignalType } from '../../../types/SignalType.js';
 import { type SignalInput } from '../../SignalBase.js';
@@ -14,14 +15,16 @@ type StringSignalInput = SignalInput<ScalarTypes['STRING']>;
 
 function makeCredentialGetter(
   apiKey: string | null = 'test-api-key',
-): CachedGetCredentials<'ZENTROPI'> {
-  return Object.assign(
-    jest
-      .fn()
-      .mockResolvedValue(
-        apiKey ? { apiKey } : undefined,
-      ) as unknown as CachedGetCredentials<'ZENTROPI'>,
-    { close: jest.fn().mockResolvedValue(undefined) },
+): GetCredentials<'ZENTROPI'> {
+  return vi.fn<GetCredentials<'ZENTROPI'>>().mockResolvedValue(
+    apiKey
+      ? {
+          apiKey,
+          labelerVersions: [
+            { id: 'lv_abc123', labelerId: 'lb_xyz789', label: 'Spam' },
+          ],
+        }
+      : undefined,
   );
 }
 
@@ -40,7 +43,7 @@ function makeInput(
 
 describe('ZentropiLabelerSignal', () => {
   it('has correct signal metadata', () => {
-    const signal = new ZentropiLabelerSignal(makeCredentialGetter(), jest.fn());
+    const signal = new ZentropiLabelerSignal(makeCredentialGetter(), vi.fn());
 
     expect(signal.id).toEqual({ type: SignalType.ZENTROPI_LABELER });
     expect(signal.displayName).toBe('Zentropi Labeler');
@@ -58,7 +61,7 @@ describe('ZentropiLabelerSignal', () => {
   it('returns disabled info when credentials are missing', async () => {
     const signal = new ZentropiLabelerSignal(
       makeCredentialGetter(null),
-      jest.fn(),
+      vi.fn(),
     );
 
     const info = await signal.getDisabledInfo('org-1');
@@ -69,15 +72,54 @@ describe('ZentropiLabelerSignal', () => {
   it('returns enabled info when credentials are present', async () => {
     const signal = new ZentropiLabelerSignal(
       makeCredentialGetter('key'),
-      jest.fn(),
+      vi.fn(),
     );
 
     const info = await signal.getDisabledInfo('org-1');
     expect(info.disabled).toBe(false);
   });
 
+  it.each([
+    { name: 'missing list', labelerVersions: undefined },
+    { name: 'empty list', labelerVersions: [] },
+    { name: 'empty ID', labelerVersions: [{ id: '', label: 'Spam' }] },
+    { name: 'whitespace ID', labelerVersions: [{ id: '  ', label: 'Spam' }] },
+  ])(
+    'disables the signal without a usable labeler version: $name',
+    async ({ labelerVersions }) => {
+      const getCredentials = vi
+        .fn<GetCredentials<'ZENTROPI'>>()
+        .mockResolvedValue({
+          apiKey: 'key',
+          labelerVersions,
+        });
+      const signal = new ZentropiLabelerSignal(getCredentials, vi.fn());
+
+      expect(await signal.getDisabledInfo('org-1')).toEqual({
+        disabled: true,
+        disabledMessage:
+          'Add a labeler version in the Zentropi integration settings to use this signal.',
+      });
+    },
+  );
+
+  it('enables the signal with a version-only labeler alongside a blank ID', async () => {
+    const getCredentials = vi
+      .fn<GetCredentials<'ZENTROPI'>>()
+      .mockResolvedValue({
+        apiKey: 'key',
+        labelerVersions: [
+          { id: '', label: 'Unconfigured' },
+          { id: 'lv_abc123', label: 'Spam' },
+        ],
+      });
+    const signal = new ZentropiLabelerSignal(getCredentials, vi.fn());
+
+    expect(await signal.getDisabledInfo('org-1')).toEqual({ disabled: false });
+  });
+
   it('calls run and returns correct result', async () => {
-    const fetchScores: FetchZentropiScores = jest.fn().mockResolvedValue({
+    const fetchScores: FetchZentropiScores = vi.fn().mockResolvedValue({
       label: 1,
       confidence: 0.88,
     } satisfies ZentropiResponse);

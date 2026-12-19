@@ -1,6 +1,8 @@
 /* eslint-disable max-lines */
 import { mergeTypeDefs } from '@graphql-tools/merge';
+import { Kind, parse } from 'graphql';
 
+import { setOwn } from '../utils/misc.js';
 import { typeDefs as actionTypeDefs } from './modules/action.js';
 import { typeDefs as actionStatisticsTypeDefs } from './modules/actionStatistics.js';
 import { typeDefs as apiKeyTypeDefs } from './modules/apiKey.js';
@@ -15,6 +17,7 @@ import { typeDefs as investigationTypeDefs } from './modules/investigation.js';
 import { typeDefs as itemTypeTypeDefs } from './modules/itemType.js';
 import { typeDefs as locationBankTypeDefs } from './modules/locationBank.js';
 import { typeDefs as manualReviewToolTypeDefs } from './modules/manualReviewTool.js';
+import { typeDefs as moderationActivityTypeDefs } from './modules/moderationActivity.js';
 import { typeDefs as ncmecTypeDefs } from './modules/ncmec.js';
 import { typeDefs as orgTypeDefs } from './modules/org.js';
 import { typeDefs as policyTypeDefs } from './modules/policy.js';
@@ -485,7 +488,51 @@ const typeDefs = /* GraphQL */ `
   }
 `;
 
-export default mergeTypeDefs([
+export function mergeSchemaModules(modules: readonly string[]) {
+  const documents = modules.map((source) => parse(source));
+  const definitions = documents.flatMap((document) => document.definitions);
+  // GraphQL Tools fills in the default name for each unmapped operation.
+  const operationTypes = {
+    query: 'Query',
+    mutation: 'Mutation',
+    subscription: 'Subscription',
+  };
+  for (const definition of definitions) {
+    if (
+      definition.kind === Kind.SCHEMA_DEFINITION ||
+      definition.kind === Kind.SCHEMA_EXTENSION
+    ) {
+      for (const { operation, type } of definition.operationTypes ?? []) {
+        setOwn(operationTypes, operation, type.name.value);
+      }
+    }
+  }
+  const rootTypes = new Set(Object.values(operationTypes));
+  const rootFields = new Set<string>();
+
+  // Check before merging, which can silently collapse identical declarations.
+  for (const definition of definitions) {
+    if (
+      (definition.kind !== Kind.OBJECT_TYPE_DEFINITION &&
+        definition.kind !== Kind.OBJECT_TYPE_EXTENSION) ||
+      !rootTypes.has(definition.name.value)
+    ) {
+      continue;
+    }
+
+    for (const field of definition.fields ?? []) {
+      const name = `${definition.name.value}.${field.name.value}`;
+      if (rootFields.has(name)) {
+        throw new Error(`Duplicate root field ${name}`);
+      }
+      rootFields.add(name);
+    }
+  }
+
+  return mergeTypeDefs(documents);
+}
+
+export default mergeSchemaModules([
   typeDefs,
   genericTypeDefs,
   // Modules
@@ -502,6 +549,7 @@ export default mergeTypeDefs([
   itemTypeTypeDefs,
   locationBankTypeDefs,
   manualReviewToolTypeDefs,
+  moderationActivityTypeDefs,
   ncmecTypeDefs,
   orgTypeDefs,
   policyTypeDefs,

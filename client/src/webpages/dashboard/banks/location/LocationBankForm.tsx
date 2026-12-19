@@ -3,7 +3,7 @@ import { Button } from 'antd';
 import { Plus } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router';
 
 import FullScreenLoading from '../../../../components/common/FullScreenLoading';
 import CoopButton from '../../components/CoopButton';
@@ -181,6 +181,19 @@ export default function LocationBankForm() {
     });
 
   const { id } = useParams<{ id?: string }>();
+  const navigate = useNavigate();
+
+  const onCloseModal = () => {
+    const succeeded =
+      createMutationParams.data?.createLocationBank.__typename ===
+        'MutateLocationBankSuccessResponse' ||
+      updateMutationParams.data?.updateLocationBank.__typename ===
+        'MutateLocationBankSuccessResponse';
+    setModalInfo(undefined);
+    if (succeeded) {
+      navigate('/dashboard/rules/banks?kind=LOCATION', { replace: true });
+    }
+  };
 
   const bankQueryParams = useGQLLocationBankQuery({
     // not-null assertion is safe b/c, per skip below, id is defined
@@ -215,7 +228,7 @@ export default function LocationBankForm() {
   if (bankQueryLoading || bankFormQueryLoading) {
     return <FullScreenLoading />;
   }
-  const canEditLocationBanks = userHasPermissions(permissions, [
+  const canSave = userHasPermissions(permissions, [
     GQLUserPermission.MutateLiveRules,
   ]);
 
@@ -273,7 +286,7 @@ export default function LocationBankForm() {
     <CoopButton
       title={id == null ? 'Create Location Bank' : 'Save Changes'}
       disabled={
-        !canEditLocationBanks ||
+        !canSave ||
         bankName == null ||
         bankName.length === 0 ||
         locations.length === 0
@@ -281,8 +294,8 @@ export default function LocationBankForm() {
       loading={createMutationParams.loading || updateMutationParams.loading}
       size={'middle'}
       disabledTooltipTitle={
-        !canEditLocationBanks
-          ? "To edit Location Banks, ask your organization's admin to upgrade your role to Rules Manager or Admin."
+        !canSave
+          ? `To ${id == null ? 'create' : 'edit'} Location Banks, ask your organization's admin to upgrade your role to Rules Manager or Admin.`
           : bankName == null || bankName.length === 0
             ? 'Please provide a name for the Location Bank.'
             : locations.length === 0
@@ -324,11 +337,11 @@ export default function LocationBankForm() {
     <CoopModal
       title={modalInfo?.title}
       visible={modalInfo != null}
-      onClose={() => setModalInfo(undefined)}
+      onClose={onCloseModal}
       footer={[
         {
           title: modalInfo?.buttonText ?? '',
-          onClick: () => setModalInfo(undefined),
+          onClick: onCloseModal,
           type: 'primary',
         },
       ]}

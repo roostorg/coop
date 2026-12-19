@@ -17,7 +17,7 @@ import { type ModerationConfigErrorType } from '../services/moderationConfigServ
 import { type PartialItemsServiceErrorType } from '../services/partialItemsService/index.js';
 import { type ReportingServiceErrorType } from '../services/reportingService/index.js';
 import { filterNullOrUndefined } from './collections.js';
-import { safePick } from './misc.js';
+import { getOwn, safePick } from './misc.js';
 
 // Keep a master list of our error types, for convenience. These are types
 // for our exposed errors, which are sent in both REST and GraphQL responses.
@@ -54,6 +54,8 @@ export enum ErrorType {
   ConcurrencyConflict = '/errors/concurrent-update-conflict',
 
   InternalServerError = '/errors/internal-server-error',
+  Timeout = '/errors/timeout',
+  ServiceUnavailable = '/errors/service-unavailable',
 
   // authz
   Unauthenticated = '/errors/authentication-failed-or-missing',
@@ -258,11 +260,14 @@ export type CoopErrorName =
   // generic errors
   | 'NotFoundError'
   | 'InternalServerError'
+  | 'TimeoutError'
+  | 'ServiceUnavailableError'
   | 'BadRequestError'
   | 'UnauthenticatedError'
   | 'UnauthorizedError'
   // apiKey errors
   | 'RotateApiKeyError'
+  | 'ApiKeyMutationError'
   | 'RotateWebhookSigningKeyError'
   // gql mutation errors
   | UserErrorType
@@ -344,6 +349,20 @@ export const makeUnauthorizedError = (title: string, data: ErrorInstanceData) =>
     name: 'UnauthorizedError',
   });
 
+// 503: a dependency (e.g. the database) is unavailable; the request may
+// succeed if retried later.
+export const makeServiceUnavailableError = (
+  title: string,
+  data: ErrorInstanceData,
+) =>
+  new CoopError({
+    ...data,
+    status: 503,
+    type: [...(data.type ?? []), ErrorType.ServiceUnavailable],
+    title,
+    name: 'ServiceUnavailableError',
+  });
+
 export const makeInternalServerError = (
   title: string,
   data: ErrorInstanceData,
@@ -354,6 +373,15 @@ export const makeInternalServerError = (
     type: [...(data.type ?? []), ErrorType.InternalServerError],
     title,
     name: 'InternalServerError',
+  });
+
+export const makeTimeoutError = (title: string, data: ErrorInstanceData) =>
+  new CoopError({
+    ...data,
+    status: 504,
+    type: [...(data.type ?? []), ErrorType.Timeout],
+    title,
+    name: 'TimeoutError',
   });
 
 export const makeBadRequestError = (title: string, data: ErrorInstanceData) =>
@@ -411,7 +439,7 @@ function isSerializableError(it: unknown): it is SerializableError {
 function isSafeError(
   it: unknown,
 ): it is SerializableError & { [safeErrorKey]: true } {
-  return isSerializableError(it) && Boolean(it[safeErrorKey]);
+  return isSerializableError(it) && Boolean(getOwn(it, safeErrorKey));
 }
 
 export function getMessageFromAggregateError(it: AggregateError): string {

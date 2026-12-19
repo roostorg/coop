@@ -3,8 +3,8 @@
 /**
  * Script to create a new organization and admin user
  *
- * Usage:
- *   npm run create-org -- \
+ * Usage in the server image:
+ *   node bin/create-org-and-user.js \
  *     --name "My Org" \
  *     --email "admin@example.com" \
  *     --website "https://example.com" \
@@ -94,6 +94,14 @@ async function createOrgAndUser() {
       'Main API Key',
       'Primary API key for organization',
       null,
+      [
+        'items:read',
+        'items:write',
+        'reports:write',
+        'appeals:write',
+        'actions:execute',
+        'config:read',
+      ],
     );
 
     // Initialize org settings

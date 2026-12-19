@@ -5,11 +5,16 @@ import { FormData } from 'undici';
 import type { Dependencies } from '../../iocContainer/index.js';
 import { inject } from '../../iocContainer/utils.js';
 import { jsonStringify } from '../../utils/encoding.js';
+import { isUniqueViolationError } from '../../utils/kysely.js';
+import { getOwn } from '../../utils/misc.js';
+import { makeMatchingBankNameExistsError } from '../moderationConfigService/modules/MatchingBankOperations.js';
 import type { HashBank } from './dbTypes.js';
+import { HashBankUserError, HmaRequestError } from './errors.js';
 import { HashBankService } from './hashBankService.js';
 
 // Export types for external use
 export type { HashBank } from './dbTypes.js';
+export { HashBankUserError } from './errors.js';
 export { HashBankService } from './hashBankService.js';
 
 export type ContentType = 'photo' | 'video';
@@ -30,6 +35,33 @@ export interface BankMatches {
 
 export interface LookupResponse {
   [bankName: string]: BankMatch[] | undefined;
+}
+
+// A clip_float embedding is always 4096 hex characters.
+const CLIP_EMBEDDING_LENGTH = 4096;
+
+/** Whether a value has the shape of a CLIP embedding: a hex string of the fixed length. */
+export function isClipEmbedding(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length === CLIP_EMBEDDING_LENGTH &&
+    /^[0-9a-f]+$/i.test(value)
+  );
+}
+
+// Cosine distance at which HMA stops reporting a CLIP match. It is also
+// enforced locally so that scores below 0.90 never depend on how HMA is
+// configured.
+const CLIP_MAX_DISTANCE = 0.1;
+
+// HMA reports distances as strings. Blank or non-numeric ones are not
+// distances at all, which a bare Number() would hide ('' and null both become 0).
+function parseDistance(distance: unknown): number | undefined {
+  if (typeof distance !== 'string' || distance.trim() === '') {
+    return undefined;
+  }
+  const value = Number(distance);
+  return Number.isFinite(value) ? value : undefined;
 }
 
 export interface ExchangeFieldDescriptor {
@@ -53,13 +85,25 @@ export interface ExchangeApiSchema {
 export interface ExchangeApiInfo {
   name: string;
   supports_auth: boolean;
-  has_auth: boolean;
 }
+
+export interface ExchangeCredentialStatus {
+  has_credentials: boolean;
+  // False when the exchange falls back to credentials configured on the HMA
+  // server itself, which every org on the instance shares.
+  has_own_credentials: boolean;
+}
+
+export type ExchangeCredentialJson = Record<
+  string,
+  string | number | boolean | null
+>;
 
 export interface ExchangeInfo {
   api: string;
   enabled: boolean;
   has_auth: boolean;
+  has_own_credentials: boolean;
   error?: string | null;
   last_fetch_succeeded?: boolean | null;
   last_fetch_time?: string | null;
@@ -177,6 +221,63 @@ const KNOWN_EXCHANGE_SCHEMAS: Partial<Record<string, ExchangeApiSchema>> = {
   },
 };
 
+function parseCredentialStatus(raw: unknown): ExchangeCredentialStatus {
+  const status = (raw ?? {}) as Record<string, unknown>;
+  const hasCredentials = status.has_credentials === true;
+  return {
+    has_credentials: hasCredentials,
+    // HMA's other sources (api, environment, file) are all server-wide.
+    has_own_credentials: hasCredentials && status.source === 'exchange',
+  };
+}
+
+/**
+ * Checks credentials against the API's credentials_schema before they are
+ * sent to HMA, so errors can name the offending fields without echoing values.
+ * Returns the credentials with empty fields dropped, or undefined if none.
+ */
+function validateExchangeCredentials(
+  apiName: string,
+  schema: ExchangeApiSchema,
+  credentialJson: ExchangeCredentialJson | undefined,
+): ExchangeCredentialJson | undefined {
+  const fields = schema.credentials_schema?.fields ?? [];
+  const provided = Object.entries(credentialJson ?? {}).filter(
+    ([, value]) => value != null && value !== '',
+  );
+
+  if (fields.length === 0) {
+    if (provided.length > 0) {
+      throw new HashBankUserError(
+        `Exchange API '${apiName}' does not accept credentials.`,
+      );
+    }
+    return undefined;
+  }
+
+  const allowed = new Set(fields.map((f) => f.name));
+  const unknown = provided
+    .map(([name]) => name)
+    .filter((name) => !allowed.has(name));
+  if (unknown.length > 0) {
+    throw new HashBankUserError(
+      `Unexpected credential fields for '${apiName}': ${unknown.join(', ')}.`,
+    );
+  }
+
+  const providedNames = new Set(provided.map(([name]) => name));
+  const missing = fields
+    .filter((f) => f.required && !providedNames.has(f.name))
+    .map((f) => f.name);
+  if (missing.length > 0) {
+    throw new HashBankUserError(
+      `Credentials are required for '${apiName}'. Missing: ${missing.join(', ')}.`,
+    );
+  }
+
+  return provided.length > 0 ? Object.fromEntries(provided) : undefined;
+}
+
 export class HmaService {
   private readonly hmaServiceUrl: string;
   private readonly hashBankService: HashBankService;
@@ -184,6 +285,7 @@ export class HmaService {
   constructor(
     private readonly fetchHTTP: Dependencies['fetchHTTP'],
     kyselyPg: Dependencies['KyselyPg'],
+    private readonly tracer: Dependencies['Tracer'],
   ) {
     this.hmaServiceUrl =
       process.env.HMA_SERVICE_URL ?? 'http://localhost:9876/';
@@ -201,45 +303,90 @@ export class HmaService {
     return `COOP_${orgId.toUpperCase()}_${normalizedName}`;
   }
 
+  /**
+   * The HMA name for a bank called `name`: the normalized name, or with a
+   * numeric suffix (`_2`, `_3`, ...) when that's taken. Different display
+   * names can normalize to the same HMA name ("My Bank" and "my-bank"), and a
+   * renamed exchange-backed bank keeps its original one. `currentHmaName` is
+   * the renaming bank's own name, which counts as free.
+   */
+  private async pickHmaName(
+    orgId: string,
+    name: string,
+    currentHmaName?: string,
+  ): Promise<string> {
+    const base = this.getHmaName(orgId, name);
+    for (let attempt = 1; attempt <= 50; attempt++) {
+      const candidate = attempt === 1 ? base : `${base}_${attempt}`;
+      if (candidate === currentHmaName) {
+        return candidate;
+      }
+      if (
+        !(await this.hashBankService.isHmaNameTaken(candidate)) &&
+        !(await this.hmaBankExists(candidate))
+      ) {
+        return candidate;
+      }
+    }
+    throw new Error(`No free HMA bank name for ${base}`);
+  }
+
+  private async hmaBankExists(hmaName: string): Promise<boolean> {
+    const response = await this.fetchHTTP({
+      url: `${this.hmaServiceUrl}/c/bank/${encodeURIComponent(hmaName)}`,
+      isUntrustedUrl: false,
+      method: 'get',
+      handleResponseBody: 'discard',
+    });
+    if (response.status === 404) {
+      return false;
+    }
+    if (!response.ok) {
+      throw new HmaRequestError('Failed to look up HMA bank', response.status);
+    }
+    return true;
+  }
+
   async createBank(
     orgId: string,
     name: string,
     description: string,
     enabled_ratio: number,
-    exchange?: { apiName: string; apiJson: Record<string, unknown> },
+    exchange?: {
+      apiName: string;
+      apiJson: Record<string, unknown>;
+      credentialJson?: ExchangeCredentialJson;
+    },
   ): Promise<HashBank> {
-    const hmaName = this.getHmaName(orgId, name);
+    if (await this.hashBankService.findByName(name, orgId)) {
+      throw makeMatchingBankNameExistsError({ shouldErrorSpan: false });
+    }
+    const hmaName = await this.pickHmaName(orgId, name);
 
     if (exchange) {
-      // POST /c/exchanges creates both the exchange and the bank in HMA
-      const requestBody = {
-        bank: hmaName,
-        api: exchange.apiName,
-        api_json: exchange.apiJson,
-      };
+      const credentialJson = validateExchangeCredentials(
+        exchange.apiName,
+        await this.getExchangeApiSchema(exchange.apiName),
+        exchange.credentialJson,
+      );
 
-      const response = await this.fetchHTTP({
-        url: `${this.hmaServiceUrl}/c/exchanges`,
-        method: 'post',
-        body: jsonStringify(requestBody),
-        headers: { 'Content-Type': 'application/json' },
-        handleResponseBody: 'discard',
-      });
-
-      if (!response.ok) {
-        throw new Error(
-          `Failed to create exchange in HMA: status=${response.status}`,
+      try {
+        await this.createExchange(
+          hmaName,
+          exchange.apiName,
+          exchange.apiJson,
+          credentialJson,
         );
-      }
-
-      if (enabled_ratio !== 1.0) {
-        await this.fetchHTTP({
-          url: `${this.hmaServiceUrl}/c/bank/${hmaName}`,
-          method: 'put',
-          body: jsonStringify({ enabled_ratio }),
-          headers: { 'Content-Type': 'application/json' },
-          handleResponseBody: 'discard',
-        });
+      } catch (error) {
+        // A 4xx means HMA created nothing. Deleting by name then could remove
+        // an exchange that an earlier request created under the same name.
+        const rejected =
+          error instanceof HashBankUserError ||
+          (error instanceof HmaRequestError && error.status < 500);
+        if (!rejected) {
+          await this.deleteHmaBank(hmaName, true);
+        }
+        throw error;
       }
     } else {
       const requestBody = {
@@ -249,6 +396,7 @@ export class HmaService {
 
       const response = await this.fetchHTTP({
         url: `${this.hmaServiceUrl}/c/banks`,
+        isUntrustedUrl: false,
         method: 'post',
         body: jsonStringify(requestBody),
         headers: { 'Content-Type': 'application/json' },
@@ -270,6 +418,23 @@ export class HmaService {
     }
 
     try {
+      // POST /c/exchanges has no ratio field, so it is set on the import bank.
+      if (exchange && enabled_ratio !== 1.0) {
+        const ratioResponse = await this.fetchHTTP({
+          url: `${this.hmaServiceUrl}/c/bank/${hmaName}`,
+          isUntrustedUrl: false,
+          method: 'put',
+          body: jsonStringify({ enabled_ratio }),
+          headers: { 'Content-Type': 'application/json' },
+          handleResponseBody: 'discard',
+        });
+        if (!ratioResponse.ok) {
+          throw new Error(
+            `Failed to set HMA bank enabled_ratio: status=${ratioResponse.status}`,
+          );
+        }
+      }
+
       const bank = await this.hashBankService.create({
         name,
         hma_name: hmaName,
@@ -280,20 +445,40 @@ export class HmaService {
 
       return bank;
     } catch (error) {
-      try {
-        await this.fetchHTTP({
-          url: `${this.hmaServiceUrl}/c/bank/${hmaName}`,
-          method: 'delete',
-          handleResponseBody: 'discard',
-        });
-      } catch (cleanupError) {
-        // eslint-disable-next-line no-console
-        console.error(
-          'Failed to clean up HMA bank after local creation failed:',
-          cleanupError,
+      await this.deleteHmaBank(hmaName, exchange != null);
+      throw isUniqueViolationError(error)
+        ? makeMatchingBankNameExistsError({ shouldErrorSpan: false })
+        : error;
+    }
+  }
+
+  /**
+   * Best-effort removal of a bank created during a failed createBank. Failures
+   * are recorded on the active span rather than thrown, so the caller's
+   * original error is the one surfaced.
+   */
+  private async deleteHmaBank(
+    hmaName: string,
+    isExchange: boolean,
+  ): Promise<void> {
+    try {
+      // Deleting only the bank would leave an exchange and its credentials.
+      const response = await this.fetchHTTP({
+        url: isExchange
+          ? `${this.hmaServiceUrl}/c/exchange/${encodeURIComponent(hmaName)}`
+          : `${this.hmaServiceUrl}/c/bank/${encodeURIComponent(hmaName)}`,
+        isUntrustedUrl: false,
+        method: 'delete',
+        handleResponseBody: 'discard',
+      });
+      if (!response.ok && response.status !== 404) {
+        throw new HmaRequestError(
+          `Failed to clean up HMA bank ${hmaName}`,
+          response.status,
         );
       }
-      throw error;
+    } catch (cleanupError) {
+      this.tracer.logActiveSpanFailedIfAny(cleanupError);
     }
   }
 
@@ -309,101 +494,38 @@ export class HmaService {
       throw new Error('Bank not found');
     }
 
-    // If name is being updated, we need to update the HMA bank name
-    if (updates.name && updates.name !== bank.name) {
-      const newHmaName = this.getHmaName(orgId, updates.name);
-
-      // Create new bank in HMA with new name
-      const createRequestBody = {
-        name: newHmaName,
-        enabled_ratio: (updates.enabled_ratio ?? bank.enabled_ratio).toString(),
-      };
-
-      const createResponse = await this.fetchHTTP({
-        url: `${this.hmaServiceUrl}/c/banks`,
-        method: 'post',
-        body: jsonStringify(createRequestBody),
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        handleResponseBody: 'as-json',
-      });
-
-      if (!createResponse.ok) {
-        const errorDetails = {
-          status: createResponse.status,
-          responseBody: createResponse.body,
-          requestBody: createRequestBody,
-          url: `${this.hmaServiceUrl}/c/banks`,
-          headers: createResponse.headers,
-        };
-        throw new Error(
-          `Failed to create new HMA bank: ${jsonStringify(errorDetails)}`,
-        );
-      }
-
-      // Delete old HMA bank
-      try {
-        await this.fetchHTTP({
-          url: `${this.hmaServiceUrl}/c/bank/${bank.hma_name}`,
-          method: 'delete',
-          handleResponseBody: 'discard',
-        });
-      } catch (deleteError) {
-        // eslint-disable-next-line no-console
-        console.error('Failed to delete old HMA bank:', deleteError);
-      }
-
-      // Update local bank with new name and HMA name
-      const updatedBank = await this.hashBankService.update(
-        Number(bank.id),
-        orgId,
-        {
-          name: updates.name,
-          hma_name: newHmaName,
-          description: updates.description,
-          enabled_ratio: updates.enabled_ratio,
-        },
-      );
-      return updatedBank;
-    } else if (
+    const newName =
+      updates.name != null && updates.name !== bank.name
+        ? updates.name
+        : undefined;
+    const newHmaName =
+      newName != null ? await this.renamedHmaName(bank, newName) : undefined;
+    const newRatio =
       updates.enabled_ratio !== undefined &&
       updates.enabled_ratio !== bank.enabled_ratio
-    ) {
-      // If only enabled_ratio is being updated, use PUT to update HMA service
-      const updateRequestBody = {
-        enabled_ratio: updates.enabled_ratio,
-      };
+        ? updates.enabled_ratio
+        : undefined;
 
-      const updateResponse = await this.fetchHTTP({
-        url: `${this.hmaServiceUrl}/c/bank/${bank.hma_name}`,
-        method: 'put',
-        body: jsonStringify(updateRequestBody),
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        handleResponseBody: 'as-json',
+    // PUT /c/bank renames in place, so the bank keeps its hashed content.
+    if (newHmaName != null || newRatio != null) {
+      await this.updateHmaBank(bank.hma_name, {
+        ...(newHmaName != null ? { name: newHmaName } : {}),
+        ...(newRatio != null ? { enabled_ratio: newRatio } : {}),
       });
-
-      if (!updateResponse.ok) {
-        const errorDetails = {
-          status: updateResponse.status,
-          responseBody: updateResponse.body,
-          requestBody: updateRequestBody,
-          url: `${this.hmaServiceUrl}/c/bank/${bank.hma_name}`,
-          headers: updateResponse.headers,
-        };
-        throw new Error(
-          `Failed to update HMA bank: ${jsonStringify(errorDetails)}`,
-        );
-      }
     }
 
-    // Update other fields if they weren't already updated above
     const fieldsToUpdate: {
+      name?: string;
+      hma_name?: string;
       description?: string | null;
       enabled_ratio?: number;
     } = {};
+    if (newName != null) {
+      fieldsToUpdate.name = newName;
+    }
+    if (newHmaName != null) {
+      fieldsToUpdate.hma_name = newHmaName;
+    }
     if (updates.description !== undefined) {
       fieldsToUpdate.description = updates.description;
     }
@@ -411,16 +533,75 @@ export class HmaService {
       fieldsToUpdate.enabled_ratio = updates.enabled_ratio;
     }
 
-    if (Object.keys(fieldsToUpdate).length > 0) {
-      const updatedBank = await this.hashBankService.update(
+    if (Object.keys(fieldsToUpdate).length === 0) {
+      return bank;
+    }
+
+    try {
+      return await this.hashBankService.update(
         Number(bank.id),
         orgId,
         fieldsToUpdate,
       );
-      return updatedBank;
+    } catch (error) {
+      if (newHmaName != null) {
+        // Without this, Coop's row would point at a name HMA no longer has.
+        await this.updateHmaBank(newHmaName, { name: bank.hma_name }).catch(
+          (revertError: unknown) => {
+            this.tracer.logActiveSpanFailedIfAny(revertError);
+          },
+        );
+      }
+      throw isUniqueViolationError(error)
+        ? makeMatchingBankNameExistsError({ shouldErrorSpan: false })
+        : error;
     }
+  }
 
-    return bank;
+  /**
+   * The HMA name a bank should have after being renamed to newName, or
+   * undefined if it keeps its current one. Throws if the org already has a
+   * bank called newName.
+   */
+  private async renamedHmaName(
+    bank: HashBank,
+    newName: string,
+  ): Promise<string | undefined> {
+    if (await this.hashBankService.findByName(newName, bank.org_id)) {
+      throw makeMatchingBankNameExistsError({ shouldErrorSpan: false });
+    }
+    // HMA can't rename an exchange, and Coop finds a bank's exchange by its
+    // HMA name, so exchange-backed banks keep their original one.
+    if (await this.hasExchange(bank.hma_name)) {
+      return undefined;
+    }
+    const newHmaName = await this.pickHmaName(
+      bank.org_id,
+      newName,
+      bank.hma_name,
+    );
+    return newHmaName === bank.hma_name ? undefined : newHmaName;
+  }
+
+  private async updateHmaBank(
+    hmaName: string,
+    changes: { name?: string; enabled_ratio?: number },
+  ): Promise<void> {
+    const response = await this.fetchHTTP({
+      url: `${this.hmaServiceUrl}/c/bank/${encodeURIComponent(hmaName)}`,
+      isUntrustedUrl: false,
+      method: 'put',
+      body: jsonStringify(changes),
+      headers: { 'Content-Type': 'application/json' },
+      handleResponseBody: 'discard',
+    });
+    if (!response.ok) {
+      // HMA answers 403 when the new name belongs to another bank.
+      if (response.status === 403 && changes.name != null) {
+        throw makeMatchingBankNameExistsError({ shouldErrorSpan: false });
+      }
+      throw new HmaRequestError('Failed to update HMA bank', response.status);
+    }
   }
 
   async deleteBank(orgId: string, id: string): Promise<void> {
@@ -431,24 +612,51 @@ export class HmaService {
       throw new Error('Bank not found');
     }
 
-    // Delete from HMA service
-    try {
-      const response = await this.fetchHTTP({
-        url: `${this.hmaServiceUrl}/c/bank/${bank.hma_name}`,
-        method: 'delete',
-        handleResponseBody: 'discard',
-      });
+    // DELETE /c/bank on an exchange-backed bank leaves the exchange and its
+    // credentials in HMA, so those must go through DELETE /c/exchange.
+    const url = (await this.hasExchange(bank.hma_name))
+      ? `${this.hmaServiceUrl}/c/exchange/${encodeURIComponent(bank.hma_name)}`
+      : `${this.hmaServiceUrl}/c/bank/${encodeURIComponent(bank.hma_name)}`;
 
-      if (!response.ok) {
-        throw new Error(`Failed to delete HMA bank: ${response.status}`);
-      }
-    } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error('Failed to delete HMA bank:', error);
+    const response = await this.fetchHTTP({
+      url,
+      isUntrustedUrl: false,
+      method: 'delete',
+      handleResponseBody: 'discard',
+    });
+
+    // Keep the local row on failure: it holds the only reference to the HMA
+    // name, which is needed to retry the delete.
+    if (!response.ok && response.status !== 404) {
+      throw new Error(`Failed to delete HMA bank: status=${response.status}`);
     }
 
-    // Delete local copy
     await this.hashBankService.delete(Number(bank.id), orgId);
+  }
+
+  private async hasExchange(hmaName: string): Promise<boolean> {
+    return (await this.getExchangeApiName(hmaName)) != null;
+  }
+
+  /** The exchange API type of an exchange-backed bank, or null for plain banks. */
+  private async getExchangeApiName(hmaName: string): Promise<string | null> {
+    const response = await this.fetchHTTP({
+      url: `${this.hmaServiceUrl}/c/exchange/${encodeURIComponent(hmaName)}`,
+      isUntrustedUrl: false,
+      method: 'get',
+      handleResponseBody: 'as-json',
+    });
+    if (response.status === 404) {
+      return null;
+    }
+    if (!response.ok) {
+      throw new HmaRequestError(
+        'Failed to look up HMA exchange',
+        response.status,
+      );
+    }
+    const body = response.body as unknown as { api?: unknown };
+    return typeof body.api === 'string' ? body.api : '';
   }
 
   async getBank(orgId: string, name: string): Promise<HashBank | null> {
@@ -463,28 +671,54 @@ export class HmaService {
     try {
       const response = await this.fetchHTTP({
         url: `${this.hmaServiceUrl}/c/bank/${bank.hma_name}`,
+        isUntrustedUrl: false,
         method: 'get',
         handleResponseBody: 'discard',
       });
 
-      if (response.status === 404) {
-        // Bank doesn't exist in HMA, delete local copy
-        await this.hashBankService.delete(Number(bank.id), orgId);
+      if (response.status === 404 && (await this.forgetMissingBank(bank))) {
         return null;
       }
 
       if (!response.ok) {
-        // eslint-disable-next-line no-console
-        console.error(
-          `Failed to verify bank ${bank.hma_name} in HMA service: ${response.status}`,
+        this.tracer.logActiveSpanFailedIfAny(
+          new HmaRequestError(
+            `Failed to verify bank ${bank.hma_name} in HMA`,
+            response.status,
+          ),
         );
       }
     } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error(`Network error verifying bank ${bank.hma_name}:`, error);
+      this.tracer.logActiveSpanFailedIfAny(error);
     }
 
     return bank;
+  }
+
+  /**
+   * Drops the local row for a bank HMA no longer has. A bank deleted directly
+   * in HMA can leave its exchange (and credentials) behind, and the local row
+   * holds the only reference to it, so the exchange is deleted first and the
+   * row is kept if that fails. Returns whether the row was dropped.
+   */
+  private async forgetMissingBank(bank: HashBank): Promise<boolean> {
+    const response = await this.fetchHTTP({
+      url: `${this.hmaServiceUrl}/c/exchange/${encodeURIComponent(bank.hma_name)}`,
+      isUntrustedUrl: false,
+      method: 'delete',
+      handleResponseBody: 'discard',
+    });
+    if (!response.ok && response.status !== 404) {
+      this.tracer.logActiveSpanFailedIfAny(
+        new HmaRequestError(
+          `Failed to delete leftover HMA exchange ${bank.hma_name}`,
+          response.status,
+        ),
+      );
+      return false;
+    }
+    await this.hashBankService.delete(Number(bank.id), bank.org_id);
+    return true;
   }
 
   async getBankById(orgId: string, id: number): Promise<HashBank | null> {
@@ -499,25 +733,25 @@ export class HmaService {
     try {
       const response = await this.fetchHTTP({
         url: `${this.hmaServiceUrl}/c/bank/${bank.hma_name}`,
+        isUntrustedUrl: false,
         method: 'get',
         handleResponseBody: 'discard',
       });
 
-      if (response.status === 404) {
-        // Bank doesn't exist in HMA, delete local copy
-        await this.hashBankService.delete(Number(bank.id), orgId);
+      if (response.status === 404 && (await this.forgetMissingBank(bank))) {
         return null;
       }
 
       if (!response.ok) {
-        // eslint-disable-next-line no-console
-        console.error(
-          `Failed to verify bank ${bank.hma_name} in HMA service: ${response.status}`,
+        this.tracer.logActiveSpanFailedIfAny(
+          new HmaRequestError(
+            `Failed to verify bank ${bank.hma_name} in HMA`,
+            response.status,
+          ),
         );
       }
     } catch (error) {
-      // eslint-disable-next-line no-console
-      console.error(`Network error verifying bank ${bank.hma_name}:`, error);
+      this.tracer.logActiveSpanFailedIfAny(error);
     }
 
     return bank;
@@ -534,6 +768,7 @@ export class HmaService {
           try {
             const response = await this.fetchHTTP({
               url: `${this.hmaServiceUrl}/c/bank/${bank.hma_name}`,
+              isUntrustedUrl: false,
               method: 'get',
               headers: {
                 'Content-Type': 'application/json',
@@ -541,26 +776,25 @@ export class HmaService {
               handleResponseBody: 'as-json',
             });
 
-            if (response.status === 404) {
-              // Bank doesn't exist in HMA, delete local copy
-              await this.hashBankService.delete(Number(bank.id), orgId);
+            if (
+              response.status === 404 &&
+              (await this.forgetMissingBank(bank))
+            ) {
               return null;
             }
 
             if (!response.ok) {
-              // eslint-disable-next-line no-console
-              console.error(
-                `Failed to verify bank ${bank.hma_name} in HMA service: ${response.status}`,
+              this.tracer.logActiveSpanFailedIfAny(
+                new HmaRequestError(
+                  `Failed to verify bank ${bank.hma_name} in HMA`,
+                  response.status,
+                ),
               );
             }
 
             return bank;
           } catch (error) {
-            // eslint-disable-next-line no-console
-            console.error(
-              `Network error verifying bank ${bank.hma_name}:`,
-              error,
-            );
+            this.tracer.logActiveSpanFailedIfAny(error);
             return bank;
           }
         }),
@@ -575,6 +809,7 @@ export class HmaService {
   async getExchangeApis(): Promise<ExchangeApiInfo[]> {
     const apisResponse = await this.fetchHTTP({
       url: `${this.hmaServiceUrl}/c/exchanges/apis`,
+      isUntrustedUrl: false,
       method: 'get',
       handleResponseBody: 'as-json',
     });
@@ -590,25 +825,23 @@ export class HmaService {
         try {
           const configResponse = await this.fetchHTTP({
             url: `${this.hmaServiceUrl}/c/exchanges/api/${encodeURIComponent(name)}`,
+            isUntrustedUrl: false,
             method: 'get',
             handleResponseBody: 'as-json',
           });
 
+          // has_set_authentification is deliberately not read: it only says
+          // whether a shared API-level default exists, which isn't org state.
           if (configResponse.ok) {
             const body = configResponse.body as unknown as {
               supports_authentification: boolean;
-              has_set_authentification: boolean;
             };
-            return {
-              name,
-              supports_auth: body.supports_authentification,
-              has_auth: body.has_set_authentification,
-            };
+            return { name, supports_auth: body.supports_authentification };
           }
         } catch {
           // fall through to default
         }
-        return { name, supports_auth: false, has_auth: false };
+        return { name, supports_auth: false };
       }),
     );
     return infos;
@@ -618,6 +851,7 @@ export class HmaService {
     try {
       const response = await this.fetchHTTP({
         url: `${this.hmaServiceUrl}/c/exchanges/api/${encodeURIComponent(apiName)}/schema`,
+        isUntrustedUrl: false,
         method: 'get',
         handleResponseBody: 'as-json',
       });
@@ -629,7 +863,7 @@ export class HmaService {
       // Fall through to built-in schemas
     }
 
-    const fallback = KNOWN_EXCHANGE_SCHEMAS[apiName];
+    const fallback = getOwn(KNOWN_EXCHANGE_SCHEMAS, apiName);
     if (fallback) {
       return fallback;
     }
@@ -637,46 +871,29 @@ export class HmaService {
     return { config_schema: { fields: [] }, credentials_schema: null };
   }
 
+  /**
+   * Creates the exchange and its import bank in HMA. Credentials, when given,
+   * are stored on this exchange only. Errors never include the request or
+   * response body, since either may carry credential values.
+   */
   async createExchange(
     bankName: string,
     apiType: string,
     apiJson: Record<string, unknown>,
+    credentialJson?: ExchangeCredentialJson,
   ): Promise<void> {
+    const hasCredentials =
+      credentialJson != null && Object.keys(credentialJson).length > 0;
     const requestBody = {
       bank: bankName,
       api: apiType,
       api_json: apiJson,
+      ...(hasCredentials ? { credential_json: credentialJson } : {}),
     };
 
     const response = await this.fetchHTTP({
       url: `${this.hmaServiceUrl}/c/exchanges`,
-      method: 'post',
-      body: jsonStringify(requestBody),
-      headers: { 'Content-Type': 'application/json' },
-      handleResponseBody: 'as-json',
-    });
-
-    if (!response.ok) {
-      const errorDetails = {
-        status: response.status,
-        responseBody: response.body,
-        requestBody,
-        url: `${this.hmaServiceUrl}/c/exchanges`,
-      };
-      throw new Error(
-        `Failed to create exchange: ${jsonStringify(errorDetails)}`,
-      );
-    }
-  }
-
-  async setExchangeCredentials(
-    apiName: string,
-    credentialJson: Record<string, unknown>,
-  ): Promise<void> {
-    const requestBody = { credential_json: credentialJson };
-
-    const response = await this.fetchHTTP({
-      url: `${this.hmaServiceUrl}/c/exchanges/api/${encodeURIComponent(apiName)}`,
+      isUntrustedUrl: false,
       method: 'post',
       body: jsonStringify(requestBody),
       headers: { 'Content-Type': 'application/json' },
@@ -684,10 +901,82 @@ export class HmaService {
     });
 
     if (!response.ok) {
-      throw new Error(
-        `Failed to set exchange credentials for '${apiName}': status=${response.status}`,
+      // HMA's 400 can come from api_json or credential_json, and its message
+      // isn't passed through in case it ever quotes a value.
+      if (response.status === 400) {
+        throw new HashBankUserError(
+          `The exchange rejected the configuration${hasCredentials ? ' or credentials' : ''} for '${apiType}'. Check the submitted fields.`,
+        );
+      }
+      throw new HmaRequestError(
+        `Failed to create exchange in HMA for '${apiType}'`,
+        response.status,
       );
     }
+  }
+
+  /**
+   * Sets or replaces the credentials of a single exchange. Only call this
+   * after checking that hmaName belongs to the requesting org.
+   */
+  private async setExchangeCredentials(
+    hmaName: string,
+    credentialJson: ExchangeCredentialJson,
+  ): Promise<ExchangeCredentialStatus> {
+    const response = await this.fetchHTTP({
+      url: `${this.hmaServiceUrl}/c/exchange/${encodeURIComponent(hmaName)}/credentials`,
+      isUntrustedUrl: false,
+      method: 'post',
+      body: jsonStringify({ credential_json: credentialJson }),
+      headers: { 'Content-Type': 'application/json' },
+      handleResponseBody: 'as-json',
+    });
+
+    if (!response.ok) {
+      if (response.status === 400) {
+        throw new HashBankUserError(
+          `The exchange rejected the credentials. Check the values for: ${Object.keys(credentialJson).join(', ')}.`,
+        );
+      }
+      if (response.status === 404) {
+        throw new HashBankUserError(
+          'This bank is not connected to an exchange.',
+        );
+      }
+      throw new HmaRequestError(
+        'Failed to set exchange credentials',
+        response.status,
+      );
+    }
+
+    return parseCredentialStatus(response.body);
+  }
+
+  async setBankExchangeCredentials(
+    orgId: string,
+    bankId: number,
+    credentialJson: ExchangeCredentialJson,
+  ): Promise<ExchangeCredentialStatus> {
+    const bank = await this.hashBankService.findById(bankId, orgId);
+    if (!bank) {
+      throw new HashBankUserError('Hash bank not found.');
+    }
+
+    const apiName = await this.getExchangeApiName(bank.hma_name);
+    if (apiName == null) {
+      throw new HashBankUserError('This bank is not connected to an exchange.');
+    }
+
+    const validated = validateExchangeCredentials(
+      apiName,
+      await this.getExchangeApiSchema(apiName),
+      credentialJson,
+    );
+    // HMA treats {} as "clear", so an empty submission must not reach it.
+    if (validated == null) {
+      throw new HashBankUserError('Enter at least one credential value.');
+    }
+    return this.setExchangeCredentials(bank.hma_name, validated);
   }
 
   async getExchangeForBank(hmaName: string): Promise<ExchangeInfo | null> {
@@ -695,6 +984,7 @@ export class HmaService {
     try {
       response = await this.fetchHTTP({
         url: `${this.hmaServiceUrl}/c/exchange/${encodeURIComponent(hmaName)}`,
+        isUntrustedUrl: false,
         method: 'get',
         handleResponseBody: 'as-json',
       });
@@ -703,6 +993,7 @@ export class HmaService {
         api: '',
         enabled: false,
         has_auth: false,
+        has_own_credentials: false,
         error: `Unable to reach HMA service: ${err instanceof Error ? err.message : String(err)}`,
       };
     }
@@ -716,39 +1007,25 @@ export class HmaService {
         api: '',
         enabled: false,
         has_auth: false,
+        has_own_credentials: false,
         error: `Failed to fetch exchange info from HMA (status ${response.status})`,
       };
     }
 
     const body = response.body as unknown as Record<string, unknown>;
-    const apiName = String(body.api ?? '');
-
-    let hasAuth = false;
-    try {
-      const apiResponse = await this.fetchHTTP({
-        url: `${this.hmaServiceUrl}/c/exchanges/api/${encodeURIComponent(apiName)}`,
-        method: 'get',
-        handleResponseBody: 'as-json',
-      });
-      if (apiResponse.ok) {
-        const apiBody = apiResponse.body as unknown as {
-          has_set_authentification: boolean;
-        };
-        hasAuth = apiBody.has_set_authentification;
-      }
-    } catch {
-      // Non-critical: can't determine auth status
-    }
+    const credentialStatus = parseCredentialStatus(body.credential_status);
 
     const info: ExchangeInfo = {
-      api: apiName,
+      api: String(body.api ?? ''),
       enabled: Boolean(body.enabled),
-      has_auth: hasAuth,
+      has_auth: credentialStatus.has_credentials,
+      has_own_credentials: credentialStatus.has_own_credentials,
     };
 
     try {
       const statusResponse = await this.fetchHTTP({
         url: `${this.hmaServiceUrl}/c/exchange/${encodeURIComponent(hmaName)}/status`,
+        isUntrustedUrl: false,
         method: 'get',
         handleResponseBody: 'as-json',
       });
@@ -777,9 +1054,65 @@ export class HmaService {
     return info;
   }
 
+  /**
+   * Whether this deployment's HMA computes CLIP embeddings, as declared by the
+   * operator with HMA_CLIP_ENABLED. See docs/integrations/hma-clip.md.
+   */
+  isClipEnabled(): boolean {
+    return process.env.HMA_CLIP_ENABLED === 'true';
+  }
+
+  /**
+   * Finds how close a CLIP embedding is to the images in the given banks.
+   * Returns the closest cosine distance (0 is identical) and the banks that
+   * had a match. Only matches within cosine distance 0.10 count, whatever
+   * cutoff HMA is configured with, so a distance is only ever reported for
+   * images that are close enough. Matches without a usable distance are
+   * ignored, since they cannot be scored.
+   * @param hmaBankIds HMA names of the banks to look in
+   * @param embedding The hex clip_float embedding of the image
+   */
+  async findClosestClipMatch(
+    hmaBankIds: string[],
+    embedding: string,
+  ): Promise<{
+    matchedBanks: string[];
+    closestDistance: number | undefined;
+  }> {
+    if (hmaBankIds.length === 0) {
+      return { matchedBanks: [], closestDistance: undefined };
+    }
+    const matches = await this.lookupContent({
+      signal: embedding,
+      signalType: 'clip_float',
+      hmaBankIds,
+    });
+
+    const matchedBanks: string[] = [];
+    let closestDistance: number | undefined;
+    for (const bankId of hmaBankIds) {
+      const bankMatches = getOwn(matches, bankId);
+      const distances = Array.isArray(bankMatches)
+        ? bankMatches
+            .map((match) => parseDistance(match.distance))
+            .filter(
+              (distance): distance is number =>
+                distance !== undefined && distance <= CLIP_MAX_DISTANCE,
+            )
+        : [];
+      if (distances.length > 0) {
+        matchedBanks.push(bankId);
+        closestDistance = Math.min(closestDistance ?? Infinity, ...distances);
+      }
+    }
+
+    return { matchedBanks, closestDistance };
+  }
+
   async hashContentFromUrl(url: string): Promise<Record<string, string>> {
     const response = await this.fetchHTTP({
       url: `${this.hmaServiceUrl}/h/hash?url=${encodeURIComponent(url)}`,
+      isUntrustedUrl: false,
       method: 'get',
       handleResponseBody: 'as-json',
     });
@@ -828,6 +1161,7 @@ export class HmaService {
 
       response = await this.fetchHTTP({
         url: `${this.hmaServiceUrl}/c/bank/${bankName}/content?${params.toString()}`,
+        isUntrustedUrl: false,
         method: 'post',
         handleResponseBody: 'as-json',
       });
@@ -840,17 +1174,15 @@ export class HmaService {
       const formData = new FormData();
       formData.append(contentType, file);
 
+      // HMA reads one `metadata` form field holding a JSON object with exactly
+      // these keys, and rejects any other key with a 400.
       if (metadata) {
-        if (metadata.content_id)
-          formData.append('content_id', metadata.content_id);
-        if (metadata.content_uri)
-          formData.append('content_uri', metadata.content_uri);
-        if (metadata.json)
-          formData.append('metadata', jsonStringify(metadata.json));
+        formData.append('metadata', jsonStringify(metadata));
       }
 
       response = await this.fetchHTTP({
         url: `${this.hmaServiceUrl}/c/bank/${bankName}/content`,
+        isUntrustedUrl: false,
         method: 'post',
         // Don't set Content-Type explicitly: undici needs to add the multipart
         // boundary parameter itself when serializing the FormData.
@@ -871,17 +1203,21 @@ export class HmaService {
     contentType?: ContentType;
     signalType?: string;
     signal?: string;
+    hmaBankIds?: string[];
   }): Promise<LookupResponse> {
-    const { url, contentType, signalType, signal } = options;
+    const { url, contentType, signalType, signal, hmaBankIds } = options;
 
     const params = new URLSearchParams();
     if (url) params.append('url', url);
     if (contentType) params.append('content_type', contentType);
     if (signalType) params.append('signal_type', signalType);
     if (signal) params.append('signal', signal);
+    // Restricts the search to these banks, so HMA does not search other orgs'.
+    if (hmaBankIds?.length) params.append('banks', hmaBankIds.join(','));
 
     const response = await this.fetchHTTP({
       url: `${this.hmaServiceUrl}/m/lookup?${params.toString()}`,
+      isUntrustedUrl: false,
       method: 'get',
       handleResponseBody: 'as-json',
     });
@@ -915,7 +1251,7 @@ export class HmaService {
 
     // Check which banks have matches
     hmaBankIds.forEach((bankId) => {
-      const bankMatches = matches[bankId];
+      const bankMatches = getOwn(matches, bankId);
       if (bankMatches && bankMatches.length > 0) {
         // TODO: Implement some configuration for the distance threshold
         matchedBanks.push(bankId);
@@ -950,4 +1286,4 @@ export class HmaService {
   }
 }
 
-export default inject(['fetchHTTP', 'KyselyPg'], HmaService);
+export default inject(['fetchHTTP', 'KyselyPg', 'Tracer'], HmaService);

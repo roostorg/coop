@@ -1,8 +1,9 @@
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/coop-ui/Tooltip';
 import { gql } from '@apollo/client';
 import { PlayCircle } from 'lucide-react';
 import { MouseEvent, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 
 import CopyTextComponent from '../../../components/common/CopyTextComponent';
 import FullScreenLoading from '../../../components/common/FullScreenLoading';
@@ -11,7 +12,11 @@ import CoopModal from '../components/CoopModal';
 import DashboardHeader from '../components/DashboardHeader';
 import EmptyDashboard from '../components/EmptyDashboard';
 import RowMutations from '../components/RowMutations';
-import { ColumnProps, DefaultColumnFilter } from '../components/table/filters';
+import {
+  ColumnProps,
+  DefaultColumnFilter,
+  SelectColumnFilter,
+} from '../components/table/filters';
 import { stringSort, userPenaltySeveritySort } from '../components/table/sort';
 import Table from '../components/table/Table';
 
@@ -39,6 +44,12 @@ gql`
           description
           penalty
           applyUserStrikes
+          itemTypes {
+            ... on ItemTypeBase {
+              id
+              name
+            }
+          }
         }
         ... on CustomAction {
           parameters {
@@ -91,7 +102,7 @@ export default function ActionsDashboard() {
   useMemo(
     () =>
       setCanEditActions(
-        userHasPermissions(permissions, [GQLUserPermission.ManageOrg]),
+        userHasPermissions(permissions, [GQLUserPermission.MutateLiveRules]),
       ),
     [permissions],
   );
@@ -135,14 +146,14 @@ export default function ActionsDashboard() {
         canEdit={canEditActions && isMutable}
         editDisabledTooltipTitle={
           !canEditActions
-            ? "To edit Actions, ask your organization's admin to upgrade your role to Admin."
+            ? "To edit Actions, ask your organization's admin to upgrade your role to Rules Manager or Admin."
             : 'This action is provided by default and cannot be edited.'
         }
         onEdit={(event: MouseEvent) => editAction(id, event)}
         canDelete={canEditActions && isMutable}
         deleteDisabledTooltipTitle={
           !canEditActions
-            ? "To delete Actions, ask your organization's admin to upgrade your role to Admin."
+            ? "To delete Actions, ask your organization's admin to upgrade your role to Rules Manager or Admin."
             : 'This action is provided by default and cannot be deleted.'
         }
         onDelete={(event: MouseEvent) => showModal(id, event)}
@@ -177,6 +188,20 @@ export default function ActionsDashboard() {
         },
         filterFn: 'text' as const,
         sortFn: stringSort,
+      },
+      {
+        header: 'Item types',
+        accessorKey: 'itemTypes',
+        meta: {
+          filter: (props: ColumnProps) =>
+            SelectColumnFilter({
+              columnProps: props,
+              accessor: 'itemTypes',
+              placeholder: 'Select item types',
+            }),
+        },
+        filterFn: 'includes' as const,
+        enableSorting: false,
       },
       {
         header: 'Penalty',
@@ -227,16 +252,29 @@ export default function ActionsDashboard() {
           return a.name.localeCompare(b.name);
         })
         .map((values) => {
+          const itemTypes = values.itemTypes.map((itemType) => itemType.name);
           return {
             name: <div className="font-bold">{values.name}</div>,
             description: values.description,
+            itemTypes: (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <div className="w-48 truncate" tabIndex={0}>
+                    {itemTypes.join(', ')}
+                  </div>
+                </TooltipTrigger>
+                <TooltipContent side="top" className="max-w-sm">
+                  {itemTypes.join(', ')}
+                </TooltipContent>
+              </Tooltip>
+            ),
             penalty: titleCaseEnumString(values.penalty),
             id: <CopyTextComponent value={values.id} />,
             mutations: mutations(
               values.id,
               values.__typename === 'CustomAction',
             ),
-            values,
+            values: { ...values, itemTypes },
           };
         });
     },
@@ -293,7 +331,7 @@ export default function ActionsDashboard() {
       title="Create Action"
       destination="form"
       disabled={!canEditActions}
-      disabledTooltipTitle="To create Actions, ask your organization's admin to upgrade your role to Admin."
+      disabledTooltipTitle="To create Actions, ask your organization's admin to upgrade your role to Rules Manager or Admin."
       disabledTooltipPlacement="bottomRight"
     />
   );

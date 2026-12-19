@@ -9,7 +9,7 @@ import {
 } from '../../services/moderationConfigService/index.js';
 import { filterDecisionsToFailedSubmissions } from '../../services/ncmecService/index.js';
 import { UserPermission } from '../../services/userManagementService/index.js';
-import { __throw } from '../../utils/misc.js';
+import { __throw, getOwn, setOwn } from '../../utils/misc.js';
 import { isValidUrl } from '../../utils/url.js';
 import {
   type GQLIntegrationConfig,
@@ -20,6 +20,11 @@ import {
   type GQLQueryResolvers,
 } from '../generated.js';
 import { type Context } from '../resolvers.js';
+import {
+  hasPermission,
+  requireChildSafetyPermission,
+  requirePermission,
+} from '../utils/authorization.js';
 import {
   forbiddenError,
   unauthenticatedError,
@@ -49,7 +54,7 @@ const typeDefs = /* GraphQL */ `
     banks: MatchingBanks
     policies: [Policy!]!
     mrtQueues: [ManualReviewQueue!]!
-    apiKey: String!
+    apiKey: String! @deprecated(reason: "Use Query.apiKeys instead.")
     publicSigningKey: String!
     integrationConfigs: [IntegrationConfig!]!
     hasReportingRulesEnabled: Boolean!
@@ -83,12 +88,12 @@ const typeDefs = /* GraphQL */ `
     defaultInterfacePreferences: UserInterfacePreferences!
     userStrikeThresholds: [UserStrikeThreshold!]!
     userStrikeTTL: Int!
-    isDemoOrg: Boolean!
     samlEnabled: Boolean!
     ssoUrl: String
     ssoCert: String
     ignoreCallbackUrl: String
     hasPartialItemsEndpoint: Boolean!
+    jobPriorityWeights: [JobPriorityWeight!]!
     partialItemsEndpoint: String
     partialItemsRequestHeaders: JSONObject
   }
@@ -206,10 +211,16 @@ const Query: GQLQueryResolvers = {
     }
     const settings =
       await context.services.OrgSettingsService.getAppealSettings(user.orgId);
+    // Headers and body can hold credentials for the appeals endpoint.
+    const canManageOrg = hasPermission(user, UserPermission.MANAGE_ORG);
     return {
       appealsCallbackUrl: settings.appealCallbackUrl ?? null,
-      appealsCallbackHeaders: settings.appealCallbackHeaders ?? null,
-      appealsCallbackBody: settings.appealCallbackBody ?? null,
+      appealsCallbackHeaders: canManageOrg
+        ? (settings.appealCallbackHeaders ?? null)
+        : null,
+      appealsCallbackBody: canManageOrg
+        ? (settings.appealCallbackBody ?? null)
+        : null,
     };
   },
 };
@@ -290,14 +301,12 @@ async function validateUserStrikeThresholdActionParameters(
     // checks run even for actions the client omitted from `actionParameters`.
     for (const actionId of t.actions) {
       const spec = specByActionId.get(actionId) ?? [];
-      const rawValues = Object.prototype.hasOwnProperty.call(raw, actionId)
-        ? raw[actionId]
-        : undefined;
+      const rawValues = getOwn(raw, actionId);
       const values = validateActionParameterValues(spec, rawValues);
       if (Object.keys(values).length > 0) {
         // Validated values are JSON by construction (the validator only emits
         // coerced primitives/arrays).
-        validated[actionId] = values as JsonValue;
+        setOwn(validated, actionId, values as JsonValue);
       }
     }
     return {
@@ -400,11 +409,13 @@ const Org: GQLOrgResolvers = {
     if (!user || user.orgId !== org.id) {
       throw unauthenticatedError('User required');
     }
-    return context.services.ManualReviewToolService.getAllQueuesForOrgAndDangerouslyBypassPermissioning(
-      {
+    return context.services.ManualReviewToolService.getReviewableQueuesForUser({
+      invoker: {
+        userId: user.id,
+        permissions: user.getPermissions(),
         orgId: user.orgId,
       },
-    );
+    });
   },
   async apiKey(org, _, context) {
     const user = context.getUser();
@@ -549,6 +560,7 @@ const Org: GQLOrgResolvers = {
     if (!user || user.orgId !== org.id) {
       throw unauthenticatedError('User required.');
     }
+    requireChildSafetyPermission(user);
     const reports = await context.services.NcmecService.getNcmecReports({
       orgId: user.orgId,
       reviewerId: user.id,
@@ -719,9 +731,6 @@ const Org: GQLOrgResolvers = {
       mrtChartConfigurations: [],
     };
   },
-  async isDemoOrg(org, _, context) {
-    return context.services.OrgSettingsService.isDemoOrg(org.id);
-  },
   async samlEnabled(org, _, context) {
     const user = context.getUser();
     if (user == null || user.orgId !== org.id) {
@@ -806,6 +815,25 @@ const Org: GQLOrgResolvers = {
 
     return partialItemsEndpoint != null;
   },
+  async jobPriorityWeights(org, _, context) {
+    const user = context.getUser();
+    if (user == null || user.orgId !== org.id) {
+      throw unauthenticatedError('Authenticated user required');
+    }
+    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
+      throw forbiddenError(
+        'User does not have permission to view org settings',
+      );
+    }
+    const weightsMap =
+      await context.services.ManualReviewToolService.getJobPriorityWeights({
+        orgId: org.id,
+      });
+    return Array.from(weightsMap, ([property, weight]) => ({
+      property,
+      weight,
+    }));
+  },
   async partialItemsEndpoint(org, _, context) {
     const user = context.getUser();
     if (user == null || user.orgId !== org.id) {
@@ -871,10 +899,10 @@ const MatchingBanks: GQLMatchingBanksResolvers = {
 
 const Mutation: GQLMutationResolvers = {
   async updateAppealSettings(_, { input }, context) {
-    const user = context.getUser();
-    if (!user || !user.orgId) {
-      throw unauthenticatedError('User required.');
-    }
+    const user = requirePermission(
+      context.getUser(),
+      UserPermission.MANAGE_ORG,
+    );
     const settings =
       await context.services.OrgSettingsService.updateAppealSettings({
         orgId: user.orgId,
@@ -905,10 +933,10 @@ const Mutation: GQLMutationResolvers = {
   },
 
   async setAllUserStrikeThresholds(_, params, context) {
-    const user = context.getUser();
-    if (!user) {
-      throw unauthenticatedError('User required.');
-    }
+    const user = requirePermission(
+      context.getUser(),
+      UserPermission.MANAGE_ORG,
+    );
 
     const thresholds = await validateUserStrikeThresholdActionParameters(
       context,
@@ -924,10 +952,10 @@ const Mutation: GQLMutationResolvers = {
   },
 
   async updateUserStrikeTTL(_, { input }, context) {
-    const user = context.getUser();
-    if (!user) {
-      throw unauthenticatedError('User required.');
-    }
+    const user = requirePermission(
+      context.getUser(),
+      UserPermission.MANAGE_ORG,
+    );
     await context.services.OrgSettingsService.updateUserStrikeTTL({
       orgId: user.orgId,
       ttlDays: input.ttlDays,

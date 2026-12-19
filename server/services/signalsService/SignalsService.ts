@@ -1,6 +1,7 @@
 import { type ReadonlyDeep, type Simplify } from 'type-fest';
 
-import { inject, type Dependencies } from '../../iocContainer/index.js';
+import { type Dependencies } from '../../iocContainer/index.js';
+import { inject } from '../../iocContainer/utils.js';
 import { type ConsumerDirectives } from '../../lib/cache/index.js';
 import { jsonStringify } from '../../utils/encoding.js';
 import { CoopError, ErrorType, makeNotFoundError } from '../../utils/errors.js';
@@ -43,6 +44,7 @@ const publicSignalProps = [
   'getCost',
   'integration',
   'allowedInAutomatedRules',
+  'contextNeeds',
 ] as const;
 
 /**
@@ -183,10 +185,10 @@ export class SignalsService {
     externalOnly?: boolean;
     directives?: ConsumerDirectives;
   }): Promise<Signal[]> {
-    const { orgId, externalOnly = true } = opts;
+    const { externalOnly = true } = opts;
 
     const allSignals = Object.values(this.signalsByType).filter((signal) =>
-      isSignalEnabledForOrg(signal.id, orgId),
+      isSignalSelectable(signal.id),
     );
 
     const finalSignals = externalOnly
@@ -356,6 +358,7 @@ export class SignalsService {
       getCost: it.getCost,
       integration: it.integration,
       allowedInAutomatedRules: it.allowedInAutomatedRules,
+      contextNeeds: it.contextNeeds,
     } satisfies Signal as Signal;
   }
 }
@@ -384,13 +387,11 @@ function makeSignalNotFoundError(it: SignalReference) {
   });
 }
 
-function isSignalEnabledForOrg(signalId: SignalId, orgId: string) {
-  if (signalId.type === 'AGGREGATION') {
-    return [
-      'e7c89ce7729' /* Local Test Example */,
-      '53d45130ba1' /* Prod ML Test */,
-    ].includes(orgId);
-  }
-
-  return true;
+/**
+ * AGGREGATION is left out because the rule form can't build its aggregation
+ * clause yet (see `AggregationSignalArgs` in the client's RuleFormUtils.ts).
+ * Rules that already use it still run.
+ */
+export function isSignalSelectable(signalId: SignalId) {
+  return signalId.type !== 'AGGREGATION';
 }

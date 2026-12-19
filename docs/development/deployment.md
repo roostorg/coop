@@ -3,7 +3,7 @@
 Get Coop running on your own infrastructure. You may also be interested in the [Docker images](docker.md) and [architecture information](architecture.md).
 
 > [!IMPORTANT]
-> When you run migrations, we create a sample org which contains users with default passwords. Make sure you clean up in a production environment.
+> Use `--env prod` for production migrations. This initializes required operational data without loading staging sample data.
 
 ## Self-hosting checklist
 
@@ -19,13 +19,24 @@ At minimum, a production deployment should provide:
 
 - Scylla connectivity for item submission history.
 
-- Session and token secrets such as `SESSION_SECRET` and `GRAPHQL_OPAQUE_SCALAR_SECRET`.
+- Session secret (`SESSION_SECRET`) and other secrets.
 
 - A public UI origin such as `UI_URL` / `VITE_UI_URL` so generated links and browser-facing flows point at the correct host.
 
 - Email sender addresses that match your deployment.
 
 You will usually also want to review the pool, timeout, TLS, and keepalive settings in `server/.env.example` before going live, since the defaults are tuned for local development rather than a long-running production environment.
+
+#### Postgres TLS
+
+`DATABASE_SSL=true` (server and worker) and `API_SERVER_DATABASE_SSL=true` (migrations) turn on TLS to Postgres. By default Coop checks that the server's certificate chains to a trusted CA and matches the host name, including `DATABASE_READ_ONLY_HOST` for the read replica.
+
+- If your provider signs certificates with its own CA, as most managed Postgres services do, download its CA bundle, make it available in the server, worker and migrations containers, and set `DATABASE_SSL_CA` and `API_SERVER_DATABASE_SSL_CA` to its path. The bundle replaces Node's default CA store, so it must cover the primary and the read replica. Without it, connections fail with errors such as `UNABLE_TO_VERIFY_LEAF_SIGNATURE` or `SELF_SIGNED_CERT_IN_CHAIN`.
+- If the certificate doesn't name the host you connect to, set `DATABASE_SSL_MODE=verify-ca` and `API_SERVER_DATABASE_SSL_MODE=verify-ca` to check the certificate against the CA bundle but not the host name. `verify-ca` requires the CA bundle settings.
+- To connect without checking the certificate, for example while you get your provider's CA bundle, set `DATABASE_SSL_MODE=require` and `API_SERVER_DATABASE_SSL_MODE=require`. The connection is still encrypted but not protected against an attacker who can intercept it, so use them only as a temporary fallback. Certificate errors in the logs name these settings and link to this section.
+- `DATABASE_SSL` and `API_SERVER_DATABASE_SSL` accept `true`, `1` or `yes` to turn TLS on and `false`, `0`, `no` or an empty value to leave it off; any other value is an error. Setting a mode or CA bundle without turning TLS on is also an error, so a typo can't silently disable TLS.
+- The migrations container reads `API_SERVER_DATABASE_SSL_CA` for every `db:update`, including ClickHouse and Scylla migrations, so mount the CA bundle there whenever it's set.
+- HMA connects to Postgres through libpq and doesn't read these settings. To verify its connection, set `PGSSLMODE=verify-full` and `PGSSLROOTCERT` to the CA bundle path in the HMA container's environment.
 
 ### Optional and deployment-specific configuration
 
@@ -39,11 +50,13 @@ Many other settings are only required if you are enabling specific features or c
 
 - Third-party integration keys in `server/.env.example` are generally optional unless you are enabling the corresponding integration.
 
+- Tracing and metrics are optional. The published server and worker images don't load the OpenTelemetry SDK, so they export nothing by default. See [Observability](observability.md#deployments).
+
 ### Before going live
 
 After the first successful migration and bootstrap:
 
-1. Remove or secure the sample org and any users created with default passwords.
+1. If you loaded staging sample data, remove or secure its sample org and default-password users.
 
 2. Confirm the production hostname and email settings are correct.
 
@@ -113,6 +126,33 @@ After the iframe loads, and whenever a reviewer changes their overlay settings, 
 ```
 
 `blur` ranges from `0` (none) to `6` (strongest); `grayscale` and `sepia` are simple on/off filters. Your proxy's page should listen for this message and apply the requested effects to the content it's displaying.
+
+## Manual-review telemetry
+
+The existing OpenTelemetry meter emits `coop-api.manual_review.events.counter`
+for successful enqueue calls, claims, stored skips/decisions and content-resolution
+outcomes. Attributes are `event`, `queue_id`, plus `item_type_id` when known;
+decisions also include `decision_type`, `automatic` and `decision_source`.
+`decision_source` is `direct`, `sweep` (including swept automatic closures), or
+`automatic_close` for non-sweep automatic closures. `automatic` remains true only
+for decisions containing `AUTOMATIC_CLOSE`; swept `IGNORE` and `SAME_ACTION`
+decisions remain false. Enqueue calls include
+BullMQ-deduplicated adds and are not unique-job counts.
+
+`coop-api.manual_review.duration_ms.histogram` records `phase=total_to_decision`
+and human `claim_elapsed` using existing timestamps, with queue/item/decision
+attributes. Claim elapsed includes idle time; swept/automatic decisions omit it.
+Missing/invalid timestamps emit `timing_unavailable_<phase>` instead of zero.
+The counter declares unit `1` and the duration histogram declares unit `ms`.
+Caller attributes cannot override `event` or `phase`. Recording failures log a
+payload-free warning at most once per minute per meter instance; successful
+recording does not log and does not acknowledge exporter delivery.
+
+No polling or extra storage reads are added. Continuous backlog/oldest age is not
+collected. Metrics are best-effort, not an audit ledger, completed enforcement or
+proof of viewing. Exporter failures cannot fail reviews. Configure cardinality
+and privacy in the deployment provider; no reviewer/content IDs, URLs or free-text
+reasons are emitted. Do not average per-host histogram percentiles.
 
 ## Historical reference
 

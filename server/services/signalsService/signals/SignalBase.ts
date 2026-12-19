@@ -1,6 +1,8 @@
 import {
   type ScalarType,
   type ScalarTypeRuntimeType,
+  type SignalContextNeeds,
+  type SignalEvaluationContext,
   type SignalSubcategory,
   type TaggedScalar,
 } from '@roostorg/coop-types';
@@ -49,6 +51,11 @@ export interface ImageValue {
   hashes?: {
     pdq?: string;
   };
+  // CLIP embeddings, kept apart from `hashes` because everything in `hashes`
+  // is treated as an exact-match file hash and forwarded to NCMEC reports.
+  embeddings?: {
+    clip_float?: string;
+  };
   // Matched hash banks populated during rule execution
   matchedBanks?: string[];
 }
@@ -88,6 +95,8 @@ export type SignalInput<
   // TODO: figure out a better, generalized way to capture signals' required params.
   contextId?: string;
   contentType?: string;
+  // Name of the content field being scored; set only with `context`.
+  inputFieldName?: string;
   args?: ReadonlyDeep<
     Type extends SignalType ? SignalArgsByType[Type] : unknown
   >;
@@ -95,6 +104,9 @@ export type SignalInput<
   runtimeArgs?: ReadonlyDeep<
     Type extends SignalType ? RuntimeSignalArgsByType[Type] : unknown
   >;
+
+  // Only set when the signal or its integration's org settings need context.
+  context?: SignalEvaluationContext;
 };
 
 // The result of running a signal can be:
@@ -292,6 +304,15 @@ export default abstract class SignalBase<
    * Default: true (most signals can be used in automated rules)
    */
   abstract get allowedInAutomatedRules(): boolean;
+
+  /**
+   * Context expansions (full item, parent, thread) that should
+   * be loaded and passed to run() as `input.context`. Undefined means the
+   * signal receives no context, which is the default for all signals.
+   */
+  get contextNeeds(): SignalContextNeeds | undefined {
+    return undefined;
+  }
 }
 
 export { SignalBase };

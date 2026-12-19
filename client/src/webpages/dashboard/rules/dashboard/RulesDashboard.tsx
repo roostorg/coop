@@ -13,7 +13,7 @@ import lowerCase from 'lodash/lowerCase';
 import { Scale, Star } from 'lucide-react';
 import { MouseEvent, useCallback, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 
 import FullScreenLoading from '../../../../components/common/FullScreenLoading';
 import CoopButton from '../../components/CoopButton';
@@ -71,6 +71,7 @@ const RULE_FIELDS_FRAGMENT = gql`
     createdAt
     updatedAt
     status
+    statusIfUnexpired
     policies {
       name
     }
@@ -264,7 +265,7 @@ export default function RulesDashboard() {
           onDelete={(event: MouseEvent) => showDeleteModal(id, event)}
           canDelete={
             (canEditNonLiveRules &&
-              rules?.find((it) => it.id === id)?.status !==
+              rules?.find((it) => it.id === id)?.statusIfUnexpired !==
                 GQLRuleStatus.Live) ||
             canEditLiveRules
           }

@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const security = require('eslint-plugin-security');
 
 /******************************************************************************
  * If you need to write one of these selectors, use
@@ -285,6 +286,7 @@ const correctnessRules = {
         '**/test/**',
         '**/e2e/**',
         '**/*.{spec,test}.{ts,tsx,js}',
+        '**/vitest*.config.ts',
         '.storybook/**',
         '**/*.stories.tsx',
         '**/bin/**',
@@ -381,9 +383,12 @@ const replacedByTSRules = {
 };
 
 module.exports = {
-  extends: ['plugin:security/recommended'],
+  extends: ['plugin:security/recommended-legacy'],
   parser: '@typescript-eslint/parser',
   parserOptions: {
+    // tsconfig.json alone: it owns every file, so nothing falls outside a
+    // project. Adding tsconfig.build.json would only duplicate production files
+    // across two programs.
     project: './tsconfig.json',
     sourceType: 'module',
     tsconfigRootDir: __dirname,
@@ -392,7 +397,7 @@ module.exports = {
     '*.d.ts',
     '.eslintrc.cjs',
     '.eslintformat.js',
-    'transpiled/',
+    'build/',
     'coverage/',
   ],
   plugins: [
@@ -405,8 +410,9 @@ module.exports = {
     'switch-statement',
   ],
   rules: {
-    // Disable overly-naggy/inappropriate rules from the configs we extend.
-    'security/detect-object-injection': ['off'],
+    ...Object.fromEntries(
+      Object.keys(security.rules).map((name) => [`security/${name}`, 'error']),
+    ),
 
     ...correctnessRules,
     'no-restricted-syntax': ['error', ...restrictedSyntax],
@@ -677,6 +683,8 @@ module.exports = {
     {
       files: ['test/**/*.ts', 'e2e/**/*.ts', './**/*.{spec,test}.ts'],
       rules: {
+        // Test fixtures and parameterized assertions use dynamic keys.
+        'security/detect-object-injection': 'off',
         // Match prior test-only mutation policy: allow `this`, class internals,
         // and `process.env.*`; production code is not in this override.
         'functional/immutable-data': [
@@ -699,6 +707,48 @@ module.exports = {
         '@typescript-eslint/consistent-type-imports': [
           'error',
           { prefer: 'type-imports', disallowTypeAnnotations: false },
+        ],
+      },
+    },
+    {
+      // Production code must not import test-only code.
+      //
+      // tsconfig.build.json's `exclude` cannot enforce this by itself:
+      // excluding a path only stops it being a compilation *root*, never stops
+      // it being pulled into the program through an import edge.
+      //
+      // `excludedFiles` mirrors the test patterns in tsconfig.build.json's
+      // `exclude`. Keep the two in step.
+      files: ['./**/*.ts'],
+      excludedFiles: [
+        '**/*.test.ts',
+        '**/*.spec.ts',
+        '**/__tests__/**/*.ts',
+        'test/**/*.ts',
+        'e2e/**/*.ts',
+      ],
+      rules: {
+        '@typescript-eslint/no-restricted-imports': [
+          'error',
+          {
+            patterns: [
+              {
+                group: [
+                  '**/test/**',
+                  '**/e2e/**',
+                  '**/__tests__/**',
+                  '**/*.test.*',
+                  '**/*.spec.*',
+                ],
+                message:
+                  'Production code must not import test-only code. A test ' +
+                  'helper imported here is compiled into build/ and ships ' +
+                  'in the server image, and drags its dev-only dependencies ' +
+                  'with it. Move the helper to the module it belongs to ' +
+                  '(e.g. utils/) and import it from there.',
+              },
+            ],
+          },
         ],
       },
     },

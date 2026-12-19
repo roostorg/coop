@@ -7,14 +7,14 @@ import { jsonStringify } from '../../utils/encoding.js';
 export { jsonStringify };
 
 /**
- * Server runtime is loaded from the COMPILED output (`transpiled/`), not the TS
+ * Server runtime is loaded from the COMPILED output (`build/`), not the TS
  * source, so we have to do some ugly type casting here.
  */
-const TRANSPILED = '../../transpiled';
+const BUILD_DIR = '../../build';
 
 async function importIocContainer() {
   return (await import(
-    `${TRANSPILED}/iocContainer/index.js`
+    `${BUILD_DIR}/iocContainer/index.js`
   )) as typeof import('../../iocContainer/index.js');
 }
 
@@ -23,28 +23,32 @@ async function importSeedHelpers() {
     createOrg,
     ums,
     userPersistence,
+    rolePersistence,
     createRule,
     createMrtQueue,
     itemSubmissionQueue,
   ] = await Promise.all([
-    import(`${TRANSPILED}/test/fixtureHelpers/createOrg.js`) as Promise<
+    import(`${BUILD_DIR}/test/fixtureHelpers/createOrg.js`) as Promise<
       typeof import('../../test/fixtureHelpers/createOrg.js')
     >,
-    import(`${TRANSPILED}/services/userManagementService/index.js`) as Promise<
+    import(`${BUILD_DIR}/services/userManagementService/index.js`) as Promise<
       typeof import('../../services/userManagementService/index.js')
     >,
     import(
-      `${TRANSPILED}/graphql/datasources/userKyselyPersistence.js`
+      `${BUILD_DIR}/graphql/datasources/userKyselyPersistence.js`
     ) as Promise<
       typeof import('../../graphql/datasources/userKyselyPersistence.js')
     >,
-    import(`${TRANSPILED}/test/fixtureHelpers/createRule.js`) as Promise<
+    import(`${BUILD_DIR}/graphql/datasources/rolePersistence.js`) as Promise<
+      typeof import('../../graphql/datasources/rolePersistence.js')
+    >,
+    import(`${BUILD_DIR}/test/fixtureHelpers/createRule.js`) as Promise<
       typeof import('../../test/fixtureHelpers/createRule.js')
     >,
-    import(`${TRANSPILED}/test/fixtureHelpers/createMrtQueue.js`) as Promise<
+    import(`${BUILD_DIR}/test/fixtureHelpers/createMrtQueue.js`) as Promise<
       typeof import('../../test/fixtureHelpers/createMrtQueue.js')
     >,
-    import(`${TRANSPILED}/queues/itemSubmissionQueue.js`) as Promise<
+    import(`${BUILD_DIR}/queues/itemSubmissionQueue.js`) as Promise<
       typeof import('../../queues/itemSubmissionQueue.js')
     >,
   ]);
@@ -53,6 +57,7 @@ async function importSeedHelpers() {
     hashPassword: ums.hashPassword,
     UserRole: ums.UserRole,
     kyselyUserInsert: userPersistence.kyselyUserInsert,
+    seedSystemRolesForOrg: rolePersistence.seedSystemRolesForOrg,
     createRule: createRule.default,
     createMrtQueue: createMrtQueue.default,
     ITEM_SUBMISSION_QUEUE_NAME: itemSubmissionQueue.ITEM_SUBMISSION_QUEUE_NAME,
@@ -88,10 +93,16 @@ class Seeder {
    */
   async orgWithAdmin(opts: { password?: string } = {}): Promise<SeededAdmin> {
     const password = opts.password ?? 'e2e-password';
-    const { createOrg, hashPassword, UserRole, kyselyUserInsert } =
-      await importSeedHelpers();
+    const {
+      createOrg,
+      hashPassword,
+      UserRole,
+      kyselyUserInsert,
+      seedSystemRolesForOrg,
+    } = await importSeedHelpers();
 
     const org = await createOrg(this.deps);
+    await seedSystemRolesForOrg(this.deps.KyselyPg, org.org.id);
 
     const userId = uid();
     const email = `e2e-${userId}@example.com`;
