@@ -1,4 +1,5 @@
 /* eslint-disable max-lines */
+import { randomUUID } from 'crypto';
 import { type Exception } from '@opentelemetry/api';
 import { type ItemIdentifier } from '@roostorg/coop-types';
 import { type JsonObject, type ReadonlyDeep } from 'type-fest';
@@ -231,6 +232,9 @@ class ActionPublisher {
             ? matchingRules.map((rule) => safePick(rule, ['id', 'name']))
             : undefined;
 
+          // Created outside withRetries so every attempt sends the same ID.
+          const webhookId = randomUUID();
+
           const publishActionWithRetries = withRetries(
             {
               maxRetries: 5,
@@ -255,6 +259,7 @@ class ActionPublisher {
                 decisionReason,
                 userStrikeCount,
                 actionUser,
+                webhookId,
               );
             },
           );
@@ -262,6 +267,23 @@ class ActionPublisher {
             try {
               return await publishActionWithRetries();
             } catch (e) {
+              // Every attempt failed: log once per delivery, identifiers only.
+              // eslint-disable-next-line no-console
+              console.error(
+                jsonStringify({
+                  event: 'actionPublisher.publishAction.failed',
+                  orgId,
+                  actionId: action.id,
+                  actionName: action.name,
+                  actionType: action.actionType,
+                  itemId: targetItem.itemId,
+                  itemTypeId: targetItem.itemType.id,
+                  itemTypeKind: targetItem.itemType.kind,
+                  correlationId,
+                  webhookId,
+                  error: e instanceof Error ? e.message : String(e),
+                }),
+              );
               return false;
             }
           })();
@@ -399,6 +421,7 @@ class ActionPublisher {
     decisionReason?: string,
     userStrikeCount?: number,
     creator?: ItemIdentifier,
+    webhookId?: string,
   ): Promise<boolean> {
     return this.tracer.addActiveSpan(
       { resource: 'actionPublisher', operation: 'publishAction' },
@@ -503,6 +526,8 @@ class ActionPublisher {
                 // The user's cumulative strike total after this event. Omitted
                 // when there's no resolvable user.
                 ...(userStrikeCount !== undefined ? { userStrikeCount } : {}),
+                // Top-level so it can't collide with a custom parameter.
+                ...(webhookId !== undefined ? { webhookId } : {}),
               };
 
               const response = await this.fetchHTTP({
@@ -517,12 +542,17 @@ class ActionPublisher {
                   // in here -- like something that would somehow lead fetch to do something
                   // unexpected.
 
-                  ...((customHeaders as JsonObject | undefined) ?? undefined),
+                  ...withoutCoopHeaders(customHeaders as JsonObject | null),
+                  // After customHeaders so they can't override it.
+                  ...(webhookId !== undefined
+                    ? { 'webhook-id': webhookId }
+                    : {}),
                   // Put this header last so customHeaders can't override it, which I
                   // think makes sense, since there's no way for users to effect the
                   // body in a way that would change the content type.
                   'Content-Type': 'application/json',
                 },
+                timeoutMs: WEBHOOK_ATTEMPT_TIMEOUT_MS,
                 handleResponseBody: 'discard',
                 signWith: this.signingKeyPairService.sign.bind(
                   this.signingKeyPairService,
@@ -731,6 +761,11 @@ class ActionPublisher {
           }
         } catch (e) {
           span.recordException(e as Exception);
+          if (action.actionType === ActionType.CUSTOM_ACTION) {
+            // Rethrown so withRetries retries it. A 4xx returns false above
+            // and never reaches here.
+            throw e;
+          }
           // Log to stderr so operators see action failures without having
           // to pull traces. Identifiers only, no item `data`.
           // eslint-disable-next-line no-console
@@ -753,6 +788,25 @@ class ActionPublisher {
       },
     );
   }
+}
+
+export const WEBHOOK_ATTEMPT_TIMEOUT_MS = 30_000;
+
+// Headers Coop sets on every webhook. Header names are case-insensitive, and
+// fetch joins two spellings of one name into "theirs, ours", so a custom
+// header in any case is dropped rather than merged.
+const COOP_WEBHOOK_HEADERS = new Set([
+  'webhook-id',
+  'content-type',
+  'coop-signature',
+]);
+
+function withoutCoopHeaders(headers: JsonObject | null | undefined) {
+  return Object.fromEntries(
+    Object.entries(headers ?? {}).filter(
+      ([name]) => !COOP_WEBHOOK_HEADERS.has(name.toLowerCase()),
+    ),
+  );
 }
 
 export default inject(
