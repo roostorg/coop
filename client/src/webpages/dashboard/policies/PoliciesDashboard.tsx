@@ -98,9 +98,21 @@ gql`
   }
 `;
 
-/**
- * Policy Dashboard screen
- */
+function policyPlainText(html?: string | null) {
+  if (!html) return '';
+
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  const content = template.content;
+  content.querySelectorAll('script, style').forEach((node) => node.remove());
+  content
+    .querySelectorAll(
+      'p, div, li, br, hr, pre, blockquote, h1, h2, h3, h4, h5, h6',
+    )
+    .forEach((node) => node.after(' '));
+  return content.textContent.replace(/\s+/g, ' ').trim();
+}
+
 export default function PoliciesDashboard() {
   const navigate = useNavigate();
 
@@ -129,13 +141,32 @@ export default function PoliciesDashboard() {
   const [expandedPolicies, setExpandedPolicies] = useState<string[]>([]);
   const [searchTerm, setSearchTerm] = useState<string>('');
   const filteredPolicyTree = useMemo(() => {
-    if (searchTerm.trim().length === 0) {
+    const query = searchTerm.trim().toLowerCase();
+    if (!query) {
       return policyTree;
     }
 
-    return policyTree.filterTree((policy) =>
-      policy.name.toLowerCase().includes(searchTerm.toLowerCase()),
+    const matches = policyTree.filterTree((policy) =>
+      [policy.name, policy.policyText, policy.enforcementGuidelines].some(
+        (field) => field?.toLowerCase().includes(query),
+      ),
     );
+    if (!matches) return null;
+
+    // Keep sub-policies under their parents when promoting title matches.
+    const titleMatches = new Set<TreeNode<Policy>>();
+    for (const node of matches.postOrderTraversal()) {
+      if (
+        node.value.name.toLowerCase().includes(query) ||
+        node.children.some((child) => titleMatches.has(child))
+      ) {
+        titleMatches.add(node);
+      }
+      node.children.sort(
+        (a, b) => Number(titleMatches.has(b)) - Number(titleMatches.has(a)),
+      );
+    }
+    return matches;
   }, [policyTree, searchTerm]);
 
   const treeSize = policyTree.size();
@@ -159,8 +190,10 @@ export default function PoliciesDashboard() {
             id: policy.id,
             name: policy.name,
             penalty: policy.penalty,
-            policyText: policy.policyText,
-            enforcementGuidelines: policy.enforcementGuidelines,
+            policyText: policyPlainText(policy.policyText),
+            enforcementGuidelines: policyPlainText(
+              policy.enforcementGuidelines,
+            ),
           }),
         ),
       );
@@ -182,7 +215,7 @@ export default function PoliciesDashboard() {
   };
 
   useEffect(() => {
-    if (searchTerm.length > 0) {
+    if (searchTerm.trim().length > 0) {
       // Expand all policies
       setExpandedPolicies(policyNames);
     } else {
@@ -205,8 +238,6 @@ export default function PoliciesDashboard() {
       </div>
     ) : null;
 
-    const previewPolicyText = policy.value.policyText?.replace(/<[^>]+>/g, ' ');
-
     return (
       <div key={policy.key} className="flex flex-col w-full">
         <div className="flex flex-col items-stretch mb-6">
@@ -225,8 +256,10 @@ export default function PoliciesDashboard() {
               </div>
               <div className="flex flex-col justify-between text-slate-700 text-start">
                 <div className="px-6">
-                  {previewPolicyText ? (
-                    <div className="max-two-lines">{previewPolicyText}</div>
+                  {policy.value.policyText ? (
+                    <div className="max-two-lines">
+                      {policy.value.policyText}
+                    </div>
                   ) : (
                     'No definition provided'
                   )}
