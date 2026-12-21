@@ -81,6 +81,21 @@ function inferMediaKindFromUrl(url: string): ScalarType | null {
   return MEDIA_EXTENSION_TO_KIND[ext] ?? null;
 }
 
+function isHttpLink(value: unknown): value is string {
+  if (
+    typeof value !== 'string' ||
+    value.length > 2000 ||
+    !/^https?:\/\/(?![/\\])[^\s\\]+$/i.test(value)
+  )
+    return false;
+  try {
+    const url = new URL(value);
+    return !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
 type FieldsComponentOptions = {
   hideLabels?: boolean;
   maxWidthImage?: number;
@@ -278,7 +293,18 @@ function TableRowComponent(props: {
               {label}
             </div>
           ) : null}
-          <CollapsibleText text={String(value)} />
+          {isHttpLink(value) ? (
+            <a
+              className="break-all text-blue-600 underline"
+              href={value}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {value}
+            </a>
+          ) : (
+            <CollapsibleText text={String(value)} />
+          )}
         </div>
       );
     }
@@ -664,11 +690,12 @@ function ContainerComponent(props: {
         }
         const valueCanBeStringified = (() => {
           switch (data.container.valueScalarType) {
+            case 'STRING':
+              return !data.value.some(isHttpLink);
             case 'BOOLEAN':
             case 'GEOHASH':
             case 'ID':
             case 'NUMBER':
-            case 'STRING':
             case 'USER_ID':
             case 'DATETIME':
             case 'POLICY_ID':
