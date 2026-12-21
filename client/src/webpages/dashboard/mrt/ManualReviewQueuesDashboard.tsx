@@ -41,6 +41,7 @@ import {
   useGQLDeleteManualReviewQueueMutation,
   useGQLGetResolvedJobsForUserQuery,
   useGQLGetSkippedJobsForUserQuery,
+  useGQLManualReviewQueueCountsQuery,
   useGQLManualReviewQueuesQuery,
   useGQLRemoveFavoriteMrtQueueMutation,
   useGQLRoutingRulesQuery,
@@ -64,12 +65,21 @@ gql`
         id
         name
         description
-        pendingJobCount
-        inReviewJobCount
-        oldestJobCreatedAt
         isDefaultQueue
         isAppealsQueue
         jobSortType
+      }
+    }
+  }
+
+  query ManualReviewQueueCounts {
+    me {
+      id
+      reviewableQueues {
+        id
+        pendingJobCount
+        inReviewJobCount
+        oldestJobCreatedAt
       }
     }
   }
@@ -222,8 +232,23 @@ const columnLabels: Record<ColumnId, string> = {
 export default function ManualReviewQueuesDashboard() {
   const { loading, error, data, refetch } = useGQLManualReviewQueuesQuery({
     fetchPolicy: 'no-cache',
-    pollInterval: 5000,
+    pollInterval: 60_000,
   });
+  const { data: countsData, refetch: refetchCounts } =
+    useGQLManualReviewQueueCountsQuery({
+      fetchPolicy: 'no-cache',
+      pollInterval: 30_000,
+    });
+  const queueCounts = useMemo(
+    () =>
+      new Map(
+        countsData?.me?.reviewableQueues.map((queue) => [queue.id, queue]),
+      ),
+    [countsData],
+  );
+  const refreshQueues = async () => {
+    await Promise.all([refetch(), refetchCounts()]);
+  };
   const [deleteError, setDeleteError] = useState<{
     message: string;
     ruleNames: string[];
@@ -247,7 +272,7 @@ export default function ManualReviewQueuesDashboard() {
       }
       setDeleteError({ message, ruleNames });
     },
-    onCompleted: async () => refetch(),
+    onCompleted: refreshQueues,
   });
   const [addFavoriteMRTQueue] = useGQLAddFavoriteMrtQueueMutation({
     onCompleted: async () => refetch(),
@@ -342,17 +367,17 @@ export default function ManualReviewQueuesDashboard() {
   }, [deleteAllJobsModalInfo?.id, deleteAllJobsModalInfo?.visible]);
   const [deleteAllJobsFromQueue] = useGQLDeleteAllJobsFromQueueMutation({
     onError: () => {},
-    onCompleted: async () => refetch(),
+    onCompleted: refreshQueues,
   });
   const [selectedTab, setSelectedTab] =
     useState<MRTQueuesDashboardTab>('DEFAULT');
   const startReviewing = useCallback(
-    (id: string, pendingJobCount: number) => {
+    (id: string, pendingJobCount: number | undefined) => {
       return (
         <Button
           className="flex items-center justify-center w-full p-4 text-sm text-gray-600 bg-white border border-gray-200 border-solid shadow-none cursor-pointer rounded-md drop-shadow-none hover:border-gray-200 focus:border-gray-200 hover:bg-gray-100 hover:text-gray-600 focus:text-gray-600"
           onClick={async () => navigate(`review/${id}`)}
-          disabled={pendingJobCount === 0}
+          disabled={!pendingJobCount}
         >
           Start Reviewing
         </Button>
@@ -372,7 +397,10 @@ export default function ManualReviewQueuesDashboard() {
   };
   const hasAppealsEnabled = data?.myOrg?.hasAppealsEnabled ?? false;
   const hasPendingAppeals =
-    queues?.some((it) => it.isAppealsQueue && it.pendingJobCount > 0) ?? false;
+    queues?.some(
+      (it) =>
+        it.isAppealsQueue && (queueCounts.get(it.id)?.pendingJobCount ?? 0) > 0,
+    ) ?? false;
   const tabs = MRTQueuesDashboardTabs.filter((x) => {
     if (hasAppealsEnabled) {
       return x;
@@ -673,6 +701,7 @@ export default function ManualReviewQueuesDashboard() {
       queues
         ? filterNullOrUndefined(queues)
             .filter((it) => it.isAppealsQueue === (selectedTab === 'APPEALS'))
+            .map((queue) => ({ ...queue, ...queueCounts.get(queue.id) }))
             .map(
               ({
                 id,
@@ -693,8 +722,8 @@ export default function ManualReviewQueuesDashboard() {
                   description,
                   isFavorited: (favoriteQueues ?? []).includes(id),
                   startReviewing: startReviewing(id, pendingJobCount),
-                  pendingJobCount: pendingJobCount.toLocaleString('en'),
-                  inReviewJobCount: inReviewJobCount.toLocaleString('en'),
+                  pendingJobCount,
+                  inReviewJobCount,
                   oldestJobCreatedAt,
                   jobSortType:
                     jobSortType === 'NUM_REPORTS'
@@ -708,6 +737,7 @@ export default function ManualReviewQueuesDashboard() {
                   // the column can explain itself instead of showing a bare
                   // "N/A" that looks like the queue is empty.
                   oldestAgeUnavailable:
+                    pendingJobCount != null &&
                     pendingJobCount > 0 &&
                     jobSortType !== 'FIFO' &&
                     oldestJobCreatedAt == null,
@@ -782,7 +812,7 @@ export default function ManualReviewQueuesDashboard() {
                                 visible: true,
                               });
                             }}
-                            disabled={pendingJobCount === 0}
+                            disabled={!pendingJobCount}
                           >
                             Delete All Jobs
                           </Button>
@@ -797,7 +827,7 @@ export default function ManualReviewQueuesDashboard() {
                           <Button
                             className="flex items-center justify-center w-full p-4 text-sm text-gray-600 bg-white border border-gray-200 border-solid shadow-none cursor-pointer rounded-md drop-shadow-none hover:border-gray-200 focus:border-gray-200 hover:bg-gray-100 hover:text-gray-600 focus:text-gray-600"
                             onClick={async () => navigate(`jobs/${id}`)}
-                            disabled={pendingJobCount === 0}
+                            disabled={!pendingJobCount}
                           >
                             Preview jobs
                           </Button>
@@ -813,6 +843,7 @@ export default function ManualReviewQueuesDashboard() {
       favoriteQueues,
       navigate,
       queues,
+      queueCounts,
       routingRules,
       selectedTab,
       startReviewing,
@@ -872,30 +903,36 @@ export default function ManualReviewQueuesDashboard() {
               </div>
             ),
             description: <div>{values.description}</div>,
-            oldestTaskAge: values.oldestAgeUnavailable ? (
-              <Tooltip delayDuration={0}>
-                <TooltipTrigger
-                  aria-label="Why is this unavailable?"
-                  className="flex items-center justify-between w-full text-gray-500 cursor-help"
-                >
-                  —
-                  <Info className="w-3.5 h-3.5 shrink-0" aria-hidden />
-                </TooltipTrigger>
-                <TooltipContent>
-                  Not tracked for queues with a custom sort order.
-                </TooltipContent>
-              </Tooltip>
-            ) : (
-              <div className={getAgeColorClass(values.oldestJobCreatedAt)}>
-                {formatTimeAgo(values.oldestJobCreatedAt)}
-              </div>
-            ),
-            pendingJobCount: (
-              <div className="whitespace-nowrap">
-                {values.pendingJobCount} pending
-                <span className="text-slate-500">{` · ${values.inReviewJobCount} in review`}</span>
-              </div>
-            ),
+            oldestTaskAge:
+              values.pendingJobCount == null ? (
+                <span>—</span>
+              ) : values.oldestAgeUnavailable ? (
+                <Tooltip delayDuration={0}>
+                  <TooltipTrigger
+                    aria-label="Why is this unavailable?"
+                    className="flex items-center justify-between w-full text-gray-500 cursor-help"
+                  >
+                    —
+                    <Info className="w-3.5 h-3.5 shrink-0" aria-hidden />
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    Not tracked for queues with a custom sort order.
+                  </TooltipContent>
+                </Tooltip>
+              ) : (
+                <div className={getAgeColorClass(values.oldestJobCreatedAt)}>
+                  {formatTimeAgo(values.oldestJobCreatedAt)}
+                </div>
+              ),
+            pendingJobCount:
+              values.pendingJobCount == null ? (
+                <span aria-label="Counts unavailable">—</span>
+              ) : (
+                <div className="whitespace-nowrap">
+                  {values.pendingJobCount.toLocaleString('en')} pending
+                  <span className="text-slate-500">{` · ${values.inReviewJobCount?.toLocaleString('en')} in review`}</span>
+                </div>
+              ),
             jobSortType: <div>{values.jobSortType}</div>,
             startReviewing: (
               <div className="ContentTypesDashboard-type-name">

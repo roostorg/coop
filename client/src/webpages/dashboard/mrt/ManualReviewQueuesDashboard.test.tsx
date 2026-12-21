@@ -29,9 +29,27 @@ vi.mock('../../../graphql/generated', async (importOriginal) => ({
         id: 'user-1',
         permissions: [],
         favoriteMRTQueues: [],
-        reviewableQueues,
+        reviewableQueues: reviewableQueues.map(
+          ({ id, name, description, isDefaultQueue, isAppealsQueue }) => ({
+            id,
+            name,
+            description,
+            isDefaultQueue,
+            isAppealsQueue,
+          }),
+        ),
       },
     },
+  }),
+  useGQLManualReviewQueueCountsQuery: () => ({
+    data: {
+      me: {
+        reviewableQueues: reviewableQueues.filter(
+          (queue) => queue.id !== 'new-queue',
+        ),
+      },
+    },
+    refetch: vi.fn(),
   }),
   useGQLGetResolvedJobsForUserQuery: () => ({ data: undefined }),
   useGQLGetSkippedJobsForUserQuery: () => ({ data: undefined }),
@@ -82,6 +100,16 @@ it('keeps pending jobs available when no jobs are in review', () => {
     '2 pending · 0 in review',
   );
   expect(screen.getByRole('button', { name: 'Start Reviewing' })).toBeEnabled();
+});
+
+it('renders new queues without treating missing counts as zero', () => {
+  reviewableQueues = [{ ...reportsQueue(5), id: 'new-queue' }];
+  renderDashboard();
+  expect(screen.getByText('Reports Queue')).toBeInTheDocument();
+  expect(screen.getByLabelText('Counts unavailable')).toBeInTheDocument();
+  expect(
+    screen.getByRole('button', { name: 'Start Reviewing' }),
+  ).toBeDisabled();
 });
 
 function renderDashboard() {
