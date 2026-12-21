@@ -11,7 +11,15 @@ import { gqlErrorResult, gqlSuccessResult } from '../utils/gqlResult.js';
 const typeDefs = /* GraphQL */ `
   type Query {
     locationBank(id: ID!): LocationBank
-      @requiresPermissions(anyOf: [MUTATE_NON_LIVE_RULES, MUTATE_LIVE_RULES])
+      @requiresPermissions(
+        anyOf: [
+          VIEW_RULES_DASHBOARD
+          MUTATE_NON_LIVE_RULES
+          MUTATE_LIVE_RULES
+          EDIT_MRT_QUEUES
+          MANAGE_ROUTING_RULES
+        ]
+      )
   }
 
   type Mutation {
