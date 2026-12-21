@@ -162,7 +162,7 @@ const Mutation: GQLMutationResolvers<Context> = {
     context: Context,
   ) {
     const user = requireAuthenticatedUser(context);
-    if (input.exchange?.credentials_json != null) {
+    if (input.exchange?.credentials_json) {
       requirePermission(user, UserPermission.MANAGE_ORG);
     }
 

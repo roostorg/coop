@@ -52,7 +52,6 @@ const routingEditors = ['EDIT_MRT_QUEUES', 'MANAGE_ROUTING_RULES'];
 
 it.each([
   'textBank(id: "1")',
-  'locationBank(id: "1")',
   'hashBank(name: "example")',
   'hashBankById(id: "1")',
   'exchangeApis',
@@ -63,6 +62,7 @@ it.each([
 
 it.each([
   'hashBanks { id }',
+  'locationBank(id: "1") { __typename }',
   'myOrg { banks { textBanks { id } locationBanks { id } hashBanks { id } } }',
 ])(
   'allows rule viewers, rule editors and routing editors to read %s',
@@ -75,13 +75,27 @@ it.each([
   },
 );
 
-it('requires both live rule editing and org management to create a bank with credentials', async () => {
-  const mutation = `mutation {
+function createHashBankMutation(credentials: string) {
+  return `mutation {
     createHashBank(input: {
       name: "example", enabled_ratio: 1,
-      exchange: { api_name: "example", config_json: "{}", credentials_json: "{}" }
+      exchange: { api_name: "example", config_json: "{}", credentials_json: "${credentials}" }
     }) { __typename }
   }`;
+}
+
+it('allows live rule editors to create a bank with empty credentials', async () => {
+  const result = await execute(createHashBankMutation(''), [
+    'MUTATE_LIVE_RULES',
+  ]);
+  expect(result.errors).toBeUndefined();
+  expect(result.data?.createHashBank).toEqual({
+    __typename: 'MutateHashBankSuccessResponse',
+  });
+});
+
+it('requires both live rule editing and org management to create a bank with credentials', async () => {
+  const mutation = createHashBankMutation('{}');
   const required = ['MUTATE_LIVE_RULES', 'MANAGE_ORG'];
   for (const permission of required) {
     const denied = await execute(mutation, [permission]);
