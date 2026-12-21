@@ -57,16 +57,12 @@ describe('BufferedAnalyticsAdapter', () => {
     expect(written()).toEqual([['A', 4]]);
   });
 
-  it('writes immediately for batchTimeout 0 and for full batches', async () => {
+  it('writes immediately for batchTimeout 0', async () => {
     const { adapter, written } = setup();
 
     await adapter.writeEvents('A', rows(1), { batchTimeout: 0 });
-    await adapter.writeEvents('B', rows(4));
 
-    expect(written()).toEqual([
-      ['A', 1],
-      ['B', 4],
-    ]);
+    expect(written()).toEqual([['A', 1]]);
   });
 
   it('makes writers wait for a flush once maxBufferedRows is reached', async () => {

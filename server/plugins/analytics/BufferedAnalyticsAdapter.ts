@@ -1,9 +1,4 @@
-import type {
-  CDCChange,
-  CDCConfig,
-} from '../../storage/dataWarehouse/IDataWarehouseAnalytics.js';
 import { logErrorJson } from '../../utils/logging.js';
-import type SafeTracer from '../../utils/SafeTracer.js';
 import type { IAnalyticsAdapter } from './IAnalyticsAdapter.js';
 import type {
   AnalyticsEventInput,
@@ -15,9 +10,9 @@ export interface BufferedAnalyticsOptions {
   /** Longest a buffered row waits before it is written. */
   flushIntervalMs: number;
   /** A table buffer this large is written without waiting for the timer. */
-  maxBatchRows: number;
+  maxBatchRows?: number;
   /** Writers wait for a flush once this many rows are buffered. */
-  maxBufferedRows: number;
+  maxBufferedRows?: number;
 }
 
 /**
@@ -25,13 +20,16 @@ export interface BufferedAnalyticsOptions {
  * flush, because stores like ClickHouse pay a fixed cost per insert.
  *
  * `writeEvents` resolves once the rows are buffered. A write with
- * `batchTimeout: 0`, a write of at least `maxBatchRows` rows, and any write
- * after `close()` goes straight to the wrapped adapter. Failed flushes are
- * logged, not thrown, since the writers have already returned.
+ * `batchTimeout: 0`, and any write after `close()`, goes straight to the
+ * wrapped adapter. Failed flushes are logged, not thrown, since the writers
+ * have already returned.
  */
 export class BufferedAnalyticsAdapter implements IAnalyticsAdapter {
   readonly name: string;
 
+  private readonly flushIntervalMs: number;
+  private readonly maxBatchRows: number;
+  private readonly maxBufferedRows: number;
   private readonly buffers = new Map<string, AnalyticsEventInput[]>();
   private bufferedRows = 0;
   private timer: NodeJS.Timeout | undefined;
@@ -40,9 +38,12 @@ export class BufferedAnalyticsAdapter implements IAnalyticsAdapter {
 
   constructor(
     private readonly inner: IAnalyticsAdapter,
-    private readonly options: BufferedAnalyticsOptions,
+    options: BufferedAnalyticsOptions,
   ) {
     this.name = inner.name;
+    this.flushIntervalMs = options.flushIntervalMs;
+    this.maxBatchRows = options.maxBatchRows ?? 500;
+    this.maxBufferedRows = options.maxBufferedRows ?? 20 * this.maxBatchRows;
   }
 
   async writeEvents(
@@ -53,17 +54,13 @@ export class BufferedAnalyticsAdapter implements IAnalyticsAdapter {
     if (events.length === 0) {
       return;
     }
-    if (
-      this.closed ||
-      options?.batchTimeout === 0 ||
-      events.length >= this.options.maxBatchRows
-    ) {
+    if (this.closed || options?.batchTimeout === 0) {
       return this.inner.writeEvents(table, events, options);
     }
 
     while (
       this.bufferedRows > 0 &&
-      this.bufferedRows + events.length > this.options.maxBufferedRows
+      this.bufferedRows + events.length > this.maxBufferedRows
     ) {
       await this.flush();
     }
@@ -75,12 +72,12 @@ export class BufferedAnalyticsAdapter implements IAnalyticsAdapter {
     this.buffers.set(table, buffer);
     this.bufferedRows += events.length;
 
-    if (buffer.length >= this.options.maxBatchRows) {
+    if (buffer.length >= this.maxBatchRows) {
       this.flushInBackground();
     } else {
       this.timer ??= setTimeout(
         () => this.flushInBackground(),
-        this.options.flushIntervalMs,
+        this.flushIntervalMs,
       ).unref();
     }
   }
@@ -110,30 +107,6 @@ export class BufferedAnalyticsAdapter implements IAnalyticsAdapter {
     params?: readonly unknown[],
   ): Promise<readonly T[]> {
     return this.inner.query<T>(sql, params);
-  }
-
-  async createCDCStream<TableName extends string>(
-    config: CDCConfig<TableName>,
-  ): Promise<void> {
-    if (!this.inner.createCDCStream) {
-      throw new Error(`Analytics adapter "${this.name}" does not support CDC.`);
-    }
-    return this.inner.createCDCStream(config);
-  }
-
-  async consumeCDCChanges<T = unknown>(
-    streamName: string,
-    callback: (changes: CDCChange<T>[]) => Promise<void>,
-    tracer?: SafeTracer,
-  ): Promise<void> {
-    if (!this.inner.consumeCDCChanges) {
-      throw new Error(`Analytics adapter "${this.name}" does not support CDC.`);
-    }
-    return this.inner.consumeCDCChanges(streamName, callback, tracer);
-  }
-
-  supportsCDC(): boolean {
-    return this.inner.supportsCDC?.() ?? false;
   }
 
   private flushInBackground(): void {

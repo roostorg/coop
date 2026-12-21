@@ -5,10 +5,7 @@
 
 import { type Kysely } from 'kysely';
 
-import {
-  safeGetEnvInt,
-  safeGetEnvNonNegativeInt,
-} from '../../iocContainer/utils.js';
+import { safeGetEnvNonNegativeInt } from '../../iocContainer/utils.js';
 import {
   BufferedAnalyticsAdapter,
   ClickhouseAnalyticsAdapter as ClickhouseAnalyticsPlugin,
@@ -212,14 +209,7 @@ function analyticsBatchFromEnv(): BufferedAnalyticsOptions | undefined {
     'ANALYTICS_BATCH_FLUSH_MS',
     1000,
   );
-  if (flushIntervalMs === 0) {
-    return undefined;
-  }
-  return {
-    flushIntervalMs,
-    maxBatchRows: safeGetEnvInt('ANALYTICS_BATCH_MAX_ROWS', 2000),
-    maxBufferedRows: safeGetEnvInt('ANALYTICS_BATCH_MAX_BUFFERED_ROWS', 20000),
-  };
+  return flushIntervalMs === 0 ? undefined : { flushIntervalMs };
 }
 
 /**
