@@ -39,7 +39,7 @@ export async function fetchMedia(
 
   if (!response.ok || response.body === undefined) {
     throw new Error(
-      `Failed to fetch image: ${response.status} ${response.headers.get('content-type') ?? 'unknown'}`,
+      `Failed to fetch media: ${response.status} ${response.headers.get('content-type') ?? 'unknown'}`,
     );
   }
 

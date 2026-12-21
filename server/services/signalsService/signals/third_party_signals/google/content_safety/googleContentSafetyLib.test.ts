@@ -499,7 +499,7 @@ describe('getGoogleContentSafetyScores', () => {
         mediaUrl,
       }),
     ).rejects.toThrow(
-      'Failed to fetch image for Google Content Safety API: Error: Failed to fetch image: 500 text/html',
+      'Failed to fetch image for Google Content Safety API: Error: Failed to fetch media: 500 text/html',
     );
     expect(fetchHTTPMock).toHaveBeenCalledTimes(1);
     expect(classifySpy).not.toHaveBeenCalled();
