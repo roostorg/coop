@@ -64,6 +64,26 @@ function reportsQueue(pendingJobCount: number) {
   };
 }
 
+it('shows active jobs without making them available to another reviewer', () => {
+  reviewableQueues = [{ ...reportsQueue(0), inReviewJobCount: 3 }];
+  renderDashboard();
+  expect(screen.getByText('0 pending')).toHaveTextContent(
+    '0 pending · 3 in review',
+  );
+  expect(
+    screen.getByRole('button', { name: 'Start Reviewing' }),
+  ).toBeDisabled();
+});
+
+it('keeps pending jobs available when no jobs are in review', () => {
+  reviewableQueues = [reportsQueue(2)];
+  renderDashboard();
+  expect(screen.getByText('2 pending')).toHaveTextContent(
+    '2 pending · 0 in review',
+  );
+  expect(screen.getByRole('button', { name: 'Start Reviewing' })).toBeEnabled();
+});
+
 function renderDashboard() {
   render(
     <HelmetProvider>
@@ -94,24 +114,4 @@ describe('ManualReviewQueuesDashboard appeals tab indicator', () => {
       screen.queryByRole('img', { name: 'Pending appeals' }),
     ).not.toBeInTheDocument();
   });
-});
-
-it('shows active jobs without making them available to another reviewer', () => {
-  reviewableQueues = [{ ...reportsQueue(0), inReviewJobCount: 3 }];
-  renderDashboard();
-  expect(screen.getByText('0 pending')).toHaveTextContent(
-    '0 pending · 3 in review',
-  );
-  expect(
-    screen.getByRole('button', { name: 'Start Reviewing' }),
-  ).toBeDisabled();
-});
-
-it('keeps pending jobs available when no jobs are in review', () => {
-  reviewableQueues = [reportsQueue(2)];
-  renderDashboard();
-  expect(screen.getByText('2 pending')).toHaveTextContent(
-    '2 pending · 0 in review',
-  );
-  expect(screen.getByRole('button', { name: 'Start Reviewing' })).toBeEnabled();
 });
