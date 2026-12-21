@@ -1030,6 +1030,7 @@ export class ManualReviewToolService {
   }
 
   async updateManualReviewQueue(input: {
+    removeAccess?: { userIds: readonly string[]; roleIds: readonly string[] };
     orgId: string;
     queueId: string;
     name?: string;

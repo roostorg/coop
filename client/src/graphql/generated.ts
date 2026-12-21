@@ -4045,6 +4045,11 @@ export type GQLQueryUserHistoryArgs = {
   itemIdentifier: GQLItemIdentifierInput;
 };
 
+export type GQLQueueAccessRemovalsInput = {
+  readonly roleIds: ReadonlyArray<Scalars['ID']['input']>;
+  readonly userIds: ReadonlyArray<Scalars['ID']['input']>;
+};
+
 export type GQLQueueDoesNotExistError = GQLError & {
   readonly __typename: 'QueueDoesNotExistError';
   readonly detail?: Maybe<Scalars['String']['output']>;
@@ -5197,6 +5202,7 @@ export type GQLUpdateManualReviewQueueInput = {
   readonly id: Scalars['ID']['input'];
   readonly jobSortType?: InputMaybe<GQLJobSortType>;
   readonly name?: InputMaybe<Scalars['String']['input']>;
+  readonly removeAccess?: InputMaybe<GQLQueueAccessRemovalsInput>;
   readonly roleIds: ReadonlyArray<Scalars['ID']['input']>;
   readonly userIds: ReadonlyArray<Scalars['ID']['input']>;
 };

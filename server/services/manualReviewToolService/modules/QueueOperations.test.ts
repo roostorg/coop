@@ -879,6 +879,60 @@ describe('QueueOperations', () => {
   );
 
   testWithRoleAssignableQueue()(
+    'a settings edit preserves concurrent assignments and a delta only removes selected grants',
+    async ({ org, creator, moderator, mrtService, kyselyPg }) => {
+      const roleId = await getRoleId(kyselyPg, org.id, UserRole.MODERATOR);
+      const queue = await createQueueWithRoles(mrtService, org, creator, []);
+      const key = { orgId: org.id, queueId: queue.id };
+      const settings = {
+        ...key,
+        description: 'Updated',
+        userIds: [],
+        roleIds: [],
+        actionIdsToHide: [],
+        actionIdsToUnhide: [],
+      };
+      await seedQueueAssignments(kyselyPg, {
+        queueId: queue.id,
+        userIds: [creator.id, moderator.id],
+        roleIds: [roleId],
+      });
+      const users = async () =>
+        (
+          await mrtService.getUsersWhoCanSeeQueue({
+            ...key,
+            userId: creator.id,
+          })
+        )
+          .map((it) => it.userId)
+          .sort();
+      await mrtService.updateManualReviewQueue({
+        ...settings,
+        removeAccess: { userIds: [], roleIds: [] },
+      });
+      expect(await users()).toEqual([creator.id, moderator.id].sort());
+      expect(await mrtService.getAssignedRoleIdsForQueue(key)).toEqual([
+        roleId,
+      ]);
+      await mrtService.updateManualReviewQueue({
+        ...settings,
+        removeAccess: { userIds: [moderator.id], roleIds: [roleId] },
+      });
+      expect(await users()).toEqual([creator.id]);
+      expect(await mrtService.getAssignedRoleIdsForQueue(key)).toEqual([]);
+      await mrtService.updateManualReviewQueue({
+        ...settings,
+        roleIds: [roleId],
+        removeAccess: { userIds: [], roleIds: [] },
+      });
+      expect(await users()).toEqual([creator.id]);
+      expect(await mrtService.getAssignedRoleIdsForQueue(key)).toEqual([
+        roleId,
+      ]);
+    },
+  );
+
+  testWithRoleAssignableQueue()(
     'updating queue assignments replaces direct users and roles',
     async ({ org, creator, moderator, mrtService, kyselyPg }) => {
       const roleId = await getRoleId(kyselyPg, org.id, UserRole.MODERATOR);
