@@ -26084,7 +26084,6 @@ export type GQLDeploymentSettingsQuery = {
     readonly requiresDecisionReasonOnIgnoreInMrt: boolean;
     readonly previewJobsViewEnabled: boolean;
     readonly hideSkipButtonForNonAdmins: boolean;
-    readonly userStrikeTTL: number;
     readonly samlEnabled: boolean;
     readonly ssoUrl?: string | null;
     readonly ssoCert?: string | null;
@@ -46198,7 +46197,6 @@ export const GQLDeploymentSettingsDocument = gql`
       requiresDecisionReasonOnIgnoreInMrt
       previewJobsViewEnabled
       hideSkipButtonForNonAdmins
-      userStrikeTTL
       samlEnabled
       ssoUrl
       ssoCert

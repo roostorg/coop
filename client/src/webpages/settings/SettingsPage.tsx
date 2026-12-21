@@ -36,7 +36,6 @@ gql`
       requiresDecisionReasonOnIgnoreInMrt
       previewJobsViewEnabled
       hideSkipButtonForNonAdmins
-      userStrikeTTL
       samlEnabled
       ssoUrl
       ssoCert
