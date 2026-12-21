@@ -143,6 +143,7 @@ export default function ManualReviewJobContentView(props: {
         {/* Split the data into two columns: non-media fields and media fields*/}
         <div className="max-w-full min-w-[50%] grow">
           <FieldsComponent
+            primaryItemId={item.id}
             fields={fieldData}
             itemTypeId={item.type.id}
             options={{
