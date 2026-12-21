@@ -909,27 +909,26 @@ export default function ManualReviewQueuesDashboard() {
               </div>
             ),
             description: <div>{values.description}</div>,
-            oldestTaskAge:
-              values.pendingJobCount == null ? (
-                <span>—</span>
-              ) : values.oldestAgeUnavailable ? (
-                <Tooltip delayDuration={0}>
-                  <TooltipTrigger
-                    aria-label="Why is this unavailable?"
-                    className="flex items-center justify-between w-full text-gray-500 cursor-help"
-                  >
-                    —
-                    <Info className="w-3.5 h-3.5 shrink-0" aria-hidden />
-                  </TooltipTrigger>
-                  <TooltipContent>
-                    Not tracked for queues with a custom sort order.
-                  </TooltipContent>
-                </Tooltip>
-              ) : (
-                <div className={getAgeColorClass(values.oldestJobCreatedAt)}>
-                  {formatTimeAgo(values.oldestJobCreatedAt)}
-                </div>
-              ),
+            oldestTaskAge: values.oldestAgeUnavailable ? (
+              <Tooltip delayDuration={0}>
+                <TooltipTrigger
+                  aria-label="Why is this unavailable?"
+                  className="flex items-center justify-between w-full text-gray-500 cursor-help"
+                >
+                  —
+                  <Info className="w-3.5 h-3.5 shrink-0" aria-hidden />
+                </TooltipTrigger>
+                <TooltipContent>
+                  Not tracked for queues with a custom sort order.
+                </TooltipContent>
+              </Tooltip>
+            ) : values.pendingJobCount == null ? (
+              <span>—</span>
+            ) : (
+              <div className={getAgeColorClass(values.oldestJobCreatedAt)}>
+                {formatTimeAgo(values.oldestJobCreatedAt)}
+              </div>
+            ),
             pendingJobCount:
               values.pendingJobCount == null ? (
                 <span aria-label="Counts unavailable">—</span>
