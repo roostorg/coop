@@ -1,10 +1,23 @@
 import { TooltipProvider } from '@/coop-ui/Tooltip';
-import { render, screen, within } from '@testing-library/react';
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { HelmetProvider } from 'react-helmet-async';
 import { MemoryRouter } from 'react-router';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import ManualReviewQueuesDashboard from './ManualReviewQueuesDashboard';
+
+const deleteAllJobs = vi.fn();
+let permissions: string[] = [];
+
+afterEach(() => {
+  permissions = [];
+});
 
 let reviewableQueues: {
   id: string;
@@ -26,7 +39,7 @@ vi.mock('../../../graphql/generated', async (importOriginal) => ({
       myOrg: { hasAppealsEnabled: true, previewJobsViewEnabled: false },
       me: {
         id: 'user-1',
-        permissions: [],
+        permissions,
         favoriteMRTQueues: [],
         reviewableQueues,
       },
@@ -38,7 +51,7 @@ vi.mock('../../../graphql/generated', async (importOriginal) => ({
   useGQLAddFavoriteMrtQueueMutation: () => [vi.fn()],
   useGQLRemoveFavoriteMrtQueueMutation: () => [vi.fn()],
   useGQLDeleteManualReviewQueueMutation: () => [vi.fn()],
-  useGQLDeleteAllJobsFromQueueMutation: () => [vi.fn()],
+  useGQLDeleteAllJobsFromQueueMutation: () => [deleteAllJobs],
 }));
 
 function appealsQueue(pendingJobCount: number) {
@@ -92,4 +105,31 @@ describe('ManualReviewQueuesDashboard appeals tab indicator', () => {
       screen.queryByRole('img', { name: 'Pending appeals' }),
     ).not.toBeInTheDocument();
   });
+});
+
+it('dismisses Delete All Jobs on Escape without retaining confirmation', async () => {
+  permissions = ['MANAGE_ORG'];
+  reviewableQueues = [reportsQueue(2)];
+  renderDashboard();
+  const open = screen.getByRole('button', { name: 'Delete All Jobs' });
+  fireEvent.click(open);
+  const dialog = await screen.findByRole('dialog');
+  fireEvent.change(within(dialog).getByRole('textbox'), {
+    target: { value: 'Reports Queue' },
+  });
+  expect(within(dialog).getByRole('button', { name: 'Confirm' })).toBeEnabled();
+  fireEvent.keyDown(dialog, { key: 'Escape', keyCode: 27 });
+  // jsdom does not play the modal's exit animation.
+  await waitFor(() => expect(dialog).toHaveClass('ant-zoom-leave-active'));
+  fireEvent(dialog, new Event('webkitAnimationEnd'));
+  await waitFor(() =>
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument(),
+  );
+  expect(deleteAllJobs).not.toHaveBeenCalled();
+  fireEvent.click(open);
+  expect(
+    within(await screen.findByRole('dialog')).getByRole('button', {
+      name: 'Confirm',
+    }),
+  ).toBeDisabled();
 });
