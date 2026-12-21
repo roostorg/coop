@@ -25,6 +25,7 @@ export default inject(
     'Scylla',
     'Meter',
     'itemSubmissionRetryQueueBulkWrite',
+    'DataWarehouseAnalytics',
   ],
   (
     redis: IORedis.Redis | Cluster,
@@ -36,6 +37,7 @@ export default inject(
     scylla,
     Meter,
     itemSubmissionRetryQueueBulkWrite,
+    dataWarehouseAnalytics,
   ) => {
     let worker: BullWorker<ItemSubmissionMessageValue> | undefined;
     let queue: Queue<ItemSubmissionMessageValue> | undefined;
@@ -194,6 +196,7 @@ export default inject(
       async shutdown() {
         await worker?.close();
         await queue?.close();
+        await dataWarehouseAnalytics.flushPendingWrites();
       },
     } satisfies Worker;
   },

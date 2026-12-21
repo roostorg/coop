@@ -57,6 +57,11 @@ CLICKHOUSE_PASSWORD=password
 CLICKHOUSE_DATABASE=analytics
 CLICKHOUSE_PROTOCOL=http
 
+# Analytics write buffering (0 writes every call straight away)
+# ANALYTICS_BATCH_FLUSH_MS=1000
+# ANALYTICS_BATCH_MAX_ROWS=2000
+# ANALYTICS_BATCH_MAX_BUFFERED_ROWS=20000
+
 # Disable analytics writes (while keeping the warehouse)
 # ANALYTICS_ADAPTER=noop
 ```
@@ -113,7 +118,7 @@ export default inject(['DataWarehouseAnalytics'], RuleExecutionLogger);
 
 1. Service calls `logger.logRuleExecutions(data)`
 2. Logger calls `analytics.bulkWrite('RULE_EXECUTIONS', data)`
-3. For **ClickHouse**: Chunked JSONEachRow inserts over HTTP (default batches of 500 rows)
+3. For **ClickHouse**: `BufferedAnalyticsAdapter` holds the rows per table and writes each table as one chunked JSONEachRow insert over HTTP (batches of 500 rows) every `ANALYTICS_BATCH_FLUSH_MS`, or sooner once a table reaches `ANALYTICS_BATCH_MAX_ROWS`. `bulkWrite` resolves once the rows are buffered; pass `{ batchTimeout: 0 }` to write immediately. Writers wait for a flush once `ANALYTICS_BATCH_MAX_BUFFERED_ROWS` rows are buffered, and shutdown flushes the buffer. A failed flush is logged rather than thrown. Rows still buffered when a process is killed are lost.
 4. For **PostgreSQL**: Buffers → COPY or batch INSERT
 
 **No warehouse-specific code in loggers!** They just call `bulkWrite()`.
@@ -126,6 +131,8 @@ export default inject(['DataWarehouseAnalytics'], RuleExecutionLogger);
 RuleExecutionLogger
     ↓
 DataWarehouseAnalytics.bulkWrite()
+    ↓
+BufferedAnalyticsAdapter (ClickHouse)
     ↓
 ClickhouseAnalyticsAdapter / PostgresAnalyticsAdapter
     ↓

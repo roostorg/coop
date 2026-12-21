@@ -6,6 +6,10 @@ export type {
 } from './types.js';
 export { NoOpAnalyticsAdapter } from './examples/NoOpAnalyticsAdapter.js';
 export {
+  BufferedAnalyticsAdapter,
+  type BufferedAnalyticsOptions,
+} from './BufferedAnalyticsAdapter.js';
+export {
   ClickhouseAnalyticsAdapter,
   type ClickhouseAnalyticsAdapterOptions,
   type ClickhouseAnalyticsConnection,
