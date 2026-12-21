@@ -60,7 +60,7 @@ The following file types are allowed:
 
 ### Encoding
 
-Videos must encoded in the following way, which reduces the video's size significantly without losing too much quality. Without this encoding, the video will not be accepted. It is recommend to use ffmpeg to do this.
+Videos must be encoded in the following way, which reduces the video's size significantly without losing too much quality. Without this encoding, the video will not be accepted. It is recommend to use ffmpeg to do this.
 
 ```sh
 ffmpeg -ss $start_timestamp -i $your_input_file -c:v libsvtav1 -crf 36 -c:a libopus -b:a 8k -filter:v "fps=1:round=up,scale=288:288" output_file.webm
