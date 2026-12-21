@@ -2118,7 +2118,7 @@ export class ManualReviewToolService {
   }) {
     // As releaseJobLock is a public method, we assume the passed in jobId is an
     // external id (which are the only kind that should leave the mrt service).
-    await this.queueOps.releaseJobLock(
+    return this.queueOps.releaseJobLock(
       opts as {
         orgId: string;
         queueId: string;

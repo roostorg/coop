@@ -44,6 +44,7 @@ import {
   useGQLDequeueManualReviewJobMutation,
   useGQLLogSkipMutation,
   useGQLManualReviewJobInfoQuery,
+  useGQLReleaseJobLockMutation,
   useGQLSubmitManualReviewDecisionMutation,
   type GQLActionParameter,
   type GQLThreadManualReviewJobPayload,
@@ -232,6 +233,10 @@ gql`
         detail
       }
     }
+  }
+
+  mutation ReleaseJobLock($input: ReleaseJobLockInput!) {
+    releaseJobLock(input: $input)
   }
 
   mutation LogSkip($input: LogSkipInput!) {
@@ -692,8 +697,13 @@ function ManualReviewJobReviewImpl(props: {
     ? 'Select a policy for every additional-item action before submitting'
     : undefined;
 
+  const [releaseJobLock, { loading: returning }] =
+    useGQLReleaseJobLockMutation();
+  const [skipping, setSkipping] = useState(false);
+  const busy =
+    returning || skipping || submissionLoading || isAdvancingToNextJob;
   const canBeSubmitted = (() => {
-    if (selectedPrimaryActions.length === 0 || submissionLoading) {
+    if (selectedPrimaryActions.length === 0 || busy) {
       return false;
     }
 
@@ -842,13 +852,34 @@ function ManualReviewJobReviewImpl(props: {
   }, [jobId, queueId, refetchJobInfo, advanceToNextJobAfterInvalidation]);
 
   const skipToNextJob = async () => {
-    if (queueId && job?.id && lockToken) {
-      await logSkip();
+    if (busy) return;
+    setSkipping(true);
+    try {
+      if (queueId && job?.id && lockToken) await logSkip();
+      resetState();
+      await getNextJob();
+    } finally {
+      setSkipping(false);
     }
+  };
 
-    // Reset state and try to get the next job
-    resetState();
-    await getNextJob();
+  const returnJob = async () => {
+    if (busy || !queueId || !job || !lockToken) return;
+    try {
+      const result = await releaseJobLock({
+        variables: { input: { queueId, jobId: job.id, lockToken } },
+      });
+      if (result.data?.releaseJobLock !== true) {
+        toast.error(
+          'Could not return the job. Check your access and try again.',
+        );
+        return;
+      }
+      toast.success('Job returned to the queue.');
+      navigate('/dashboard/manual_review/queues', { replace: true });
+    } catch {
+      toast.error('Could not confirm the return. Refresh before trying again.');
+    }
   };
 
   // `loading && !data`: the job-info query reloads in place (e.g. when its
@@ -1402,19 +1433,19 @@ function ManualReviewJobReviewImpl(props: {
     </Dropdown>
   );
 
-  const skipToNextJobButton =
-    org.hideSkipButtonForNonAdmins &&
-    !userCanBypassSkipRestriction ? undefined : (
-      <Button
-        className="bottom-0 w-1/3 !px-2 mb-2 overflow-hidden !border-slate-200 !hover:fill-[#40a9ff] !focus:fill-[#40a9ff]"
-        onClick={skipToNextJob}
-        disabled={pendingJobCount === 0}
-      >
-        <div className="flex flex-row items-center">
-          Skip <AngleDoubleRight className="w-3.5 h-3.5 ml-2" />
-        </div>
-      </Button>
-    );
+  const canLeaveJob =
+    !org.hideSkipButtonForNonAdmins || userCanBypassSkipRestriction;
+  const skipToNextJobButton = canLeaveJob && (
+    <Button
+      className="bottom-0 w-1/3 !px-2 mb-2 overflow-hidden !border-slate-200 !hover:fill-[#40a9ff] !focus:fill-[#40a9ff]"
+      onClick={skipToNextJob}
+      disabled={busy || pendingJobCount === 0}
+    >
+      <div className="flex flex-row items-center">
+        Skip <AngleDoubleRight className="w-3.5 h-3.5 ml-2" />
+      </div>
+    </Button>
+  );
 
   const drawerPolicy = drawerInfo.visible
     ? org.policies.find((policy) => policy.id === drawerInfo.policyId)
@@ -1738,6 +1769,16 @@ function ManualReviewJobReviewImpl(props: {
                   {skipToNextJobButton}
                   {drawer}
                 </div>
+                {canLeaveJob && queueId && lockToken ? (
+                  <Button
+                    onClick={returnJob}
+                    disabled={busy}
+                    loading={returning}
+                    className="w-full mb-2 !border-slate-200"
+                  >
+                    Return Job
+                  </Button>
+                ) : null}
                 {pendingJobCount != null && pendingJobCount > 0 ? (
                   <div className="text-slate-400">
                     {pendingJobCount} {pendingJobCount === 1 ? 'job' : 'jobs'}{' '}

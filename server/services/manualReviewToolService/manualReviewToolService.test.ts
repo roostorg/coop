@@ -187,12 +187,17 @@ describe('Manual Review Tool Service', () => {
         }),
       ).resolves.toBe(false);
 
-      await mrtService.releaseJobLock({
+      const release = {
         orgId: org.id,
         queueId: queue.id,
         jobId: claimed.job.id,
         lockToken: claimed.lockToken,
-      });
+      };
+      await expect(
+        mrtService.releaseJobLock({ ...release, lockToken: uuidv1() }),
+      ).resolves.toBe(false);
+      await expect(mrtService.releaseJobLock(release)).resolves.toBe(true);
+      await expect(mrtService.releaseJobLock(release)).resolves.toBe(false);
       await expect(
         mrtService['queueOps'].extendJobLock({
           orgId: org.id,

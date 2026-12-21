@@ -2891,17 +2891,24 @@ const Mutation: GQLMutationResolvers = {
     if (user == null) {
       throw unauthenticatedError('Authenticated user required');
     }
-    try {
-      await context.services.ManualReviewToolService.releaseJobLock({
-        orgId: user.orgId,
-        jobId: input.jobId,
-        queueId: input.queueId,
-        lockToken: input.lockToken,
-      });
-      return true;
-    } catch (e) {
+    await assertQueueIsReviewable(
+      { id: input.queueId, orgId: user.orgId },
+      context,
+    );
+    const service = context.services.ManualReviewToolService;
+    if (
+      input.lockToken !== user.id ||
+      (!user.getPermissions().includes(UserPermission.MANAGE_ORG) &&
+        (await service.getHideSkipButtonForNonAdmins(user.orgId)))
+    ) {
       return false;
     }
+    return service.releaseJobLock({
+      orgId: user.orgId,
+      jobId: input.jobId,
+      queueId: input.queueId,
+      lockToken: user.id,
+    });
   },
   async setJobPriorityWeights(_, params, context) {
     const user = context.getUser();
