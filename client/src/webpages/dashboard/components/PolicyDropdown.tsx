@@ -62,7 +62,6 @@ export default function PolicyDropdown<SelectMultiple extends boolean>(props: {
     <TreeSelect
       className={className}
       multiple={multiple}
-      treeLine={true}
       maxTagCount={maxTagCount}
       placeholder={
         (placeholder ?? multiple) ? 'Select Policies' : 'Select policy'
