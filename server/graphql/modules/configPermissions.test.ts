@@ -1,11 +1,16 @@
 import { uid } from 'uid';
 
 import { RuleStatus } from '../../services/moderationConfigService/index.js';
-import { UserRole } from '../../services/userManagementService/index.js';
+import {
+  UserPermission,
+  UserRole,
+} from '../../services/userManagementService/index.js';
 import createContentItemTypes from '../../test/fixtureHelpers/createContentItemTypes.js';
+import createMrtQueue from '../../test/fixtureHelpers/createMrtQueue.js';
 import createOrg from '../../test/fixtureHelpers/createOrg.js';
 import createRule from '../../test/fixtureHelpers/createRule.js';
 import createUser from '../../test/fixtureHelpers/createUser.js';
+import loginWithPermissions from '../../test/fixtureHelpers/loginWithPermissions.js';
 import { makeTransactionalTestWithFixture } from '../../test/harness/transactionalTest.js';
 import { type MockedServer } from '../../test/setupMockedServer.js';
 
@@ -284,6 +289,51 @@ describe('configuration permissions through the GraphQL API', () => {
       expect(await storedBanks()).toEqual([
         expect.objectContaining({ strings: ['b'] }),
       ]);
+    },
+  );
+
+  testWithOrg(
+    'lets routing managers see an unassigned destination but not its jobs',
+    async (fx) => {
+      const { deps, org, admin, itemType, request } = fx;
+      const { queue } = await createMrtQueue({
+        mrtService: deps.ManualReviewToolService,
+        orgId: org.id,
+        userId: admin.id,
+      });
+      await loginWithPermissions(fx, org.id, [
+        UserPermission.MANAGE_ROUTING_RULES,
+      ]);
+      const created = await request.post('/api/v1/graphql').send({
+        query: `mutation ($input: CreateRoutingRuleInput!) {
+          createRoutingRule(input: $input) { __typename }
+        }`,
+        variables: {
+          input: {
+            name: 'Route reports',
+            status: 'LIVE',
+            itemTypeIds: [itemType.id],
+            conditionSet,
+            destinationQueueId: queue.id,
+          },
+        },
+      });
+      expect(created.body.data?.createRoutingRule.__typename).toBe(
+        'MutateRoutingRuleSuccessResponse',
+      );
+
+      const rules = await request.post('/api/v1/graphql').send({
+        query: `{ myOrg { routingRules { destinationQueue { id name } } } }`,
+      });
+      expect(rules.body.errors).toBeUndefined();
+      expect(rules.body.data.myOrg.routingRules).toEqual([
+        { destinationQueue: { id: queue.id, name: queue.name } },
+      ]);
+
+      const jobs = await request.post('/api/v1/graphql').send({
+        query: `{ myOrg { routingRules { destinationQueue { jobs { id } } } } }`,
+      });
+      expect(jobs.body.errors?.[0].extensions.code).toBe('FORBIDDEN');
     },
   );
 
