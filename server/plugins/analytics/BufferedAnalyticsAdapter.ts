@@ -54,7 +54,7 @@ export class BufferedAnalyticsAdapter implements IAnalyticsAdapter {
     if (events.length === 0) {
       return;
     }
-    if (this.closed || options?.batchTimeout === 0) {
+    if (options?.batchTimeout === 0) {
       return this.inner.writeEvents(table, events, options);
     }
 
@@ -63,6 +63,9 @@ export class BufferedAnalyticsAdapter implements IAnalyticsAdapter {
       this.bufferedRows + events.length > this.maxBufferedRows
     ) {
       await this.flush();
+    }
+    if (this.closed) {
+      return this.inner.writeEvents(table, events, options);
     }
 
     // Rows are held by reference until the flush; callers build fresh row

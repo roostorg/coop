@@ -108,6 +108,9 @@ describe('BufferedAnalyticsAdapter', () => {
   });
 
   it('logs a failed table write without failing other tables or flush', async () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
     const { adapter, written } = setup(async (table) => {
       if (table === 'A') throw new Error('bad row');
     });
@@ -119,6 +122,24 @@ describe('BufferedAnalyticsAdapter', () => {
       ['A', 1],
       ['B', 1],
     ]);
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(consoleError.mock.calls[0][0]).toContain(
+      'analytics.buffered_write_failed table=A rows=1',
+    );
+    consoleError.mockRestore();
+  });
+
+  it('writes through a write that was waiting on a full buffer when close started', async () => {
+    const { adapter, written, close } = setup();
+    await adapter.writeEvents('A', rows(3));
+    await adapter.writeEvents('B', rows(3));
+
+    const blockedWrite = adapter.writeEvents('C', rows(1));
+    await adapter.close();
+    await blockedWrite;
+
+    expect(written()).toContainEqual(['C', 1]);
+    expect(close).toHaveBeenCalledOnce();
   });
 
   it('drains before closing and writes through afterwards', async () => {

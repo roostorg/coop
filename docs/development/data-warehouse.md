@@ -123,18 +123,14 @@ export default inject(['DataWarehouseAnalytics'], RuleExecutionLogger);
 
 ### Data flow
 
-#### Clickhouse / PostgreSQL (direct)
+#### Clickhouse / PostgreSQL
 
 ```
 RuleExecutionLogger
     ↓
 DataWarehouseAnalytics.bulkWrite()
-    ↓
-BufferedAnalyticsAdapter (ClickHouse)
-    ↓
-ClickhouseAnalyticsAdapter / PostgresAnalyticsAdapter
-    ↓
-HTTP JSONEachRow (Clickhouse) or batched INSERT (PostgreSQL)
+    ├─ ClickHouse:  BufferedAnalyticsAdapter → ClickhouseAnalyticsAdapter → HTTP JSONEachRow
+    └─ PostgreSQL:  PostgresAnalyticsAdapter → batched INSERT
     ↓
 Analytics tables
 ```

@@ -194,9 +194,12 @@ export default inject(
         });
       },
       async shutdown() {
-        await worker?.close();
-        await queue?.close();
-        await dataWarehouseAnalytics.flushPendingWrites();
+        try {
+          await worker?.close();
+          await queue?.close();
+        } finally {
+          await dataWarehouseAnalytics.flushPendingWrites();
+        }
       },
     } satisfies Worker;
   },
