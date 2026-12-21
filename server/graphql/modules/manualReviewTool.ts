@@ -2788,6 +2788,10 @@ const Mutation: GQLMutationResolvers = {
   },
   async logSkip(_, { input }, context) {
     const user = requireAuthenticatedUser(context);
+    await assertQueueIsReviewable(
+      { id: input.queueId, orgId: user.orgId },
+      context,
+    );
     try {
       await context.services.ManualReviewToolService.logSkip({
         orgId: user.orgId,
@@ -2802,6 +2806,10 @@ const Mutation: GQLMutationResolvers = {
   },
   async releaseJobLock(_, { input }, context) {
     const user = requireAuthenticatedUser(context);
+    await assertQueueIsReviewable(
+      { id: input.queueId, orgId: user.orgId },
+      context,
+    );
     try {
       await context.services.ManualReviewToolService.releaseJobLock({
         orgId: user.orgId,
