@@ -1790,7 +1790,16 @@ export class ManualReviewToolService {
     return this.decisionAnalytics.getDecidedJobFromJobId(opts);
   }
 
+  async hasResumableJob(opts: {
+    orgId: string;
+    queueId: string;
+    userId: string;
+  }) {
+    return this.queueOps.hasResumableJob(opts);
+  }
+
   async dequeueNextJob(opts: {
+    resume?: boolean;
     orgId: string;
     queueId: string;
     userId: string;
@@ -1802,6 +1811,15 @@ export class ManualReviewToolService {
         queueId,
       });
 
+    if (queue && opts.resume) {
+      const existing = await this.queueOps.resumeReview({
+        orgId,
+        queueId,
+        userId,
+      });
+      // A resume is not a new assignment or a new handling-time sample.
+      if (existing) return existing;
+    }
     let shouldBeAutoActioned = queue?.autoCloseJobs ?? false;
     let job = await this.queueOps.dequeueNextJobWithLock({
       orgId,
@@ -1915,6 +1933,7 @@ export class ManualReviewToolService {
     itemTypeId: string;
   }) {
     const { orgId, queueId, userId, jobId, itemTypeId } = opts;
+    await this.queueOps.rememberReview({ orgId, queueId, userId, jobId });
     this.meter?.recordManualReviewEvent('claim_acquired', {
       queue_id: queueId,
       item_type_id: itemTypeId,

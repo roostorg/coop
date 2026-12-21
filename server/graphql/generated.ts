@@ -2507,6 +2507,7 @@ export type GQLManualReviewQueue = {
   readonly clearReportsTriggerActionIds: ReadonlyArray<Scalars['ID']['output']>;
   readonly description?: Maybe<Scalars['String']['output']>;
   readonly explicitlyAssignedReviewers: ReadonlyArray<GQLUser>;
+  readonly hasResumableJob: Scalars['Boolean']['output'];
   readonly hiddenActionIds: ReadonlyArray<Scalars['ID']['output']>;
   readonly id: Scalars['ID']['output'];
   /** Active jobs held by reviewers, excluded from pendingJobCount. */
@@ -3041,6 +3042,7 @@ export type GQLMutationDeleteUserArgs = {
 
 export type GQLMutationDequeueManualReviewJobArgs = {
   queueId: Scalars['ID']['input'];
+  resume?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 export type GQLMutationGeneratePasswordResetTokenArgs = {
@@ -11317,6 +11319,11 @@ export type GQLManualReviewQueueResolvers<
     ParentType,
     ContextType
   >;
+  hasResumableJob?: Resolver<
+    GQLResolversTypes['Boolean'],
+    ParentType,
+    ContextType
+  >;
   hiddenActionIds?: Resolver<
     ReadonlyArray<GQLResolversTypes['ID']>,
     ParentType,
@@ -12126,7 +12133,7 @@ export type GQLMutationResolvers<
     Maybe<GQLResolversTypes['DequeueManualReviewJobResponse']>,
     ParentType,
     ContextType,
-    RequireFields<GQLMutationDequeueManualReviewJobArgs, 'queueId'>
+    RequireFields<GQLMutationDequeueManualReviewJobArgs, 'queueId' | 'resume'>
   >;
   generatePasswordResetToken?: Resolver<
     Maybe<GQLResolversTypes['String']>,

@@ -21,6 +21,7 @@ const Mutation = resolvers.Mutation as Record<
 const ManualReviewQueue = resolvers.ManualReviewQueue as Record<
   | 'jobs'
   | 'pendingJobCount'
+  | 'hasResumableJob'
   | 'inReviewJobCount'
   | 'oldestJobCreatedAt'
   | 'explicitlyAssignedReviewers'
@@ -68,6 +69,7 @@ function makeCtx(opts: {
   const getAllJobsForQueue = vi.fn(async () => []);
   const getJobsForQueue = vi.fn(async () => []);
   const getExistingJobsForItem = vi.fn(async () => []);
+  const hasResumableJob = vi.fn(async () => true);
   const getInReviewJobCountForExistingQueue = vi.fn(async () => 2);
   const getPendingJobCount = vi.fn(async () => 3);
   const getOldestJobCreatedAt = vi.fn(async () => new Date(0));
@@ -109,6 +111,7 @@ function makeCtx(opts: {
         getJobsForQueue,
         getExistingJobsForItem,
         getPendingJobCount,
+        hasResumableJob,
         getInReviewJobCountForExistingQueue,
         getOldestJobCreatedAt,
         getUsersWhoCanSeeQueue,
@@ -137,6 +140,7 @@ function makeCtx(opts: {
     getJobsForQueue,
     getExistingJobsForItem,
     getPendingJobCount,
+    hasResumableJob,
     getInReviewJobCountForExistingQueue,
     getOldestJobCreatedAt,
     getUsersWhoCanSeeQueue,
@@ -404,6 +408,7 @@ describe('MRT queue/job resolvers are membership-scoped', () => {
         Mutation.dequeueManualReviewJob({}, { queueId: 'q-2' }, ctx),
       ).resolves.toBeNull();
       expect(dequeueNextJob).toHaveBeenCalledWith({
+        resume: false,
         orgId: 'org-1',
         queueId: 'q-2',
         userId: 'user-1',
@@ -621,6 +626,30 @@ describe('MRT queue/job resolvers are membership-scoped', () => {
       expect(getInReviewJobCountForExistingQueue).toHaveBeenCalledWith({
         orgId: 'org-1',
         queueId: 'q-1',
+      });
+    });
+
+    it('only exposes the current reviewer’s hint for a reviewable queue', async () => {
+      const { ctx, hasResumableJob } = makeCtx({ reviewableQueueIds: ['q-1'] });
+      await expect(
+        ManualReviewQueue.hasResumableJob(
+          { orgId: 'org-1', id: 'other' },
+          {},
+          ctx,
+        ),
+      ).rejects.toThrow('User does not have access to this queue');
+      expect(hasResumableJob).not.toHaveBeenCalled();
+      await expect(
+        ManualReviewQueue.hasResumableJob(
+          { orgId: 'org-1', id: 'q-1' },
+          {},
+          ctx,
+        ),
+      ).resolves.toBe(true);
+      expect(hasResumableJob).toHaveBeenCalledWith({
+        orgId: 'org-1',
+        queueId: 'q-1',
+        userId: 'user-1',
       });
     });
 

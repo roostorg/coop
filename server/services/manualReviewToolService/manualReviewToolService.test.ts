@@ -1309,6 +1309,19 @@ describe('Manual Review Tool Service', () => {
           throw new Error('expected first claim');
         }
 
+        const owner = { orgId, queueId, userId: firstReviewerId };
+        expect(await mrtService.hasResumableJob(owner)).toBe(true);
+        expect(
+          await mrtService.hasResumableJob({
+            ...owner,
+            userId: secondReviewerId,
+          }),
+        ).toBe(false);
+        const resumed = await mrtService.dequeueNextJob({
+          ...owner,
+          resume: true,
+        });
+        expect(resumed?.job.id).toBe(firstClaim.job.id);
         await mrtService.releaseJobLock({
           orgId,
           queueId,
@@ -1316,11 +1329,15 @@ describe('Manual Review Tool Service', () => {
           lockToken: firstClaim.lockToken,
         });
 
+        expect(await mrtService.hasResumableJob(owner)).toBe(false);
         const secondClaim = await mrtService.dequeueNextJob({
           orgId,
           queueId,
           userId: secondReviewerId,
         });
+        expect(
+          await mrtService.dequeueNextJob({ ...owner, resume: true }),
+        ).toBeNull();
         if (!secondClaim) {
           throw new Error('expected second claim');
         }
@@ -1357,6 +1374,14 @@ describe('Manual Review Tool Service', () => {
           reviewerEmail,
           orgId,
         });
+
+        expect(
+          await mrtService.hasResumableJob({
+            orgId,
+            queueId,
+            userId: secondReviewerId,
+          }),
+        ).toBe(false);
 
         const decision = await deps.KyselyPg.selectFrom(
           'manual_review_tool.manual_review_decisions',

@@ -177,7 +177,7 @@ gql`
   }
 
   mutation DequeueManualReviewJob($queueId: ID!) {
-    dequeueManualReviewJob(queueId: $queueId) {
+    dequeueManualReviewJob(queueId: $queueId, resume: true) {
       ... on DequeueManualReviewJobSuccessResponse {
         job {
           ...JobFields

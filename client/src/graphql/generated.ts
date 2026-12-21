@@ -2436,6 +2436,7 @@ export type GQLManualReviewQueue = {
   readonly clearReportsTriggerActionIds: ReadonlyArray<Scalars['ID']['output']>;
   readonly description?: Maybe<Scalars['String']['output']>;
   readonly explicitlyAssignedReviewers: ReadonlyArray<GQLUser>;
+  readonly hasResumableJob: Scalars['Boolean']['output'];
   readonly hiddenActionIds: ReadonlyArray<Scalars['ID']['output']>;
   readonly id: Scalars['ID']['output'];
   /** Active jobs held by reviewers, excluded from pendingJobCount. */
@@ -2970,6 +2971,7 @@ export type GQLMutationDeleteUserArgs = {
 
 export type GQLMutationDequeueManualReviewJobArgs = {
   queueId: Scalars['ID']['input'];
+  resume?: InputMaybe<Scalars['Boolean']['input']>;
 };
 
 export type GQLMutationGeneratePasswordResetTokenArgs = {
@@ -11372,6 +11374,7 @@ export type GQLManualReviewQueueCountsQuery = {
       readonly id: string;
       readonly pendingJobCount: number;
       readonly inReviewJobCount: number;
+      readonly hasResumableJob: boolean;
       readonly oldestJobCreatedAt?: Date | string | null;
     }>;
   } | null;
@@ -35096,6 +35099,7 @@ export const GQLManualReviewQueueCountsDocument = gql`
         id
         pendingJobCount
         inReviewJobCount
+        hasResumableJob
         oldestJobCreatedAt
       }
     }
@@ -36697,7 +36701,7 @@ export type GQLManualReviewJobInfoQueryResult = Apollo.QueryResult<
 >;
 export const GQLDequeueManualReviewJobDocument = gql`
   mutation DequeueManualReviewJob($queueId: ID!) {
-    dequeueManualReviewJob(queueId: $queueId) {
+    dequeueManualReviewJob(queueId: $queueId, resume: true) {
       ... on DequeueManualReviewJobSuccessResponse {
         job {
           ...JobFields
