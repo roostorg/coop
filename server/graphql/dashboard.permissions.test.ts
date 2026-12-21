@@ -19,6 +19,8 @@ async function execute(field: string, permissions: string[]) {
       getJobCreationCounts: [],
       getResolvedJobCounts: [],
       getSkippedJobCounts: [],
+      getSkipsForRecentDecisions: [],
+      getDecidedJob: {},
       getTimeToAction: [],
       getHandleTime: [],
       manualReviewQueue: { id: 'queue' },
@@ -75,6 +77,8 @@ const chart = 'groupBy: [], timeDivision: DAY, timeZone: "UTC"';
 
 it.each([
   'reportingInsights { __typename }',
+  'getSkipsForRecentDecisions(input: { filter: {} }) { jobId }',
+  'getDecidedJob(id: "decision") { __typename }',
   `topPolicyViolations(input: { filterBy: { ${dates} }, timeZone: "UTC" }) { count }`,
   `getDecisionCounts(input: { ${chart}, filterBy: { ${reviewFilters}, type: [], actionIds: [], policyIds: [], itemTypeIds: [] } }) { count }`,
   `getDecisionsTable(input: { groupBy: QUEUE_ID, timeZone: "UTC", filterBy: { ${reviewFilters} } }) { count }`,
