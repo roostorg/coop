@@ -1723,6 +1723,93 @@ export default class QueueOperations {
     }
   }
 
+  // A short-lived pointer, never a source of authority. No delete is needed:
+  // a stale pointer cannot pass Bull's ownership check after return or expiry,
+  // and cleanup racing a fresh claim must not erase the new pointer.
+  #resumeKey({ orgId, queueId, userId }: QueueKey & { userId: string }) {
+    return `{${orgId}}:mrt-resume:${queueId}:${userId}`;
+  }
+
+  async rememberReview(opts: QueueKey & { userId: string; jobId: JobId }) {
+    await this.redis
+      .set(
+        this.#resumeKey(opts),
+        opts.jobId,
+        'PX',
+        MANUAL_REVIEW_LOCK_DURATION_MS,
+      )
+      .catch((error: unknown) => {
+        this.tracer.logActiveSpanFailedIfAny(error);
+      });
+  }
+
+  async #reviewHint(opts: QueueKey & { userId: string }) {
+    const id = await this.redis.get(this.#resumeKey(opts));
+    if (!id) return undefined;
+    const queue = await this.bullQueues.get(opts);
+    // Only rememberReview writes this key. #getJob also checks the full
+    // external id so a replacement report for the same item cannot match.
+    return this.#getJob(id as JobId, queue);
+  }
+
+  async hasResumableJob(opts: QueueKey & { userId: string }) {
+    try {
+      const job = await this.#reviewHint(opts);
+      // Dashboard polls must never renew abandoned locks.
+      return (
+        job != null &&
+        (await this.redis.get(`${job.queueQualifiedName}:${job.id}:lock`)) ===
+          opts.userId
+      );
+    } catch (error: unknown) {
+      this.tracer.logActiveSpanFailedIfAny(error);
+      return false;
+    }
+  }
+
+  async resumeReview(opts: QueueKey & { userId: string }) {
+    const { orgId, queueId, userId } = opts;
+    const job = await this.#reviewHint(opts).catch((error: unknown) => {
+      this.tracer.logActiveSpanFailedIfAny(error);
+      return undefined;
+    });
+    if (!job) return null;
+    const skips = await this.getActiveReviewerSkips({
+      orgId,
+      queueId,
+      reviewerId: userId,
+    });
+    if (
+      skips.has(job.data.id) ||
+      (await job.extendLock(userId, MANUAL_REVIEW_LOCK_DURATION_MS)) !== 1
+    ) {
+      return null;
+    }
+    await this.rememberReview({ ...opts, jobId: job.data.id });
+    // A decision may commit just before a failed Bull removal. Check the
+    // primary here rather than returning a job from a lagging replica.
+    const decision = await this.pgQuery
+      .selectFrom('manual_review_tool.manual_review_decisions')
+      .select('id')
+      .where('created_at', '>=', new Date('2023-10-01'))
+      .where('org_id', '=', orgId)
+      .where('id', '=', jobIdToGuid(job.data.id))
+      .executeTakeFirst();
+    if (decision) {
+      await this.removeJob({
+        orgId,
+        queueId,
+        jobId: job.data.id,
+        lockToken: userId,
+      });
+      return null;
+    }
+    return {
+      job: (await this.legacyJobToJob(job, orgId)).data,
+      lockToken: userId,
+    };
+  }
+
   async dequeueNextJobWithLock(opts: {
     orgId: string;
     queueId: string;

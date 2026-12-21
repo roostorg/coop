@@ -79,6 +79,7 @@ gql`
         id
         pendingJobCount
         inReviewJobCount
+        hasResumableJob
         oldestJobCreatedAt
       }
     }
@@ -372,14 +373,14 @@ export default function ManualReviewQueuesDashboard() {
   const [selectedTab, setSelectedTab] =
     useState<MRTQueuesDashboardTab>('DEFAULT');
   const startReviewing = useCallback(
-    (id: string, pendingJobCount: number | undefined) => {
+    (id: string, pendingJobCount: number | undefined, resume = false) => {
       return (
         <Button
           className="flex items-center justify-center w-full p-4 text-sm text-gray-600 bg-white border border-gray-200 border-solid shadow-none cursor-pointer rounded-md drop-shadow-none hover:border-gray-200 focus:border-gray-200 hover:bg-gray-100 hover:text-gray-600 focus:text-gray-600"
           onClick={async () => navigate(`review/${id}`)}
-          disabled={!pendingJobCount}
+          disabled={!pendingJobCount && !resume}
         >
-          Start Reviewing
+          {resume ? 'Resume Review' : 'Start Reviewing'}
         </Button>
       );
     },
@@ -709,6 +710,7 @@ export default function ManualReviewQueuesDashboard() {
                 description,
                 pendingJobCount,
                 inReviewJobCount,
+                hasResumableJob,
                 isDefaultQueue,
                 oldestJobCreatedAt,
                 jobSortType,
@@ -721,7 +723,11 @@ export default function ManualReviewQueuesDashboard() {
                   name,
                   description,
                   isFavorited: (favoriteQueues ?? []).includes(id),
-                  startReviewing: startReviewing(id, pendingJobCount),
+                  startReviewing: startReviewing(
+                    id,
+                    pendingJobCount,
+                    hasResumableJob,
+                  ),
                   pendingJobCount,
                   inReviewJobCount,
                   oldestJobCreatedAt,

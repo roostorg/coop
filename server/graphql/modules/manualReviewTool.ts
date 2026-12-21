@@ -113,6 +113,7 @@ const typeDefs = /* GraphQL */ `
     pendingJobCount: Int!
     "Active jobs held by reviewers, excluded from pendingJobCount."
     inReviewJobCount: Int!
+    hasResumableJob: Boolean!
     oldestJobCreatedAt: DateTime
     explicitlyAssignedReviewers: [User!]!
     "Roles whose members can review this queue, in addition to explicitly assigned reviewers."
@@ -1073,7 +1074,10 @@ const typeDefs = /* GraphQL */ `
   }
 
   type Mutation {
-    dequeueManualReviewJob(queueId: ID!): DequeueManualReviewJobResponse
+    dequeueManualReviewJob(
+      queueId: ID!
+      resume: Boolean = false
+    ): DequeueManualReviewJobResponse
     submitManualReviewDecision(
       input: SubmitDecisionInput!
     ): SubmitDecisionResponse!
@@ -1870,6 +1874,14 @@ const ManualReviewQueue: GQLManualReviewQueueResolvers = {
       queueId,
     });
   },
+  async hasResumableJob(queue, _, context) {
+    const user = await assertQueueIsReviewable(queue, context);
+    return context.services.ManualReviewToolService.hasResumableJob({
+      orgId: user.orgId,
+      queueId: queue.id,
+      userId: user.id,
+    });
+  },
   async inReviewJobCount(queue, _, context) {
     await assertQueueIsReviewable(queue, context);
     return context.services.ManualReviewToolService.getInReviewJobCountForExistingQueue(
@@ -2437,7 +2449,7 @@ const Query: GQLQueryResolvers = {
 };
 
 const Mutation: GQLMutationResolvers = {
-  async dequeueManualReviewJob(_, { queueId }, context) {
+  async dequeueManualReviewJob(_, { queueId, resume }, context) {
     const user = context.getUser();
     if (user == null) {
       throw unauthenticatedError('User required.');
@@ -2461,6 +2473,7 @@ const Mutation: GQLMutationResolvers = {
     const { id: userId, orgId } = user;
     const nextJob =
       await context.services.ManualReviewToolService.dequeueNextJob({
+        resume: resume === true,
         orgId,
         queueId,
         userId,

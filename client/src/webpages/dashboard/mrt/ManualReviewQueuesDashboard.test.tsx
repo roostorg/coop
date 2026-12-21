@@ -12,6 +12,7 @@ let reviewableQueues: {
   description: string | null;
   pendingJobCount: number;
   inReviewJobCount: number;
+  hasResumableJob?: boolean;
   oldestJobCreatedAt: string | null;
   isDefaultQueue: boolean;
   isAppealsQueue: boolean;
@@ -110,6 +111,14 @@ it('renders new queues without treating missing counts as zero', () => {
   expect(
     screen.getByRole('button', { name: 'Start Reviewing' }),
   ).toBeDisabled();
+});
+
+it('offers resume when the only active job belongs to the reviewer', () => {
+  reviewableQueues = [
+    { ...reportsQueue(0), inReviewJobCount: 1, hasResumableJob: true },
+  ];
+  renderDashboard();
+  expect(screen.getByRole('button', { name: 'Resume Review' })).toBeEnabled();
 });
 
 function renderDashboard() {
