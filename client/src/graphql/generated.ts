@@ -11351,12 +11351,28 @@ export type GQLManualReviewQueuesQuery = {
       readonly id: string;
       readonly name: string;
       readonly description?: string | null;
-      readonly pendingJobCount: number;
-      readonly inReviewJobCount: number;
-      readonly oldestJobCreatedAt?: Date | string | null;
       readonly isDefaultQueue: boolean;
       readonly isAppealsQueue: boolean;
       readonly jobSortType: GQLJobSortType;
+    }>;
+  } | null;
+};
+
+export type GQLManualReviewQueueCountsQueryVariables = Exact<{
+  [key: string]: never;
+}>;
+
+export type GQLManualReviewQueueCountsQuery = {
+  readonly __typename: 'Query';
+  readonly me?: {
+    readonly __typename: 'User';
+    readonly id: string;
+    readonly reviewableQueues: ReadonlyArray<{
+      readonly __typename: 'ManualReviewQueue';
+      readonly id: string;
+      readonly pendingJobCount: number;
+      readonly inReviewJobCount: number;
+      readonly oldestJobCreatedAt?: Date | string | null;
     }>;
   } | null;
 };
@@ -34974,9 +34990,6 @@ export const GQLManualReviewQueuesDocument = gql`
         id
         name
         description
-        pendingJobCount
-        inReviewJobCount
-        oldestJobCreatedAt
         isDefaultQueue
         isAppealsQueue
         jobSortType
@@ -35074,6 +35087,110 @@ export type GQLManualReviewQueuesSuspenseQueryHookResult = ReturnType<
 export type GQLManualReviewQueuesQueryResult = Apollo.QueryResult<
   GQLManualReviewQueuesQuery,
   GQLManualReviewQueuesQueryVariables
+>;
+export const GQLManualReviewQueueCountsDocument = gql`
+  query ManualReviewQueueCounts {
+    me {
+      id
+      reviewableQueues {
+        id
+        pendingJobCount
+        inReviewJobCount
+        oldestJobCreatedAt
+      }
+    }
+  }
+`;
+
+/**
+ * __useGQLManualReviewQueueCountsQuery__
+ *
+ * To run a query within a React component, call `useGQLManualReviewQueueCountsQuery` and pass it any options that fit your needs.
+ * When your component renders, `useGQLManualReviewQueueCountsQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useGQLManualReviewQueueCountsQuery({
+ *   variables: {
+ *   },
+ * });
+ */
+export function useGQLManualReviewQueueCountsQuery(
+  baseOptions?: Apollo.QueryHookOptions<
+    GQLManualReviewQueueCountsQuery,
+    GQLManualReviewQueueCountsQueryVariables
+  >,
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<
+    GQLManualReviewQueueCountsQuery,
+    GQLManualReviewQueueCountsQueryVariables
+  >(GQLManualReviewQueueCountsDocument, options);
+}
+export function useGQLManualReviewQueueCountsLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    GQLManualReviewQueueCountsQuery,
+    GQLManualReviewQueueCountsQueryVariables
+  >,
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<
+    GQLManualReviewQueueCountsQuery,
+    GQLManualReviewQueueCountsQueryVariables
+  >(GQLManualReviewQueueCountsDocument, options);
+}
+// @ts-ignore
+export function useGQLManualReviewQueueCountsSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    GQLManualReviewQueueCountsQuery,
+    GQLManualReviewQueueCountsQueryVariables
+  >,
+): Apollo.UseSuspenseQueryResult<
+  GQLManualReviewQueueCountsQuery,
+  GQLManualReviewQueueCountsQueryVariables
+>;
+export function useGQLManualReviewQueueCountsSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        GQLManualReviewQueueCountsQuery,
+        GQLManualReviewQueueCountsQueryVariables
+      >,
+): Apollo.UseSuspenseQueryResult<
+  GQLManualReviewQueueCountsQuery | undefined,
+  GQLManualReviewQueueCountsQueryVariables
+>;
+export function useGQLManualReviewQueueCountsSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        GQLManualReviewQueueCountsQuery,
+        GQLManualReviewQueueCountsQueryVariables
+      >,
+) {
+  const options =
+    baseOptions === Apollo.skipToken
+      ? baseOptions
+      : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    GQLManualReviewQueueCountsQuery,
+    GQLManualReviewQueueCountsQueryVariables
+  >(GQLManualReviewQueueCountsDocument, options);
+}
+export type GQLManualReviewQueueCountsQueryHookResult = ReturnType<
+  typeof useGQLManualReviewQueueCountsQuery
+>;
+export type GQLManualReviewQueueCountsLazyQueryHookResult = ReturnType<
+  typeof useGQLManualReviewQueueCountsLazyQuery
+>;
+export type GQLManualReviewQueueCountsSuspenseQueryHookResult = ReturnType<
+  typeof useGQLManualReviewQueueCountsSuspenseQuery
+>;
+export type GQLManualReviewQueueCountsQueryResult = Apollo.QueryResult<
+  GQLManualReviewQueueCountsQuery,
+  GQLManualReviewQueueCountsQueryVariables
 >;
 export const GQLRoutingRulesDocument = gql`
   query RoutingRules {
@@ -47376,6 +47493,7 @@ export const namedOperations = {
     ManualReviewQueue: 'ManualReviewQueue',
     ManualReviewQueueJobsPreview: 'ManualReviewQueueJobsPreview',
     ManualReviewQueues: 'ManualReviewQueues',
+    ManualReviewQueueCounts: 'ManualReviewQueueCounts',
     RoutingRules: 'RoutingRules',
     getResolvedJobsForUser: 'getResolvedJobsForUser',
     getSkippedJobsForUser: 'getSkippedJobsForUser',
