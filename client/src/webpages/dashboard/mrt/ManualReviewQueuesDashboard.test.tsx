@@ -93,3 +93,13 @@ describe('ManualReviewQueuesDashboard appeals tab indicator', () => {
     ).not.toBeInTheDocument();
   });
 });
+
+it('keeps queue descriptions readable without forcing a desktop width on small screens', () => {
+  const description = 'Review incoming community reports';
+  reviewableQueues = [{ ...reportsQueue(2), description }];
+  renderDashboard();
+  expect(screen.getByText(description)).toHaveClass(
+    'min-w-[min(320px,70vw)]',
+    'break-words',
+  );
+});

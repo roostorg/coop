@@ -868,7 +868,11 @@ export default function ManualReviewQueuesDashboard() {
                 {values.name}
               </div>
             ),
-            description: <div>{values.description}</div>,
+            description: (
+              <div className="min-w-[min(320px,70vw)] break-words">
+                {values.description}
+              </div>
+            ),
             oldestTaskAge: values.oldestAgeUnavailable ? (
               <Tooltip delayDuration={0}>
                 <TooltipTrigger
