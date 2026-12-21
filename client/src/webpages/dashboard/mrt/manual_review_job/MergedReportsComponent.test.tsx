@@ -34,7 +34,7 @@ const reportHistory = [
     reportId: 'r_other_1',
     reportedAt: new Date('2026-05-27T09:00:00Z'),
     policyId: null,
-    reason: null,
+    reason: 'First line\nSecond line',
     reporterId: reporterB,
   },
   {
@@ -214,4 +214,13 @@ describe('MergedReportsComponent sorting', () => {
       expect(renderedReasons()).toEqual(descending);
     },
   );
+});
+
+it('preserves line breaks in merged reasons and a fallback for missing reasons', () => {
+  renderMerged(false);
+  fireEvent.click(screen.getByRole('button', { name: /show/i }));
+  expect(screen.getByText('First line Second line')).toHaveClass(
+    'whitespace-pre-line',
+  );
+  expect(renderedReasons()).toContain('—');
 });
