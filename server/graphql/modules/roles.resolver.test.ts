@@ -126,9 +126,9 @@ describe('roles resolvers', () => {
   describe('Query.permissionGroups', () => {
     it('throws forbiddenError when caller lacks MANAGE_ROLES', async () => {
       const { ctx, roleAPI } = makeCtx([UserPermission.VIEW_MRT]);
-      await expect(Query.permissionGroups({}, {}, ctx)).rejects.toThrow(
-        'MANAGE_ROLES',
-      );
+      await expect(Query.permissionGroups({}, {}, ctx)).rejects.toMatchObject({
+        extensions: { code: 'FORBIDDEN' },
+      });
       expect(roleAPI.getPermissionGroups).not.toHaveBeenCalled();
     });
 
