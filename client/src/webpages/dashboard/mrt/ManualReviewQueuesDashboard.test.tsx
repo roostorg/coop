@@ -74,6 +74,16 @@ function renderDashboard() {
   );
 }
 
+it('keeps queue descriptions readable without forcing a desktop width on small screens', () => {
+  const description = 'Review incoming community reports';
+  reviewableQueues = [{ ...reportsQueue(2), description }];
+  renderDashboard();
+  expect(screen.getByText(description)).toHaveClass(
+    'min-w-[min(320px,70vw)]',
+    'break-words',
+  );
+});
+
 describe('ManualReviewQueuesDashboard appeals tab indicator', () => {
   it('shows a dot on the Appeals tab when an appeals queue has pending jobs', () => {
     reviewableQueues = [appealsQueue(3)];
@@ -92,14 +102,4 @@ describe('ManualReviewQueuesDashboard appeals tab indicator', () => {
       screen.queryByRole('img', { name: 'Pending appeals' }),
     ).not.toBeInTheDocument();
   });
-});
-
-it('keeps queue descriptions readable without forcing a desktop width on small screens', () => {
-  const description = 'Review incoming community reports';
-  reviewableQueues = [{ ...reportsQueue(2), description }];
-  renderDashboard();
-  expect(screen.getByText(description)).toHaveClass(
-    'min-w-[min(320px,70vw)]',
-    'break-words',
-  );
 });
