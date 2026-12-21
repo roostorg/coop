@@ -56,6 +56,7 @@ describe('manual review text fields', () => {
     'See https://example.org',
     'https://',
     'https:///example.com',
+    'https://example.org:invalid/',
     'https://example.org/a\\b',
     'data:text/plain,hello',
     'https://one.example https://two.example',
