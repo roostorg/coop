@@ -2509,6 +2509,8 @@ export type GQLManualReviewQueue = {
   readonly explicitlyAssignedReviewers: ReadonlyArray<GQLUser>;
   readonly hiddenActionIds: ReadonlyArray<Scalars['ID']['output']>;
   readonly id: Scalars['ID']['output'];
+  /** Active jobs held by reviewers, excluded from pendingJobCount. */
+  readonly inReviewJobCount: Scalars['Int']['output'];
   readonly isAppealsQueue: Scalars['Boolean']['output'];
   readonly isDefaultQueue: Scalars['Boolean']['output'];
   readonly jobSortType: GQLJobSortType;
@@ -11321,6 +11323,11 @@ export type GQLManualReviewQueueResolvers<
     ContextType
   >;
   id?: Resolver<GQLResolversTypes['ID'], ParentType, ContextType>;
+  inReviewJobCount?: Resolver<
+    GQLResolversTypes['Int'],
+    ParentType,
+    ContextType
+  >;
   isAppealsQueue?: Resolver<
     GQLResolversTypes['Boolean'],
     ParentType,
