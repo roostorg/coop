@@ -129,16 +129,17 @@ const RoutingRule: GQLRoutingRuleResolvers = {
       throw unauthenticatedError('User required');
     }
 
-    const userCanEditMRTQueues = user
-      .getPermissions()
-      .includes(UserPermission.EDIT_MRT_QUEUES);
+    const permissions = user.getPermissions();
+    const canReadUnassignedDestination =
+      permissions.includes(UserPermission.EDIT_MRT_QUEUES) ||
+      permissions.includes(UserPermission.MANAGE_ROUTING_RULES);
 
     const queueSelector = {
       orgId: user.orgId,
       queueId: routingRule.destinationQueueId,
     };
 
-    const queue = userCanEditMRTQueues
+    const queue = canReadUnassignedDestination
       ? await context.services.ManualReviewToolService.getQueueForOrgAndDangerouslyBypassPermissioning(
           queueSelector,
         )
