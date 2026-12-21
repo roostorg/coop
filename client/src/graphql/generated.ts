@@ -4811,6 +4811,7 @@ export const GQLSignalType = {
   Custom: 'CUSTOM',
   GeoContainedWithin: 'GEO_CONTAINED_WITHIN',
   GoogleContentSafetyApiImage: 'GOOGLE_CONTENT_SAFETY_API_IMAGE',
+  GoogleContentSafetyApiVideo: 'GOOGLE_CONTENT_SAFETY_API_VIDEO',
   ImageClipMatch: 'IMAGE_CLIP_MATCH',
   ImageSimilarityDoesNotMatch: 'IMAGE_SIMILARITY_DOES_NOT_MATCH',
   ImageSimilarityMatch: 'IMAGE_SIMILARITY_MATCH',

@@ -1,3 +1,4 @@
+import { ScalarTypes } from '@roostorg/coop-types';
 import { type ReadonlyDeep } from 'type-fest';
 
 import { type Dependencies } from '../../../iocContainer/index.js';
@@ -34,7 +35,20 @@ export function makeCachedFetchers(
 
   return {
     googleContentSafetyImageFetcher: toCachedFetcher(
-      getGoogleContentSafetyScores.bind(null, fetchHTTP, tracer),
+      getGoogleContentSafetyScores.bind(
+        null,
+        fetchHTTP,
+        tracer,
+        ScalarTypes['IMAGE'],
+      ),
+    ),
+    googleContentSafetyVideoFetcher: toCachedFetcher(
+      getGoogleContentSafetyScores.bind(
+        null,
+        fetchHTTP,
+        tracer,
+        ScalarTypes['VIDEO'],
+      ),
     ),
     openAiCsamClassifierFetcher: toCachedFetcher(
       getOpenAiCsamClassifierScores.bind(null, fetchHTTP, tracer),

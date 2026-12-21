@@ -113,6 +113,7 @@ describe('GoogleContentSafetyImageSignal component', () => {
         null,
         fetchHTTP,
         new SafeTracer(trace.getTracer('noop')),
+        ScalarTypes['IMAGE'],
       ),
     );
 
@@ -181,6 +182,7 @@ describe('GoogleContentSafetyImageSignal component', () => {
         null,
         fetchHTTP,
         new SafeTracer(trace.getTracer('noop')),
+        ScalarTypes['IMAGE'],
       ),
     );
 
@@ -238,6 +240,7 @@ describe('GoogleContentSafetyImageSignal component', () => {
         null,
         fetchHTTP,
         new SafeTracer(trace.getTracer('noop')),
+        ScalarTypes['IMAGE'],
       ),
     );
 
