@@ -50,17 +50,15 @@ async function expectReadAccess(field: string, permissions: string[]) {
 const ruleEditors = ['MUTATE_NON_LIVE_RULES', 'MUTATE_LIVE_RULES'];
 const routingEditors = ['EDIT_MRT_QUEUES', 'MANAGE_ROUTING_RULES'];
 
-it.each([
-  'textBank(id: "1")',
-  'hashBank(name: "example")',
-  'hashBankById(id: "1")',
-  'exchangeApis',
-  'exchangeApiSchema(apiName: "example")',
-])('allows either rule editing permission to read %s', async (field) => {
-  await expectReadAccess(`${field} { __typename }`, ruleEditors);
+it('allows either rule editing permission to list exchange APIs', async () => {
+  await expectReadAccess('exchangeApis { __typename }', ruleEditors);
 });
 
 it.each([
+  'textBank(id: "1") { __typename }',
+  'hashBank(name: "example") { __typename }',
+  'hashBankById(id: "1") { __typename }',
+  'exchangeApiSchema(apiName: "example") { __typename }',
   'hashBanks { id }',
   'locationBank(id: "1") { __typename }',
   'myOrg { banks { textBanks { id } locationBanks { id } hashBanks { id } } }',

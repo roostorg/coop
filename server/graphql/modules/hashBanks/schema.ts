@@ -101,13 +101,37 @@ export const typeDefs = /* GraphQL */ `
         ]
       )
     hashBank(name: String!): HashBank
-      @requiresPermissions(anyOf: [MUTATE_NON_LIVE_RULES, MUTATE_LIVE_RULES])
+      @requiresPermissions(
+        anyOf: [
+          VIEW_RULES_DASHBOARD
+          MUTATE_NON_LIVE_RULES
+          MUTATE_LIVE_RULES
+          EDIT_MRT_QUEUES
+          MANAGE_ROUTING_RULES
+        ]
+      )
     hashBankById(id: ID!): HashBank
-      @requiresPermissions(anyOf: [MUTATE_NON_LIVE_RULES, MUTATE_LIVE_RULES])
+      @requiresPermissions(
+        anyOf: [
+          VIEW_RULES_DASHBOARD
+          MUTATE_NON_LIVE_RULES
+          MUTATE_LIVE_RULES
+          EDIT_MRT_QUEUES
+          MANAGE_ROUTING_RULES
+        ]
+      )
     exchangeApis: [ExchangeApiInfo!]!
       @requiresPermissions(anyOf: [MUTATE_NON_LIVE_RULES, MUTATE_LIVE_RULES])
     exchangeApiSchema(apiName: String!): ExchangeApiSchema
-      @requiresPermissions(anyOf: [MUTATE_NON_LIVE_RULES, MUTATE_LIVE_RULES])
+      @requiresPermissions(
+        anyOf: [
+          VIEW_RULES_DASHBOARD
+          MUTATE_NON_LIVE_RULES
+          MUTATE_LIVE_RULES
+          EDIT_MRT_QUEUES
+          MANAGE_ROUTING_RULES
+        ]
+      )
   }
 
   type Mutation {
