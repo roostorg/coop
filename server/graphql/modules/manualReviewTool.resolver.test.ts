@@ -421,6 +421,23 @@ describe('MRT queue/job resolvers are membership-scoped', () => {
         );
       },
     );
+
+    it.each([
+      ['logSkip', { queueId: job.queueId, jobId: job.jobId }],
+      ['releaseJobLock', job],
+    ] as const)(
+      'denies %s outside the reviewer’s queues',
+      async (name, input) => {
+        const { ctx } = makeCtx({ reviewableQueueIds: ['q-2'] });
+
+        await expect(Mutation[name]({}, { input }, ctx)).rejects.toMatchObject({
+          extensions: { code: 'FORBIDDEN' },
+        });
+        expect(
+          ctx.services.ManualReviewToolService[name],
+        ).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('Mutation.dequeueManualReviewJob', () => {
