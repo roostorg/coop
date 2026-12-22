@@ -140,7 +140,7 @@ Each fix's release note goes in its PR description's `## Release notes` section,
 
 The release itself gets notes written from the [release notes template](#release-notes-template), using these entries as source material:
 
-- The [Security backports](security-backports.md) workflow keeps a draft release for `x.y.z` targeting `release/x.y`. Release Drafter builds it from the `## Release notes` sections of the backport PRs merged to `release/x.y` since `x.y.(z-1)`, crediting each entry to its `main` PR and author, and regenerates it on every run. Copy its text into the notes file for step 4, then delete the draft just before publishing, so that it doesn't clash with step 4's check for other drafts using `x.y.z`.
+- The [Security backports](security-backports.md) workflow keeps a draft release for `x.y.z` targeting `release/x.y`. Release Drafter builds it from the `## Release notes` sections of the backport PRs merged to `release/x.y` since `x.y.(z-1)`, crediting each entry to its `main` PR and author, and regenerates it on every run. Copy its text into the notes file for step 4, which publishes this draft with the file's text; edits to the draft itself are lost when it is regenerated.
 - Release Drafter only collects PRs with a `## Release notes` section, and Dependabot PRs have none. Add one to the merged Dependabot PR's description in the format above, so that its backport PR can copy it (step 2); Release Drafter's autolabeler adds `has-release-notes` and Release Drafter adds the entry to the draft release for `main`.
 - A fix from a private fork has no PR in this repository, so its entry is written by hand and links only the advisory:
 
@@ -159,21 +159,21 @@ git merge-tree --write-tree <first pr head> <second pr head>
 git rev-parse origin/release/x.y^{tree}
 ```
 
-Then check that no other draft release uses the tag or title `x.y.z`; the draft release for `main` may name the next patch version:
+Then check that no draft release other than the workflow's draft for `release/x.y` uses the tag or title `x.y.z`; the draft release for `main` may name the next patch version:
 
 ```bash
 gh release list --repo roostorg/coop --json tagName,name,isDraft
 ```
 
-If the draft for `main` holds `x.y.z`, rename it immediately before publishing, and run `gh release list` again just before you publish: each PR merged to `main` reruns Release Drafter, which sets the name back. Because Release Drafter for `main` ignores releases that target `release/x.y`, the draft for `main` can keep naming `x.y.z` after you publish it; set its version when publishing it, as in [Creating a release](releases.md#creating-a-release). Then create the release from the branch; the web UI's target defaults to `main`:
+If the draft for `main` holds `x.y.z`, rename it immediately before publishing, and run `gh release list` again just before you publish: each PR merged to `main` reruns Release Drafter, which sets the name back. Because Release Drafter for `main` ignores releases that target `release/x.y`, the draft for `main` can keep naming `x.y.z` after you publish it; set its version when publishing it, as in [Creating a release](releases.md#creating-a-release). Then publish the workflow's draft with the notes file in one command, so that a workflow run can't replace the notes in between; the web UI's target defaults to `main`:
 
 ```bash
-gh release create x.y.z --target release/x.y --title "Coop x.y.z" --notes-file notes.md
+gh release edit x.y.z --repo roostorg/coop --draft=false --target release/x.y --title "Coop x.y.z" --notes-file notes.md
 ```
 
 `--notes-file` publishes only the file's text, so check that it ends with the **Full Changelog** compare link from the template.
 
-If `gh release create` fails, for example with HTTP 500, check that it created neither a release nor a tag before retrying; otherwise a retry can leave a duplicate release or an orphaned tag:
+If `gh release edit` fails, for example with HTTP 500, check whether it published the release and created the tag before retrying:
 
 ```bash
 gh release list --repo roostorg/coop --limit 3 --json tagName,isDraft

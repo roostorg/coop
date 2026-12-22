@@ -46,7 +46,7 @@ If 1000 or more `security-update` PRs have merged to `main` since `release/x.y` 
 
 - **Fixes from a private GHSA fork.** Merge the fix into `main` from the advisory. It lands as a commit with no PR in this repository, so the workflow never sees it, and it never publishes anything about an advisory. The fix is public from that merge, so follow the private fork path in the [runbook](security-releases.md) and release straight after. Cherry-pick it to `release/x.y` by hand with `git cherry-pick -x` in a public backport PR. Write its release note, linking only the advisory, in that PR's `## Release notes` section and label it `security-update` and `has-release-notes`, so that Release Drafter collects it; the draft release is regenerated on every run, so edits to it by hand are lost. The note credits whoever opens the backport PR.
 - **Rebase-merged PRs with several commits.** The workflow cherry-picks only the merge commit GitHub records, so backport these by hand.
-- **Publishing.** Cutting `x.y.(z+1)` stays manual: review the draft release, then publish it with `release/x.y` as its target.
+- **Publishing.** Cutting `x.y.(z+1)` stays manual: write its notes from the draft release, then publish the draft with `release/x.y` as its target, as in step 4 of the [runbook](security-releases.md).
 
 ## Setup
 
