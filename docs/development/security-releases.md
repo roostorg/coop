@@ -13,7 +13,7 @@ New repository advisories in triage or draft are posted to the private security 
 
 Reachability and exploitability details stay in the draft advisory or the private triage queue until the fix is released. Never put them in a public issue, PR, commit message or release note.
 
-This page starts from fixes already merged to `main`. The steps run in this order: backport the fixes to `release/x.y`, publish the release, publish the advisories, and announce.
+This page starts from fixes already merged to `main`; [Fixing a security vulnerability](security-fixes.md) covers getting them there. The steps run in this order: backport the fixes to `release/x.y`, publish the release, publish the advisories, and announce.
 
 ### Finding a release's security fixes
 
@@ -142,7 +142,7 @@ Every fix lands on `main` first and reaches `release/x.y` as a cherry-pick with 
    - a cherry-pick with conflicts resolved by hand; resolve `pnpm-lock.yaml` as in [Cherry-picking deterministically](#cherry-picking-deterministically);
    - a fix merged from a private fork (item 4).
 
-4. **Backport a private-fork fix straight away.** It lands on `main` as one commit titled "Merge commit from fork", and the fix is public from that merge. Cherry-pick it in its own public backport PR, not bundled with other backports, resolving any conflicts as in a version reviewed privately in the fork, if there is one. Publish the release once it merges.
+4. **Backport a private-fork fix straight away.** It lands on `main` as one commit titled "Merge commit from fork" (see [Fixing a security vulnerability](security-fixes.md#undisclosed-vulnerability-private-fork)), and the fix is public from that merge. Cherry-pick it in its own public backport PR, not bundled with other backports, resolving any conflicts as in a version reviewed privately in the fork, if there is one. Publish the release once it merges.
 
    - Title it `fix(<scope>): backport <sha> to release/x.y`: the commit's own title doesn't pass the PR title check. Say nothing about the vulnerability beyond its release note.
    - Write its release note in the PR's `## Release notes` section, linking only the advisory (see step 2).
