@@ -106,6 +106,11 @@ Every fix lands on `main` first and reaches `release/x.y` as a cherry-pick with 
      SKIPPED=""
      for pr in $PRS; do
        sha=$(gh pr view "$pr" --repo roostorg/coop --json mergeCommit --jq .mergeCommit.oid)
+       if ! git log -1 --format=%s "$sha" 2>/dev/null | grep -q "(#$pr)$"; then
+         echo "#$pr is not a squash merge on origin/main (last commit: ${sha:-unknown})"
+         SKIPPED="$SKIPPED $pr"
+         continue
+       fi
        if git log "origin/release/$X_Y" --grep "cherry picked from commit $sha" --format=%h | grep -q .; then
          echo "#$pr is already backported"
          continue
@@ -116,9 +121,9 @@ Every fix lands on `main` first and reaches `release/x.y` as a cherry-pick with 
    fi
    ```
 
-   The loop runs only if the branch is new: if `backport-$NEXT` exists from an earlier run, delete it (`git branch -D "backport-$NEXT"`) or rename it first. It skips PRs already cherry-picked to `release/x.y`. A cherry-pick that conflicts is undone and listed at the end, for its own PR (item 3).
+   The loop runs only if the branch is new: if `backport-$NEXT` exists from an earlier run, delete it (`git branch -D "backport-$NEXT"`) or rename it first. It skips squash-merged PRs already cherry-picked to `release/x.y`; a rebase-merged PR is listed again on every run, even once backported. A cherry-pick that conflicts is undone and listed at the end, for its own PR (item 3).
 
-   Expect conflicts: `main` has moved on since `x.y.0`, and a fix often edits lines that changes not being backported also touched. For example, a Docker image digest bump on top of an earlier, non-security bump of the same image; a lockfile whose neighbouring entries differ; or a runtime upgrade to a new major version, such as Node 24 to 26, where the branch needs the latest patch of its own major version instead. `gh pr view` gives the commit that a PR's squash merge put on `main`; a PR merged with **Rebase and merge** put each of its commits on `main`, and `gh pr view` gives only the last one, so backport it by hand.
+   Expect conflicts: `main` has moved on since `x.y.0`, and a fix often edits lines that changes not being backported also touched. For example, a Docker image digest bump on top of an earlier, non-security bump of the same image; a lockfile whose neighbouring entries differ; or a runtime upgrade to a new major version, such as Node 24 to 26, where the branch needs the latest patch of its own major version instead. `gh pr view` gives the commit that a PR's squash merge put on `main`, whose subject ends with the PR number. A PR merged with **Rebase and merge** put each of its commits on `main`, and `gh pr view` gives only the last one, so the loop lists it for backporting by hand.
 
    - If a fix adds or bumps a dependency, the backport takes that change with it, with the same specifier and version as `main`. Check its license and known CVEs as usual, and list the change under **Upgrade notes** if deployers need to know about it.
    - A release runs the workflow files at its tag, so also cherry-pick any fixes to the release workflows on `main`, such as `publish-docker.yaml`.
@@ -127,6 +132,13 @@ Every fix lands on `main` first and reaches `release/x.y` as a cherry-pick with 
 
    - one update split out of a Dependabot group (backport only the security update);
    - a lockfile regenerated with `pnpm update`;
+   - a PR merged with **Rebase and merge**: cherry-pick each commit it put on `main`, oldest first. They are the PR's number of commits, ending at the last commit the loop printed:
+
+     ```bash
+     PR=<number> SHA=<last commit>
+     git log --reverse --oneline -n "$(gh pr view "$PR" --repo roostorg/coop --json commits --jq '.commits | length')" "$SHA"
+     ```
+
    - a cherry-pick with conflicts resolved by hand; resolve `pnpm-lock.yaml` as in [Cherry-picking deterministically](#cherry-picking-deterministically);
    - a fix merged from a private fork (item 4).
 
@@ -268,7 +280,7 @@ List every upstream advisory fixed by a dependency update that has no Coop advis
 
 ## 4. Confirm artifacts published
 
-- [ ] The **Publish Docker Images** run for the tag succeeded. If it failed and rerunning it doesn't help, run the workflow on the tag, which publishes the same image tags but attaches no SBOMs to the release:
+- [ ] The **Publish Docker Images** run for the tag succeeded. If it failed and rerunning it doesn't help, run the workflow on the tag. It publishes the same image tags but attaches no SBOMs to the release, so the SBOM check below then fails; tell a maintainer:
 
   ```bash
   gh workflow run publish-docker.yaml --repo roostorg/coop --ref "$NEXT" -f version="$NEXT"
@@ -277,17 +289,21 @@ List every upstream advisory fixed by a dependency update that has no Coop advis
   Check that the four images exist:
 
   ```bash
-  for image in coop-server coop-worker coop-client coop-migrations; do docker buildx imagetools inspect "ghcr.io/roostorg/$image:$NEXT" | head -3; done
+  for image in coop-server coop-worker coop-client coop-migrations; do docker buildx imagetools inspect "ghcr.io/roostorg/$image:$NEXT" >/dev/null && echo "$image: ok" || echo "$image: MISSING"; done
   ```
 
   The run's tag list includes `latest` only if `x.y.z` is the highest stable release, and when it does, `x.y.z`, `x.y` and `latest` share one digest.
 
 - [ ] The release has a `<image>-x.y.z.cdx.json` SBOM asset for each image, as in [Vulnerability scanning](vulnerability-scanning.md#sboms).
-- [ ] The fix is inside `coop-server` and `coop-worker` at `x.y.z`, checked against the previous release `x.y.(z-1)` as a control, which should still show the old code or version. For a code fix, count the compiled files that still contain a string the fix removed (0 at `x.y.z`); for a dependency, read the installed version:
+- [ ] The fix is inside each image that ships it at `x.y.z`, checked against the previous release `x.y.(z-1)` as a control, which should still show the old code or version. For a code fix, count the files outside `node_modules` that still contain a string the fix removed (0 at `x.y.z`); for a dependency, read the installed version. Set `IMAGE` and `CODE` for the image: `coop-server`, `coop-worker` or `coop-migrations` with `/app`, or `coop-client` with `/usr/share/nginx/html` (the client's dependencies are bundled, so check their versions in the SBOM instead):
 
   ```bash
-  for version in "$NEXT" "$LAST"; do docker run --rm --entrypoint sh "ghcr.io/roostorg/coop-server:$version" -c 'grep -rl "<removed string>" /app --include=*.js | grep -v node_modules | wc -l'; done
-  for version in "$NEXT" "$LAST"; do docker run --rm --entrypoint sh "ghcr.io/roostorg/coop-server:$version" -c 'find /app -path "*/node_modules/<package>/package.json" -exec grep -H "\"version\"" {} +'; done
+  IMAGE=coop-server CODE=/app
+  ```
+
+  ```bash
+  for version in "$NEXT" "$LAST"; do docker run --rm --entrypoint sh "ghcr.io/roostorg/$IMAGE:$version" -c 'find "$1" -type f -not -path "*/node_modules/*" -exec grep -lF -- "$2" {} + | wc -l' _ "$CODE" '<removed string>'; done
+  for version in "$NEXT" "$LAST"; do docker run --rm --entrypoint sh "ghcr.io/roostorg/$IMAGE:$version" -c 'find "$1" -path "*/node_modules/<package>/package.json" -exec grep -H "\"version\"" {} +' _ "$CODE"; done
   ```
 
 - [ ] If a shipped dependency or base image was fixed, the new images no longer contain the vulnerable version, using the image scan or SBOM attached to the release where available.
