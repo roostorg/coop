@@ -25,16 +25,16 @@ LAST=$(gh release view --repo roostorg/coop --json tagName --jq .tagName)
 X_Y=${LAST%.*}
 SINCE=$(gh release view "$X_Y.0" --repo roostorg/coop --json publishedAt --jq .publishedAt)
 echo "Latest release: $LAST, branch: release/$X_Y, fixes since: $SINCE"
-gh pr list --repo roostorg/coop --state merged --base main --label security-update --search "merged:>=${SINCE%%T*}" --limit 200
+gh pr list --repo roostorg/coop --state merged --base main --label security-update --search "merged:>=$SINCE" --limit 200
 ```
 
-`gh release view` without a tag returns the release marked **Latest**, the one being patched. Check that the `echo` line names it.
+`gh release view` without a tag returns the release marked **Latest**, which is the one being patched.
 
-Some of these fixes already shipped in an earlier `x.y.z`, and a PR merged on the day of `x.y.0` may be in it. Compare the fixes with what `release/x.y` already has, by the commits cherry-picked to it and by its lockfile:
+If `release/$X_Y` does not exist yet, nothing has been backported: skip the comparison below and create the branch in step 2. Otherwise, some of these fixes may already have shipped in an earlier `x.y.z`. Compare the fixes with what `release/x.y` already has, by the commits cherry-picked to it and by its lockfile:
 
 ```bash
 git fetch origin
-git log "origin/release/$X_Y" --grep 'cherry picked from commit' --format='%h %s'
+git log "$X_Y.0..origin/release/$X_Y" --grep 'cherry picked from commit' --format='%h %s'
 gh pr list --repo roostorg/coop --state merged --base "release/$X_Y" --limit 200 --json number,title,body --jq '.[] | [.number, .title, .body] | @tsv'
 git diff "origin/release/$X_Y" origin/main -- pnpm-lock.yaml
 ```
@@ -44,7 +44,7 @@ A squash-merged backport has no cherry-pick line; the PR list finds it, and its 
 Manual fixes are labeled by hand, so also check the unlabeled PRs:
 
 ```bash
-gh pr list --repo roostorg/coop --state merged --base main --search "merged:>=${SINCE%%T*} -label:security-update" --limit 200 --json number,title
+gh pr list --repo roostorg/coop --state merged --base main --search "merged:>=$SINCE -label:security-update" --limit 200 --json number,title
 ```
 
 For each dependency update, read the release notes or advisories of every package version it changes. To find which updates in a group ship in Coop, check what depends on each package:
@@ -138,10 +138,8 @@ Each fix's release note goes in its PR description's `## Release notes` section,
 
 The release itself gets notes written from the [release notes template](#release-notes-template), using these entries as source material:
 
-- Release Drafter regenerates the draft release for `main` whenever a PR to `main` is merged or a merged PR's description is edited, so hand edits to the draft are lost, as its opening comment says. Make them immediately before publishing in step 4, and check the draft again just before you publish.
-- There is no draft release for `release/x.y`. Write the notes in a file for step 4 from the `## Release notes` sections of the backport PRs merged to `release/x.y` since `x.y.z`, linking each entry to its `main` PR, except private-fork fixes (below).
+- There is no draft release for `release/x.y`. Write the notes in a file for step 4 from the `## Release notes` sections of the backport PRs merged to `release/x.y` since the previous release `x.y.(z-1)`, linking each entry to its `main` PR, except private-fork fixes (below).
 - Release Drafter only collects PRs with a `## Release notes` section, and Dependabot PRs have none. Add one to the merged Dependabot PR's description in the format above; Release Drafter's autolabeler adds `has-release-notes` and Release Drafter adds the entry to the draft release for `main`.
-- The draft lists PRs labelled `security-update` under **Security**, before the other categories. Release Drafter for `main` considers only drafts and releases that target `main` (`filter-by-commitish`), so it leaves drafts and releases for `release/x.y` alone.
 - A fix from a private fork has no PR in this repository, so its entry is written by hand and links only the advisory:
 
 ```markdown
@@ -180,7 +178,7 @@ gh release list --repo roostorg/coop --limit 3 --json tagName,isDraft
 git ls-remote --tags origin x.y.z
 ```
 
-Publishing the release, from `main` or from `release/x.y`, triggers the following at once, so the notes must be final before you publish:
+Publishing the release triggers the following at once, so the notes must be final before you publish:
 
 - `.github/workflows/publish-docker.yaml` on the `release` event, which pushes the `x.y.z`, `x.y` and commit SHA tags of each image, and moves `latest` only when `x.y.z` is the highest stable release tag.
 - `.github/workflows/mdbook.yml` on the tag push, which adds the docs snapshot for the release.
@@ -284,7 +282,7 @@ Keep the email to these lines, with one bullet per advisory: no workarounds or i
 
 ## 8. Check the draft release for `main`
 
-The draft release for `main` keeps listing fixes that shipped in `x.y.z`, and Release Drafter restores entries removed by hand. Remove them when publishing the next release from `main`.
+Release Drafter regenerates the draft release for `main` whenever a PR to `main` is merged or a merged PR's description is edited, listing PRs labelled `security-update` under **Security**. It considers only drafts and releases that target `main` (`filter-by-commitish`), so the draft keeps listing fixes that shipped in `x.y.z`, and restores entries removed by hand. Remove them when publishing the next release from `main`.
 
 ## Checklist
 
