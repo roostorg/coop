@@ -40,6 +40,8 @@ If a source PR changes more than one direct dependency, as with a grouped Depend
 
 If a cherry-pick conflicts or a check fails, the workflow comments on the source PR with the reason and the commands to backport it by hand, and the run fails. It leaves that PR out of the release's backport PR, and never pushes to `release/*`. Backport by hand following "Cherry-picking deterministically" in the [runbook](security-releases.md). Use the `backport/<n>-to-release/x.y` branch name and `git cherry-pick -x`, so the workflow recognizes the result, and copy the release notes and the credit line the comment gives. Alternatively, fix the cause and run the workflow with `pr` set to the PR number and `retry` checked.
 
+If 1000 or more `security-update` PRs have merged to `main` since `release/x.y` diverged, more than one search returns, every run fails until the next minor release starts a new release branch; backport by hand until then.
+
 ## What it doesn't handle
 
 - **Fixes from a private GHSA fork.** Merge the fix into `main` from the advisory. It lands as a commit with no PR in this repository, so the workflow never sees it, and it never publishes anything about an advisory. The fix is public from that merge, so follow the private fork path in the [runbook](security-releases.md) and release straight after. Cherry-pick it to `release/x.y` by hand with `git cherry-pick -x` in a public backport PR. Write its release note, linking only the advisory, in that PR's `## Release notes` section and label it `security-update` and `has-release-notes`, so that Release Drafter collects it; the draft release is regenerated on every run, so edits to it by hand are lost. The note credits whoever opens the backport PR.
