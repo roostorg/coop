@@ -25,7 +25,7 @@ LAST=$(gh release view --repo roostorg/coop --json tagName --jq .tagName)
 X_Y=${LAST%.*}
 SINCE=$(gh release view "$LAST" --repo roostorg/coop --json publishedAt --jq .publishedAt)
 echo "Latest release: $LAST, branch: release/$X_Y, fixes since: $SINCE"
-gh pr list --repo roostorg/coop --state merged --base main --label security-update --search "merged:>=$SINCE" --limit 200 --json number,title,mergedAt
+gh pr list --repo roostorg/coop --state merged --base main --label security-update --search "merged:>=$SINCE" --limit 200
 ```
 
 `gh release view` without a tag returns the release marked **Latest**, which is the one being patched: for `1.3.2`, it is `1.3.1`. Fixes merged before it were triaged for it, and any not backported then were left out on purpose.
