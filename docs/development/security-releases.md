@@ -2,7 +2,7 @@
 
 A security release is a release that ships a fix for a vulnerability in Coop or in one of its dependencies. It differs from [Creating a release](releases.md#creating-a-release) in its release branch, and adds steps for keeping details private, publishing an advisory and notifying adopters. ROOST's overall process is on the [Security](https://community.roost.tools/software-development-practices/security) page of the community repo.
 
-A security release is a patch release `x.y.(z+1)` of the latest minor version, cut from its `release/x.y` branch with only the security fixes, so adopters get them without other unreleased changes on `main`. We do not currently backport changes to or release patches for versions other than the latest.
+A security release is a patch release `x.y.z` of the latest minor version, cut from its `release/x.y` branch with only the security fixes, so adopters get them without other unreleased changes on `main`. We do not currently backport changes to or release patches for versions other than the latest.
 
 ## Before you start
 
@@ -25,12 +25,12 @@ LAST=$(gh release view --repo roostorg/coop --json tagName --jq .tagName)
 X_Y=${LAST%.*}
 SINCE=$(gh release view "$X_Y.0" --repo roostorg/coop --json publishedAt --jq .publishedAt)
 echo "Latest release: $LAST, branch: release/$X_Y, fixes since: $SINCE"
-gh pr list --repo roostorg/coop --state merged --base main --label security-update --search "merged:>=$SINCE" --limit 200
+gh pr list --repo roostorg/coop --state merged --base main --label security-update --search "merged:>=$SINCE" --limit 200 --json number,title,mergedAt
 ```
 
 `gh release view` without a tag returns the release marked **Latest**, which is the one being patched.
 
-If `release/$X_Y` does not exist yet, nothing has been backported: skip the comparison below and create the branch in step 2. Otherwise, some of these fixes may already have shipped in an earlier `x.y.z`. Compare the fixes with what `release/x.y` already has, by the commits cherry-picked to it and by its lockfile:
+If `release/x.y` does not exist yet (`git ls-remote --exit-code --heads origin "release/$X_Y"` exits with 2), nothing has been backported: skip the comparison below and create the branch in step 2. Otherwise, some of these fixes may already have shipped in an earlier patch release. Compare the fixes with what `release/x.y` already has, by the commits cherry-picked to it and by its lockfile:
 
 ```bash
 git fetch origin
@@ -139,7 +139,7 @@ Each fix's release note goes in its PR description's `## Release notes` section,
 The release itself gets notes written from the [release notes template](#release-notes-template), using these entries as source material:
 
 - There is no draft release for `release/x.y`. Write the notes in a file for step 4 from the `## Release notes` sections of the backport PRs merged to `release/x.y` since the previous release `x.y.(z-1)`, linking each entry to its `main` PR, except private-fork fixes (below).
-- Release Drafter only collects PRs with a `## Release notes` section, and Dependabot PRs have none. Add one to the merged Dependabot PR's description in the format above; Release Drafter's autolabeler adds `has-release-notes` and Release Drafter adds the entry to the draft release for `main`.
+- Release Drafter only collects PRs with a `## Release notes` section, and Dependabot PRs have none. Add one to the merged Dependabot PR's description in the format above, so that its backport PR can copy it (step 2); Release Drafter's autolabeler adds `has-release-notes` and Release Drafter adds the entry to the draft release for `main`.
 - A fix from a private fork has no PR in this repository, so its entry is written by hand and links only the advisory:
 
 ```markdown
@@ -282,7 +282,7 @@ Keep the email to these lines, with one bullet per advisory: no workarounds or i
 
 ## 8. Check the draft release for `main`
 
-Release Drafter regenerates the draft release for `main` whenever a PR to `main` is merged or a merged PR's description is edited, listing PRs labelled `security-update` under **Security**. It considers only drafts and releases that target `main` (`filter-by-commitish`), so the draft keeps listing fixes that shipped in `x.y.z`, and restores entries removed by hand. Remove them when publishing the next release from `main`.
+Release Drafter regenerates the draft release for `main` whenever a PR to `main` is merged or a merged PR's description is edited, listing PRs labelled `security-update` under **Security**. It considers only drafts and releases that target `main` (`filter-by-commitish`), so the draft keeps listing fixes that shipped in `x.y.z`. Because it regenerates, it also restores entries removed by hand. Remove them when publishing the next release from `main`.
 
 ## Checklist
 
