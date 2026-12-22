@@ -54,7 +54,7 @@ git log origin/release/x.y --format='%h %s' | grep -i backport
 git diff origin/release/x.y origin/main -- pnpm-lock.yaml
 ```
 
-A squash-merged backport has no cherry-pick line; the second command finds it by its title, and its PR description names the source PR. The Security backports workflow does not recognize a squashed backport and may backport the fix again.
+A squash-merged backport has no cherry-pick line; the second command finds it by its title, and its PR description names the source PR.
 
 Manual fixes are labeled by hand, so also check the unlabeled PRs merged since the last release:
 
@@ -93,7 +93,7 @@ Use this path for a vulnerability in Coop's own code, or any issue not yet publi
    Do the same for `release/x.y` if you open the second PR in step 4. The push is rejected without the `workflow` scope if the new commits change `.github/workflows/`.
 
 4. Clone the fork and open a PR against its `main` with the fix and a regression test. On option B, if the fix does not cherry-pick cleanly to `release/x.y`, you can have the resolved version reviewed privately as a second PR against the fork's `release/x.y`, kept in sync with the first. Only the `main` PR is merged from the advisory, so before merging, export the other with `git format-patch` for the backport below.
-5. GitHub Actions does not run in temporary private forks. Run the [CI checks](https://github.com/roostorg/coop/blob/main/AGENTS.md#ci) locally and record the results in the PR. If the fix needs Actions, several PRs or a longer review, develop it in a security copy as in [Embargoed work](embargoed-work.md) ([#1648](https://github.com/roostorg/coop/pull/1648)), land it through this fork, and copy that copy's CI results into the PR. Either way, the required checks stay at "Expected — Waiting for status to be reported", so merging needs a branch protection bypass.
+5. GitHub Actions does not run in temporary private forks. Run the [CI checks](https://github.com/roostorg/coop/blob/main/AGENTS.md#ci) locally and record the results in the PR. The required checks stay at "Expected — Waiting for status to be reported", so merging needs a branch protection bypass.
 6. Before merging, update the fork's branches again as in step 3, rebase each PR onto its branch, and rerun the local CI checks. The fork checks mergeability against its own stale branch, so a PR it shows as mergeable can still conflict upstream. Force-pushing the rebase does not dismiss existing approvals, so ask for a new review.
 7. Copy anything you need from the fork PR, such as review comments and CI results, into the draft advisory. GitHub deletes the fork when the PR is merged.
 8. Once the PR is reviewed, select **Merge pull request** in the advisory. The fix is public from this point, and the response clock runs from it. On option A, publish the release (step 4) straight after. On option B, open the backport below straight away, and publish the release once it merges.
@@ -126,11 +126,10 @@ If `main` has unreleased changes, choose one of the options below. **Pending dec
 
 - Create the branch once per minor version, from its first release tag: `git switch -c release/x.y x.y.0`, then push it to `origin`. Only the ruleset's bypass actors can create it.
 - Fixes land on `main` first, then are cherry-picked to `release/x.y` with `git cherry-pick -x`, private-fork fixes included.
-- Clean `-x` cherry-picks of exact `main` commits were already reviewed on `main`, so they share one backport PR per release; the Security backports workflow collects them this way. Open a separate PR for each backport that does not map exactly to a `main` commit: one update split out of a Dependabot group, a lockfile regenerated with `pnpm update`, or a cherry-pick with conflicts resolved by hand.
-- If a security fix adds or bumps a dependency, the backport takes that change as part of the fix, even when the dependency change is not itself a security update. It uses the same specifier and version as `main`, counts among the packages being fixed in the lockfile steps below, and passes the lockfile check, and approving the fix approves it without a separate dependency approval. Check its license and known CVEs as usual, and list the change under **Upgrade notes** if deployers need to know about it.
+- Clean `-x` cherry-picks of exact `main` commits were already reviewed on `main`, so they share one backport PR per release. Open a separate PR for each backport that does not map exactly to a `main` commit: one update split out of a Dependabot group, a lockfile regenerated with `pnpm update`, or a cherry-pick with conflicts resolved by hand.
+- If a security fix adds or bumps a dependency, the backport takes that change as part of the fix, even when the dependency change is not itself a security update. It uses the same specifier and version as `main`, counts among the packages being fixed in the lockfile steps below, and approving the fix approves it without a separate dependency approval. Check its license and known CVEs as usual, and list the change under **Upgrade notes** if deployers need to know about it.
 - A ruleset on `release/*` requires a PR for every change, allows only rebase merges, requires the server, client, codegen, integration and E2E checks to pass, and blocks force pushes and branch deletion. Only its bypass actors can create or update the branch, so one of them merges each backport PR.
-- The [Security backports](security-backports.md) workflow keeps one draft backport PR per release, from the `backport/security-to-release/x.y` branch, cherry-picking every `security-update`-labelled PR merged to `main` onto it, and writes that PR's description from the source PRs' release notes on every run. A fix that changes several packages, such as a grouped Dependabot update, gets its own `backport/<n>-to-release/x.y` PR. Label a source PR `no-backport` to leave it out. If `release/x.y` does not exist, the workflow asks a bypass actor to create it. It depends on [#1550](https://github.com/roostorg/coop/pull/1550); without it, cherry-pick by hand as below.
-- Don't edit the description of the workflow's combined backport PR or push to its branch. Open each other backport PR with `gh pr create --base release/x.y`; `gh` defaults to `main`. Its description is one line, `Backporting PR #<n> to <x.y> security release branch` (or `Backporting <sha> …` for a fix with no PR), with no template sections except a `## Release notes` section where step 3 calls for one; an agent may write the one-line description. Release Drafter runs only for PRs merged to `main`; until [#1550](https://github.com/roostorg/coop/pull/1550) keeps a draft for `release/x.y`, write the release's notes in a file in step 3.
+- Open each backport PR with `gh pr create --base release/x.y`; `gh` defaults to `main`. Its description is one line, `Backporting PR #<n> to <x.y> security release branch` (or `Backporting <sha> …` for a fix with no PR), with no template sections; an agent may write this line. Release Drafter runs only for PRs merged to `main`, so write the release's notes in a file in step 3.
 - Merge backport PRs with **Rebase and merge**. Merge commits are disabled in this repository, and a squash merge uses the PR title with an empty body, which drops the `(cherry picked from commit …)` line that marks a commit as backported.
 - `release/x.y` keeps the `AGENTS.md`, PR template and `CHANGELOG.md` of its `x.y.0` tag, which may predate release notes in PR descriptions. Its release notes go only in the GitHub release: don't add entries to its `CHANGELOG.md`, and don't forward-port any to `main`.
 - A release runs the workflow files at its tag, and PR checks run the workflow files on the PR's base branch, so fixes to `.github/workflows/` on `main` must also be cherry-picked to `release/x.y` before they apply to it. When creating `release/x.y`, check that it has [#1462](https://github.com/roostorg/coop/pull/1462), which runs the server and client checks when `pnpm-lock.yaml` changes.
@@ -143,17 +142,7 @@ Dependency updates usually conflict in `pnpm-lock.yaml`. Resolve them so the bra
 1. Take the branch's lockfile, `git checkout --ours pnpm-lock.yaml`, and its `package.json` versions for anything outside the fix.
 2. Set the fixed packages to the same specifier and version as `main`, then run `pnpm install` to update the lockfile for them alone.
 3. Run `pnpm install --frozen-lockfile`, and confirm that `pnpm install` leaves `pnpm-lock.yaml` unchanged (`git diff --exit-code pnpm-lock.yaml`).
-4. Check that only the intended packages changed versions, e.g. `git diff origin/release/x.y -- pnpm-lock.yaml`.
-5. After committing, and before tagging, check that the branch's lockfile has no package newer than `main`'s:
-
-   ```bash
-   git fetch origin
-   node scripts/check-lockfile-backport.mjs origin/main
-   ```
-
-   It reads the committed lockfiles, and exits 1 and lists each package that pnpm resolved to a version newer than `main` has. If it does, redo the conflict resolution from step 1 so those packages keep the branch's versions. If the script is on `main` but not yet on `release/x.y`, run `main`'s copy: `D=$(mktemp -d) && git show origin/main:scripts/check-lockfile-backport.mjs > "$D/check-lockfile-backport.mjs" && node "$D/check-lockfile-backport.mjs" origin/main`.
-
-The script depends on [#1524](https://github.com/roostorg/coop/pull/1524) ([#1520](https://github.com/roostorg/coop/issues/1520), item 5).
+4. Check that only the intended packages changed versions, and that none resolved to a version newer than `main`'s, e.g. `git diff origin/release/x.y -- pnpm-lock.yaml`.
 
 For a fix that only changes `pnpm-lock.yaml`, regenerating on the branch is simpler than resolving the cherry-pick:
 
@@ -161,7 +150,7 @@ For a fix that only changes `pnpm-lock.yaml`, regenerating on the branch is simp
 pnpm update -r <package>... --lockfile-only --no-save
 ```
 
-pnpm rejects a version for a transitive dependency, so the update resolves the newest version that has cleared `minimumReleaseAge`, which can be newer than `main`'s. Confirm each package resolved to exactly `main`'s version; the check in step 5 catches anything newer. If it did not, add a temporary entry to `overrides` in `pnpm-workspace.yaml` pinning `main`'s version, run the update again, then remove the entry and confirm `pnpm install --frozen-lockfile` still passes. Then run steps 3 to 5 above, and end the commit message with `(cherry picked from commit <sha on main>)` by hand, as `git cherry-pick -x` would. The Security backports workflow skips a fix whose commit carries that line; without it, the workflow backports the fix again.
+pnpm rejects a version for a transitive dependency, so the update resolves the newest version that has cleared `minimumReleaseAge`, which can be newer than `main`'s. Confirm each package resolved to exactly `main`'s version. If it did not, add a temporary entry to `overrides` in `pnpm-workspace.yaml` pinning `main`'s version, run the update again, then remove the entry and confirm `pnpm install --frozen-lockfile` still passes. Then run steps 3 and 4 above, and end the commit message with `(cherry picked from commit <sha on main>)` by hand, as `git cherry-pick -x` would, so that [Finding a release's security fixes](#finding-a-releases-security-fixes) sees it as backported.
 
 On a `release/x.y` without [#1462](https://github.com/roostorg/coop/pull/1462), PR checks skip the server and client jobs for a lockfile-only change, so run `docker compose run --rm --build test`, `docker compose run --rm --build backend pnpm run build` and `docker compose run --rm --build backend pnpm run typecheck` locally and keep the results in the release log, to share with the reviewer on request, or cherry-pick #1462 first.
 
@@ -180,7 +169,7 @@ The release itself gets notes written from the [release notes template](#release
 
 - Release Drafter regenerates the draft release for `main` whenever a PR to `main` is merged or a merged PR's description is edited, so hand edits to the draft are lost, as its opening comment says. Make them immediately before publishing in step 4, and check the draft again just before you publish.
 - On option A, edit the draft release for `main`.
-- On option B, edit the draft release for `x.y.(z+1)` that the Security backports workflow keeps for `release/x.y`, and publish it in step 4. To add or change the note of a fix in the workflow's combined backport PR, such as a single-package Dependabot update, edit the source PR's `## Release notes` section on `main` and rerun the workflow. For a fix in its own backport PR, such as a private-fork fix or a grouped Dependabot update, write the note in that PR's `## Release notes` section, and label a hand-opened PR `security-update` and `has-release-notes` by hand; the labeler runs only on PRs to `main`. Release Drafter then collects it; a note in a hand-opened PR is credited to whoever opened it. Without that draft (it depends on [#1550](https://github.com/roostorg/coop/pull/1550)), write the notes in a file for step 4, copying the fixes' entries from the draft release for `main`.
+- On option B, there is no draft release for `release/x.y`. Write the notes in a file for step 4, copying the fixes' entries from the draft release for `main`.
 - Release Drafter only collects PRs with a `## Release notes` section, and Dependabot PRs have none. Add one to the merged Dependabot PR's description in the format above; the labeler adds `has-release-notes` and Release Drafter adds the entry to the draft release for `main`.
 - The draft lists PRs labelled `security-update` under **Security**, before the other categories. Release Drafter for `main` considers only drafts and releases that target `main` (`filter-by-commitish`), so it leaves drafts and releases for `release/x.y` alone.
 - A fix from a private fork has no PR in this repository, so its entry is written by hand and links only the advisory:
@@ -208,7 +197,7 @@ Then check that no other draft release uses the tag or title `x.y.z`; the draft 
 gh release list --repo roostorg/coop --json tagName,name,isDraft
 ```
 
-If the draft for `main` holds `x.y.z`, rename it immediately before publishing, and run `gh release list` again just before you publish: each PR merged to `main` reruns Release Drafter, which sets the name back. Because Release Drafter for `main` ignores releases that target `release/x.y`, the draft for `main` can keep naming `x.y.z` after you publish it; set its version when publishing it, as in [Creating a release](releases.md#creating-a-release). Then publish the draft release for `x.y.(z+1)` after checking that its target is `release/x.y`. Without a draft, create the release from the branch; the web UI's target defaults to `main`:
+If the draft for `main` holds `x.y.z`, rename it immediately before publishing, and run `gh release list` again just before you publish: each PR merged to `main` reruns Release Drafter, which sets the name back. Because Release Drafter for `main` ignores releases that target `release/x.y`, the draft for `main` can keep naming `x.y.z` after you publish it; set its version when publishing it, as in [Creating a release](releases.md#creating-a-release). Then create the release from the branch; the web UI's target defaults to `main`:
 
 ```bash
 gh release create x.y.z --target release/x.y --title "Coop x.y.z" --notes-file notes.md
