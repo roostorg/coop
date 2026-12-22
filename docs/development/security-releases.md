@@ -82,8 +82,8 @@ Use this path for a vulnerability in Coop's own code, or any issue not yet publi
 
 On option B, cherry-pick the "Merge commit from fork" commit to `release/x.y` with `git cherry-pick -x` in its own public backport PR, not bundled with other backports, resolving any conflicts as in the exported patch:
 
-- Title it `fix(<scope>): backport <sha> to release/x.y`, with the one-line description below, nothing about the vulnerability. The commit's own title, "Merge commit from fork", does not pass the PR title check.
-- Its entry in the step 3 notes file links only the advisory.
+- Title it `fix(<scope>): backport <sha> to release/x.y`, and say nothing about the vulnerability beyond its release note. The commit's own title, "Merge commit from fork", does not pass the PR title check.
+- Write its release note in the PR's `## Release notes` section, linking only the advisory (see step 3).
 
 ### Public upstream CVE: normal PR
 
@@ -110,7 +110,7 @@ If `main` has unreleased changes, agree with a maintainer which of the options b
 - Clean `-x` cherry-picks of exact `main` commits were already reviewed on `main`, so they share one backport PR per release. Open a separate PR for each backport that does not map exactly to a `main` commit: one update split out of a Dependabot group, a lockfile regenerated with `pnpm update`, or a cherry-pick with conflicts resolved by hand.
 - If a security fix adds or bumps a dependency, the backport takes that change with the fix. It uses the same specifier and version as `main`, and counts among the packages being fixed in the lockfile steps below. Check its license and known CVEs as usual, and list the change under **Upgrade notes** if deployers need to know about it.
 - A ruleset on `release/*` requires a PR for every change, lists rebase as the only merge method, requires the server, client, codegen, integration and E2E checks to pass, and blocks force pushes and branch deletion. Only its bypass actors can create or update the branch, so one of them merges each backport PR. Bypass actors can bypass every rule, including the merge method, so GitHub does not stop them from squashing.
-- Open each backport PR with `gh pr create --base release/x.y --title "<type>(<scope>): <summary>" --body "Backporting PR #<n> to <x.y> security release branch"`; `gh` defaults to `main`, and without `--body` it prompts with the PR template. That one line is the whole description, with no template sections. `#<n>` is the `main` PR whose fix it backports, including when the lockfile is regenerated. A PR that bundles several uses `Backporting PRs #<n>, #<m> to <x.y> security release branch`, and a fix with no PR uses `Backporting <sha> to <x.y> security release branch`. Release Drafter runs only for PRs merged to `main`, so write the release's notes in a file in step 3.
+- Open each backport PR with `gh pr create --base release/x.y`; `gh` defaults to `main`. Fill in the PR template: name the PRs or commits it backports, and copy their `## Release notes` sections into its own, including when the lockfile is regenerated. Label it `security-update`. Release Drafter runs only for PRs merged to `main`, so step 3 builds the release's notes from these sections.
 - Merge backport PRs with **Rebase and merge**, chosen by hand. Merge commits are disabled in this repository, and a squash merge uses the PR title with an empty body, which drops the `(cherry picked from commit …)` line that marks a commit as backported.
 - `release/x.y` keeps the `CHANGELOG.md` of its `x.y.0` tag. Its release notes go only in the GitHub release: don't add entries to its `CHANGELOG.md`, and don't forward-port any to `main`.
 - A release runs the workflow files at its tag, so fixes to the release workflows on `main`, such as `publish-docker.yaml`, must also be cherry-picked to `release/x.y` before tagging.
@@ -148,7 +148,7 @@ The release itself gets notes written from the [release notes template](#release
 
 - Release Drafter regenerates the draft release for `main` whenever a PR to `main` is merged or a merged PR's description is edited, so hand edits to the draft are lost, as its opening comment says. Make them immediately before publishing in step 4, and check the draft again just before you publish.
 - On option A, edit the draft release for `main`.
-- On option B, there is no draft release for `release/x.y`. Write the notes in a file for step 4, copying the fixes' entries from the draft release for `main`.
+- On option B, there is no draft release for `release/x.y`. Write the notes in a file for step 4 from the `## Release notes` sections of the backport PRs merged to `release/x.y` since `x.y.z`.
 - Release Drafter only collects PRs with a `## Release notes` section, and Dependabot PRs have none. Add one to the merged Dependabot PR's description in the format above; Release Drafter's autolabeler adds `has-release-notes` and Release Drafter adds the entry to the draft release for `main`.
 - The draft lists PRs labelled `security-update` under **Security**, before the other categories. Release Drafter for `main` considers only drafts and releases that target `main` (`filter-by-commitish`), so it leaves drafts and releases for `release/x.y` alone.
 - A fix from a private fork has no PR in this repository, so its entry is written by hand and links only the advisory:
