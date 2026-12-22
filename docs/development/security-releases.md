@@ -9,7 +9,7 @@ We do not currently backport changes to or release patches for versions other th
 New repository advisories in triage or draft are posted to the private security Discord channel by `security-advisory-notify.yml`, which checks every 15 minutes. Dependency and image findings come from [Vulnerability scanning](vulnerability-scanning.md).
 
 - [ ] Every vulnerability going into the release has been triaged privately: the reported one, and every upstream advisory fixed by a dependency update in the release (see [Finding a release's security fixes](#finding-a-releases-security-fixes)), including Dependabot alerts that closed when their fix merged. For each, record which released versions ship it.
-- [ ] Each vulnerability that gets a Coop advisory has a draft [security advisory](https://github.com/roostorg/coop/security/advisories/new), scored for how Coop uses the affected code rather than copied from the upstream score. The release notes list upstream advisories without a Coop advisory under **Other security updates**, without saying whether they affect Coop.
+- [ ] A maintainer decides which vulnerabilities get a Coop advisory, and each has a draft [security advisory](https://github.com/roostorg/coop/security/advisories/new), scored for how Coop uses the affected code rather than copied from the upstream score. The release notes list upstream advisories without a Coop advisory under **Other security updates**, without saying whether they affect Coop.
 - [ ] You know which path in step 1 applies.
 
 Reachability and exploitability details stay in the draft advisory or the private triage queue until the fix is released. Never put them in a public issue, PR, commit message or release note.
@@ -77,7 +77,7 @@ Use this path for a vulnerability in Coop's own code, or any issue not yet publi
 5. GitHub Actions does not run in temporary private forks. Run the [CI checks](https://github.com/roostorg/coop/blob/main/AGENTS.md#ci) locally and record the results in the PR. The required checks stay at "Expected — Waiting for status to be reported", so merging needs a branch protection bypass.
 6. Before merging, update the fork's branches again as in step 3, rebase each PR onto its branch, and rerun the local CI checks. The fork checks mergeability against its own stale branch, so a PR it shows as mergeable can still conflict upstream. Force-pushing the rebase does not dismiss existing approvals, so ask for a new review.
 7. Copy anything you need from the fork PR, such as review comments and CI results, into the draft advisory. GitHub deletes the fork when the PR is merged.
-8. Once the PR is reviewed, select **Merge pull request** in the advisory. The fix is public from this point, and the response clock runs from it. On option A, publish the release (step 4) straight after. On option B, open the backport below straight away, and publish the release once it merges.
+8. Once the PR is reviewed, select **Merge pull request** in the advisory. The fix is public from this point. On option A, publish the release (step 4) straight after. On option B, open the backport below straight away, and publish the release once it merges.
 9. The merge lands as one squashed commit titled "Merge commit from fork", with the PR's title only in the commit body, so `git log --oneline` does not show it as a security fix. Whoever merges it tells the release owner the commit SHA.
 
 On option B, cherry-pick the "Merge commit from fork" commit to `release/x.y` with `git cherry-pick -x` in its own public backport PR, not bundled with other backports, resolving any conflicts as in the exported patch:
@@ -229,7 +229,7 @@ For a release with no Coop advisory, replace everything above **Other security u
 > **This is a security release.** It updates dependencies to versions that fix published upstream advisories, listed below. <Upgrade wording>. For security announcements, we encourage adopters to subscribe to the [security-announce@roost.tools mailing list](https://groups.google.com/a/roost.tools/g/security-announce).
 ```
 
-List every upstream advisory fixed by a dependency update that has no Coop advisory under **Other security updates**, without saying whether it affects Coop: reachability stays private (see [Before you start](#before-you-start)). A backport resolved by hand can change behavior beyond the fix; list any such change under **Upgrade notes**. Leave out sections that do not apply.
+List every upstream advisory fixed by a dependency update that has no Coop advisory under **Other security updates**, without saying whether it affects Coop: reachability stays private (see [Before you start](#before-you-start)). A backport resolved by hand can change behavior beyond the fix; list any such change under **Upgrade notes**. Leave out sections that do not apply. `<Upgrade wording>` is a one-sentence recommendation, e.g. "We recommend you upgrade."
 
 ## 5. Confirm artifacts published
 
@@ -263,19 +263,30 @@ Publish each Coop advisory after the release, so that its patched version exists
   - `### Workarounds`: mitigations for deployments that cannot upgrade yet, or "None".
   - `### References`: the upstream advisory and CVE, the release, and the fix.
 
+### CVEs
+
+- For an upstream dependency issue that already has a CVE, reference the upstream CVE instead of requesting a new one.
+- Requesting a CVE sends the advisory's content to GitHub for review, so request it from the draft advisory only once the draft passes the content checks in [Before publishing](#before-publishing), and before publishing it. GitHub usually reviews requests within 72 hours. Requesting does not make the advisory public, and GitHub publishes the CVE when the advisory is published. GitHub does not document requesting a CVE after publication, so request it while the advisory is a draft.
+- Don't hold the release, the advisory or the announcement for the CVE. If it is assigned after publication, edit the GitHub release notes to add it next to the advisory. The email links the advisory page, which shows the CVE, so it need not be resent.
+
 ### Before publishing
 
 - [ ] The description is rewritten in the template's form, including References; a reporter's draft is source material, not the published text.
 - [ ] Affected and patched versions match the release.
 - [ ] Severity and CVSS score are consistent with the Impact section, and the CWE is set.
 - [ ] Credits are listed and every credited person has accepted.
+- [ ] Then, if the advisory needs a CVE, it is requested from the draft (see [CVEs](#cves)).
 - [ ] The release notes link the advisory.
 
 ## 7. Notify
 
+### Hosted vendors early notice
+
+Vendors who host Coop so that their users cannot self-patch can receive early notice (see [Security releases](https://community.roost.tools/software-development-practices/security#security-releases)). For an undisclosed vulnerability, tell them the release date and what to update before the release, under embargo.
+
 ### security-announce@roost.tools
 
-Post to [security-announce@roost.tools](https://groups.google.com/a/roost.tools/g/security-announce) once the release and its advisories are published. The email lists only Coop advisories; other upstream advisories are listed only in the release notes. A sent email cannot be corrected, so keep it to the facts in the template below. Workarounds, impact details and upgrade caveats go in the release notes and the advisory, which can be edited.
+Post to [security-announce@roost.tools](https://groups.google.com/a/roost.tools/g/security-announce) once the release and its advisories are published. A sent email cannot be corrected, so keep it to the facts in the template below. Workarounds, impact details and upgrade caveats go in the release notes and the advisory, which can be edited.
 
 ### Email template
 
@@ -306,4 +317,5 @@ On option B, the draft release for `main` keeps listing fixes that shipped in `x
 - [ ] Release `x.y.z` published from the agreed base
 - [ ] Images (and npm packages, if changed) confirmed published
 - [ ] Advisories published after the pre-publish checks
-- [ ] security-announce posted, if the release has a Coop advisory
+- [ ] Hosted vendors notified, if any
+- [ ] security-announce posted
