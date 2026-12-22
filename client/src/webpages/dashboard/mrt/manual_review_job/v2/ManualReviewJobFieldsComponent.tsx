@@ -90,10 +90,24 @@ function isHttpLink(value: unknown): value is string {
     return false;
   try {
     const url = new URL(value);
+    // Credentials hide the real host: https://trusted.example@evil.example
     return !url.username && !url.password;
   } catch {
     return false;
   }
+}
+
+function UrlLink(props: { url: string }) {
+  return (
+    <a
+      className="[overflow-wrap:anywhere]"
+      rel="noreferrer"
+      href={props.url}
+      target="_blank"
+    >
+      {props.url}
+    </a>
+  );
 }
 
 type FieldsComponentOptions = {
@@ -294,14 +308,9 @@ function TableRowComponent(props: {
             </div>
           ) : null}
           {isHttpLink(value) ? (
-            <a
-              className="break-all text-blue-600 underline"
-              href={value}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              {value}
-            </a>
+            <div>
+              <UrlLink url={value} />
+            </div>
           ) : (
             <CollapsibleText text={String(value)} />
           )}
@@ -512,9 +521,7 @@ function TableRowComponent(props: {
       return (
         <div className="align-top text-start">
           {label ? <div className="pr-3 font-bold">{label}</div> : null}
-          <a rel="noreferrer" href={url} target="_blank">
-            {url}
-          </a>
+          <UrlLink url={url} />
         </div>
       );
     }
@@ -532,9 +539,7 @@ function TableRowComponent(props: {
       return (
         <div className="align-top text-start">
           {label ? <div className="pr-3 font-bold">{label}</div> : null}
-          <a rel="noreferrer" href={value} target="_blank">
-            {value}
-          </a>
+          <UrlLink url={value} />
         </div>
       );
     case 'RELATED_ITEM': {

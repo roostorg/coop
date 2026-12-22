@@ -27,6 +27,26 @@ describe('manual review text fields', () => {
     expect(link.getAttribute('rel')).toContain('noreferrer');
   });
 
+  it('renders the link the same as a field declared as a URL', () => {
+    render(
+      <FieldsComponent
+        fields={[
+          { ...field, type: 'STRING', container: null, value: url },
+          {
+            ...field,
+            name: 'declared',
+            type: 'URL',
+            container: null,
+            value: url,
+          },
+        ]}
+        itemTypeId="content"
+      />,
+    );
+    const [detected, declared] = screen.getAllByRole('link', { name: url });
+    expect(detected.outerHTML).toBe(declared.outerHTML);
+  });
+
   it('keeps separate destinations in a mixed list', () => {
     const second = 'http://example.com/other';
     render(
