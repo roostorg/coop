@@ -60,19 +60,33 @@ Run the commands below in one shell: later ones use the variables the first sets
    gh pr edit <number> --repo roostorg/coop --add-label security-update
    ```
 
-2. **List the labeled fixes.** These are the release's candidates:
+2. **Label the PRs that fixed Dependabot alerts.** Only Dependabot PRs that fix a published advisory are labeled automatically, so an alert can be closed by an unlabeled PR: a version update, a bump in a group, or a manual upgrade. List the alerts fixed since the latest release, with their severity, package, alert page and advisory page:
+
+   ```bash
+   gh api --paginate "repos/roostorg/coop/dependabot/alerts?state=fixed&per_page=100" --jq ".[] | select(.fixed_at >= \"$SINCE\") | [.security_advisory.severity, .dependency.package.name, .html_url, \"https://github.com/advisories/\" + .security_advisory.ghsa_id] | @tsv"
+   ```
+
+   For each package, find the PR that changed it, and label it as in item 1 if it has no label:
+
+   ```bash
+   gh pr list --repo roostorg/coop --state merged --base main --search "merged:>=$SINCE <package>"
+   ```
+
+   Each of these advisories is fixed by the release, so it goes into the triage in [Before you start](#before-you-start).
+
+3. **List the labeled fixes.** These are the release's candidates:
 
    ```bash
    gh pr list --repo roostorg/coop --state merged --base main --label security-update --search "merged:>=$SINCE" --limit 200
    ```
 
-3. **Leave out fixes already backported.** Some of the candidates may already be on `release/x.y`, waiting for this release. Check that the branch exists:
+4. **Leave out fixes already backported.** Some of the candidates may already be on `release/x.y`, waiting for this release. Check that the branch exists:
 
    ```bash
    git ls-remote --exit-code --heads origin "release/$X_Y" || echo "Release branch release/$X_Y doesn't exist"
    ```
 
-   - If it prints that the branch doesn't exist, nothing has been backported yet. Go on to item 4; you create the branch in step 2.
+   - If it prints that the branch doesn't exist, nothing has been backported yet. You create the branch in step 2.
    - Otherwise, compare the candidates with what `release/x.y` has gained since `$LAST`, by the commits cherry-picked to it, its merged PRs and its lockfile. A squash-merged backport has no cherry-pick line; the PR list finds it, and its description names the source PR or commit.
 
      ```bash
@@ -81,12 +95,6 @@ Run the commands below in one shell: later ones use the variables the first sets
      gh pr list --repo roostorg/coop --state merged --base "release/$X_Y" --search "merged:>=$SINCE" --limit 200 --json number,title,body --jq '.[] | [.number, .title, .body] | @tsv'
      git diff "origin/release/$X_Y" origin/main -- pnpm-lock.yaml
      ```
-
-4. **Check the fixed Dependabot alerts.** Dependabot closes an alert when its fix merges, so it no longer shows as open. List the alerts fixed since the latest release, with their severity, package, alert page and advisory page, and check that each was triaged:
-
-   ```bash
-   gh api --paginate "repos/roostorg/coop/dependabot/alerts?state=fixed&per_page=100" --jq ".[] | select(.fixed_at >= \"$SINCE\") | [.security_advisory.severity, .dependency.package.name, .html_url, \"https://github.com/advisories/\" + .security_advisory.ghsa_id] | @tsv"
-   ```
 
 ## 1. Prepare the fix
 
