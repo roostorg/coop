@@ -4,7 +4,7 @@ A security release is a release that ships a fix for a vulnerability in Coop or 
 
 We do not currently backport changes to or release patches for versions other than the latest.
 
-The scope tiers, triage criteria, response targets, advisory criteria, hosted-vendor notice, [notification table](#security-announceroosttools) and [upgrade wording](#upgrade-wording) below come from [RFC: Security vulnerability discovery and response process](https://github.com/roostorg/community/issues/119). They are proposals, not commitments, until that RFC is accepted.
+The scope tiers, triage criteria, response targets, advisory criteria, early notice for public upstream CVEs, [notification table](#security-announceroosttools) and [upgrade wording](#upgrade-wording) below are based on [RFC: Security vulnerability discovery and response process](https://github.com/roostorg/community/issues/119). They are proposals, not commitments, until that RFC is accepted.
 
 | Tier                        | What's in it                                                                                                                             | Response                                              |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
@@ -96,7 +96,7 @@ Use this path for a vulnerability in Coop's own code, or any issue not yet publi
 5. GitHub Actions does not run in temporary private forks. Run the [CI checks](https://github.com/roostorg/coop/blob/main/AGENTS.md#ci) locally and record the results in the PR. The required checks stay at "Expected — Waiting for status to be reported", so merging needs a branch protection bypass.
 6. Before merging, update the fork's branches again as in step 3, rebase each PR onto its branch, and rerun the local CI checks. The fork checks mergeability against its own stale branch, so a PR it shows as mergeable can still conflict upstream. Force-pushing the rebase does not dismiss existing approvals, so ask for a new review.
 7. Copy anything you need from the fork PR, such as review comments and CI results, into the draft advisory. GitHub deletes the fork when the PR is merged.
-8. Once the PR is reviewed, select **Merge pull request** in the advisory. The fix is public from this point, and the response clock runs from it. On option A, publish the release (step 4) straight after. On option B, open the backport below straight away, and publish the release once it merges.
+8. Once the PR is reviewed, select **Merge pull request** in the advisory. The fix is public from this point. On option A, publish the release (step 4) straight after. On option B, open the backport below straight away, and publish the release once it merges.
 9. The merge lands as one squashed commit titled "Merge commit from fork", with the PR's title only in the commit body, so `git log --oneline` does not show it as a security fix. Whoever merges it tells the release owner the commit SHA.
 
 On option B, cherry-pick the "Merge commit from fork" commit to `release/x.y` with `git cherry-pick -x` in its own public backport PR, not bundled with other backports, resolving any conflicts as in the exported patch:
@@ -284,7 +284,7 @@ Publish each Coop advisory after the release, so that its patched version exists
 
 ### CVEs
 
-- Request a CVE only for a vulnerability in Coop's own code. For an upstream dependency issue that already has a CVE, reference the upstream CVE instead of requesting a new one.
+- Request a CVE for each Coop advisory that has no upstream CVE, as ROOST's [security policy](https://community.roost.tools/software-development-practices/security) requires for a confirmed report. For an upstream dependency issue that already has a CVE, reference the upstream CVE instead of requesting a new one.
 - Requesting a CVE sends the advisory's content to GitHub for review, so request it from the draft advisory only once the draft passes the content checks in [Before publishing](#before-publishing), and before publishing it. GitHub usually reviews requests within 72 hours. Requesting does not make the advisory public, and GitHub publishes the CVE when the advisory is published. GitHub does not document requesting a CVE after publication, so request it while the advisory is a draft.
 - Don't hold the release, the advisory or the announcement for the CVE. If it is assigned after publication, edit the GitHub release notes to add it next to the advisory. The email links the advisory page, which shows the CVE, so it need not be resent.
 
@@ -294,14 +294,14 @@ Publish each Coop advisory after the release, so that its patched version exists
 - [ ] Affected and patched versions match the release.
 - [ ] Severity and CVSS score are consistent with the Impact section, and the CWE is set.
 - [ ] Credits are listed and every credited person has accepted.
-- [ ] Then, for a vulnerability in Coop's own code, a CVE is requested from the draft (see [CVEs](#cves)).
+- [ ] Then, if it has no upstream CVE, a CVE is requested from the draft (see [CVEs](#cves)).
 - [ ] The release notes link the advisory.
 
 ## 7. Notify
 
 ### Hosted vendors early notice
 
-Vendors who host Coop so that their users cannot self-patch can receive early notice (see [Security releases](https://community.roost.tools/software-development-practices/security#security-releases)).
+Vendors who host Coop so that their users cannot self-patch can receive early notice (see [Security releases](https://community.roost.tools/software-development-practices/security#security-releases)). Vendors register through hello@roost.tools; ask a ROOST maintainer for the current list.
 
 - For an undisclosed vulnerability, tell them the release date and what to update before the release, under embargo.
 - For an upstream CVE that is already public, tell them as soon as impact on Coop is confirmed, without waiting for the release.
@@ -332,7 +332,7 @@ With one or more advisories:
 ```text
 Subject: Security advisory for Coop: User action required
 
-This is a security advisory for vulnerabilities discovered in the Coop project. Patches have been applied in the latest Coop release, version x.y.z. We recommend users upgrade.
+This is a security advisory for vulnerabilities discovered in the Coop project. Patches have been applied in the latest Coop release, version x.y.z. <Upgrade wording>.
 
 The following vulnerabilities affect versions earlier than x.y.z:
 
