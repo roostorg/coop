@@ -9,7 +9,7 @@ We do not currently backport changes to or release patches for versions other th
 New repository advisories in triage or draft are posted to the private security Discord channel by `security-advisory-notify.yml`, which checks every 15 minutes. Dependency and image findings come from [Vulnerability scanning](vulnerability-scanning.md).
 
 - [ ] Every vulnerability going into the release has been triaged privately: the reported one, and every upstream advisory fixed by a dependency update in the release (see [Finding a release's security fixes](#finding-a-releases-security-fixes)), including Dependabot alerts that closed when their fix merged. For each, record which released versions ship it.
-- [ ] A maintainer decides which vulnerabilities get a Coop advisory, and each has a draft [security advisory](https://github.com/roostorg/coop/security/advisories/new), scored for how Coop uses the affected code rather than copied from the upstream score. The release notes list upstream advisories without a Coop advisory under **Other security updates**, without saying whether they affect Coop.
+- [ ] Each confirmed reported vulnerability has a draft [security advisory](https://github.com/roostorg/coop/security/advisories/new), scored for how Coop uses the affected code rather than copied from the upstream score. A maintainer decides whether an upstream advisory fixed by a dependency update also gets a Coop advisory. The release notes list upstream advisories without a Coop advisory under **Other security updates**, without saying whether they affect Coop.
 - [ ] You know which path in step 1 applies.
 
 Reachability and exploitability details stay in the draft advisory or the private triage queue until the fix is released. Never put them in a public issue, PR, commit message or release note.
@@ -265,7 +265,7 @@ Publish each Coop advisory after the release, so that its patched version exists
 
 ### CVEs
 
-- For an upstream dependency issue that already has a CVE, reference the upstream CVE instead of requesting a new one.
+- Request a CVE for each Coop advisory that has no upstream CVE, as ROOST's [security policy](https://community.roost.tools/software-development-practices/security) requires for a confirmed report. For an upstream dependency issue that already has a CVE, reference the upstream CVE instead of requesting a new one.
 - Requesting a CVE sends the advisory's content to GitHub for review, so request it from the draft advisory only once the draft passes the content checks in [Before publishing](#before-publishing), and before publishing it. GitHub usually reviews requests within 72 hours. Requesting does not make the advisory public, and GitHub publishes the CVE when the advisory is published. GitHub does not document requesting a CVE after publication, so request it while the advisory is a draft.
 - Don't hold the release, the advisory or the announcement for the CVE. If it is assigned after publication, edit the GitHub release notes to add it next to the advisory. The email links the advisory page, which shows the CVE, so it need not be resent.
 
@@ -275,20 +275,22 @@ Publish each Coop advisory after the release, so that its patched version exists
 - [ ] Affected and patched versions match the release.
 - [ ] Severity and CVSS score are consistent with the Impact section, and the CWE is set.
 - [ ] Credits are listed and every credited person has accepted.
-- [ ] Then, if the advisory needs a CVE, it is requested from the draft (see [CVEs](#cves)).
+- [ ] Then, if it has no upstream CVE, a CVE is requested from the draft (see [CVEs](#cves)).
 - [ ] The release notes link the advisory.
 
 ## 7. Notify
 
 ### Hosted vendors early notice
 
-Vendors who host Coop so that their users cannot self-patch can receive early notice (see [Security releases](https://community.roost.tools/software-development-practices/security#security-releases)). For an undisclosed vulnerability, tell them the release date and what to update before the release, under embargo.
+Vendors who host Coop so that their users cannot self-patch can receive early notice (see [Security releases](https://community.roost.tools/software-development-practices/security#security-releases)). Vendors register through hello@roost.tools; ask a ROOST maintainer for the current list. For an undisclosed vulnerability, tell them the release date and what to update before the release, under embargo.
 
 ### security-announce@roost.tools
 
-Post to [security-announce@roost.tools](https://groups.google.com/a/roost.tools/g/security-announce) once the release and its advisories are published. A sent email cannot be corrected, so keep it to the facts in the template below. Workarounds, impact details and upgrade caveats go in the release notes and the advisory, which can be edited.
+Post to [security-announce@roost.tools](https://groups.google.com/a/roost.tools/g/security-announce) once the release and its advisories are published. A sent email cannot be corrected, so keep it to the facts in the templates below. Workarounds, impact details and upgrade caveats go in the release notes and the advisory, which can be edited.
 
-### Email template
+### Email templates
+
+With one or more advisories:
 
 ```text
 Subject: Security advisory for Coop: User action required
@@ -303,6 +305,16 @@ Release notes: https://github.com/roostorg/coop/releases/tag/x.y.z
 ```
 
 Keep the email to these lines, with one bullet per advisory: no workarounds, impact or remediation details.
+
+No Coop advisory:
+
+```text
+Subject: Coop x.y.z: <component> security update
+
+Coop x.y.z updates <component> to <version>, which fixes <CVE-…>. <What adopters need to do>.
+
+Release notes: https://github.com/roostorg/coop/releases/tag/x.y.z
+```
 
 ## 8. Check the draft release for `main`
 
