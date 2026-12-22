@@ -35,7 +35,7 @@ Everything in this repository is public. Never name a private copy, a partner or
 | Feature under a partner embargo                                                        | A partner copy                                      |
 | Anything already public                                                                | A normal PR to `roostorg/coop`                      |
 
-A GitHub security advisory's temporary private fork is the default for security fixes: see [Undisclosed vulnerability: private fork](security-releases.md#undisclosed-vulnerability-private-fork). It has limits: GitHub Actions doesn't run in it, its branches are a snapshot from when it was created, and GitHub deletes it once the fix merges. Use a security copy when those limits get in the way. The fix still lands through the advisory's fork, so the advisory records it.
+A GitHub security advisory's temporary private fork is the default for security fixes: see [Undisclosed vulnerability: private fork](security-fixes.md#undisclosed-vulnerability-private-fork). It has limits: GitHub Actions doesn't run in it, its branches are a snapshot from when it was created, and GitHub deletes it once the fix merges. Use a security copy when those limits get in the way. The fix still lands through the advisory's fork, so the advisory records it.
 
 Partner work has no advisory, so it always uses a partner copy.
 
@@ -101,7 +101,7 @@ Ask for a new review if a rebase changed anything; depending on the private copy
 
 Land the work when its embargo ends:
 
-- **Security fixes** land in the same window as the release that ships them, not earlier. A fix merged to `roostorg/coop` is public, so landing it before the release is ready discloses the vulnerability with no fixed version to upgrade to. Agree the release base first, then land and release straight after: see [Security releases](security-releases.md), steps 1, 2 and 4.
+- **Security fixes** land in the same window as the release that ships them, not earlier. A fix merged to `roostorg/coop` is public, so landing it before the release is ready discloses the vulnerability with no fixed version to upgrade to. Have the release ready first; once the fix merges, backport it and publish the release straight away, as in [Fixing a security vulnerability](security-fixes.md#undisclosed-vulnerability-private-fork), step 8, and [Security releases](security-releases.md).
 - **Partner features** land on the date agreed with the partner.
 
 For a security fix, pushing to the advisory's fork is still private, so you can do it ahead of the window; only the merge from the advisory waits. For a partner feature, the push to `roostorg/coop` is itself public, so it waits for the date.
@@ -117,7 +117,7 @@ Run the landing script from your clone of the private copy. It needs git 2.40 or
 
 Run it without `--yes` first. It opens your editor with the branch's commit messages, which become the squashed commit's message, public once the commit lands. Check the author, message, diff stat, target and branch name it prints, then rerun with `--yes`. The `--yes` run opens the editor again with the original messages, not your edits, so review the message again before saving. The pushed branch takes the private branch's name unless you pass `--remote-branch`; the name becomes public too, so pick a neutral one.
 
-For a security fix, the target is the advisory's temporary private fork. Pushing to it needs the classic token from [Undisclosed vulnerability: private fork](security-releases.md#undisclosed-vulnerability-private-fork), step 2. Bring the fork's `main` up to date first, as in step 3 there, since the squashed commit builds on `roostorg/coop`'s current `main`:
+For a security fix, the target is the advisory's temporary private fork. Pushing to it needs the classic token from [Undisclosed vulnerability: private fork](security-fixes.md#undisclosed-vulnerability-private-fork), step 2. Bring the fork's `main` up to date first, as in step 3 there, since the squashed commit builds on `roostorg/coop`'s current `main`:
 
 ```bash
 scripts/embargo/land.sh --help
@@ -125,7 +125,7 @@ scripts/embargo/land.sh <branch> --ghsa <ghsa-fork-url> --remote-branch <public-
 scripts/embargo/land.sh <branch> --ghsa <ghsa-fork-url> --remote-branch <public-branch> --yes
 ```
 
-Open the PR from the link the script prints, and follow the rest of the private-fork steps in [Security releases](security-releases.md). Actions doesn't run in the fork, so copy the private copy's CI results (check names and outcomes) into the fork PR. Don't link to them: the link names the private copy, and the fork PR's content can end up in the published advisory. When releasing from `release/x.y`, backport the merged fix as that page describes.
+Open the PR from the link the script prints, and follow the rest of the steps in [Undisclosed vulnerability: private fork](security-fixes.md#undisclosed-vulnerability-private-fork). Actions doesn't run in the fork, so copy the private copy's CI results (check names and outcomes) into the fork PR. Don't link to them: the link names the private copy, and the fork PR's content can end up in the published advisory. Once it merges, backport it as in [Backport to `release/x.y`](security-releases.md#1-backport-to-releasexy).
 
 For a partner feature, the target is `roostorg/coop`. With `--yes`, the script asks you to type the branch name to confirm:
 
