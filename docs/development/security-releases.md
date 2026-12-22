@@ -18,7 +18,7 @@ The scope tiers, response targets and communication rules below come from [RFC: 
 New repository advisories in triage or draft are posted to the private security Discord channel by `security-advisory-notify.yml`, which checks every 15 minutes. Dependency and image findings come from [Vulnerability scanning](vulnerability-scanning.md).
 
 - [ ] Every vulnerability going into the release has been triaged: the reported one, and every upstream advisory fixed by a dependency update in the release (see [Finding a release's security fixes](#finding-a-releases-security-fixes)), including Dependabot alerts that closed when their fix merged. For each, record which released versions ship it, whether it is reachable from Coop's code, whether it is exploitable in the documented default configuration, and whether it is [known exploited](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) or has a high EPSS score. Reproduce it against Coop where feasible.
-- [ ] Each vulnerability that is exploitable in Coop has a draft [security advisory](https://github.com/roostorg/coop/security/advisories/new), scored for how Coop uses the affected code rather than copied from the upstream score. So does every vulnerability in Coop's own code. Upstream advisories that are not exploitable in Coop get no Coop advisory; the release notes list them under **Other security updates**, without saying whether they affect Coop.
+- [ ] Each tier 1 vulnerability that is exploitable in Coop, in Coop's own code or in a dependency, has a draft [security advisory](https://github.com/roostorg/coop/security/advisories/new), scored for how Coop uses the affected code rather than copied from the upstream score. Upstream advisories that are not exploitable in Coop get no Coop advisory; the release notes list them under **Other security updates**, without saying whether they affect Coop.
 - [ ] You know which path in step 1 applies.
 
 Proposed response targets:
@@ -54,7 +54,7 @@ gh pr list --repo roostorg/coop --state merged --base release/x.y --limit 200 --
 git diff origin/release/x.y origin/main -- pnpm-lock.yaml
 ```
 
-A squash-merged backport has no cherry-pick line; the PR list finds it, and its description names the source PR.
+A squash-merged backport has no cherry-pick line; the PR list finds it, and its description names the source PR or commit.
 
 Manual fixes are labeled by hand, so also check the unlabeled PRs merged since the last release:
 
@@ -150,7 +150,7 @@ For a fix that only changes `pnpm-lock.yaml`, regenerating on the branch is simp
 pnpm update -r <package>... --lockfile-only --no-save
 ```
 
-`pnpm update <package>@<version>` fails for a transitive dependency, so the update takes no version and resolves the newest version that has cleared `minimumReleaseAge`, which can be newer than `main`'s. Confirm each package resolved to exactly `main`'s version. If it did not, add a temporary entry to `overrides` in `pnpm-workspace.yaml` pinning `main`'s version, run the update again, then remove the entry and confirm `pnpm install --frozen-lockfile` still passes. Then run steps 3 and 4 above, and end the commit message with `(cherry picked from commit <sha on main>)` by hand, as `git cherry-pick -x` would, so that [Finding a release's security fixes](#finding-a-releases-security-fixes) sees it as backported.
+`pnpm update <package>@<version>` fails for a transitive dependency, so run it without a version; it resolves the newest version that has cleared `minimumReleaseAge`, which can be newer than `main`'s. Confirm each package resolved to exactly `main`'s version. If it did not, add a temporary entry to `overrides` in `pnpm-workspace.yaml` pinning `main`'s version, run the update again, then remove the entry and confirm `pnpm install --frozen-lockfile` still passes. Then run steps 3 and 4 above, and end the commit message with `(cherry picked from commit <sha on main>)` by hand, as `git cherry-pick -x` would, so that [Finding a release's security fixes](#finding-a-releases-security-fixes) sees it as backported.
 
 ## 3. Write the release notes
 
@@ -361,7 +361,7 @@ On option B, the draft release for `main` keeps listing fixes that shipped in `x
 
 ## Checklist
 
-- [ ] Every vulnerability in the release triaged privately; exploitable ones have draft advisories
+- [ ] Every vulnerability in the release triaged privately; exploitable tier 1 ones have draft advisories
 - [ ] Release base agreed (`main` or `release/x.y`) before any private-fork merge
 - [ ] Fix merged (private fork or normal PR), with a regression test where possible; cherry-picks leave the lockfile unchanged under `pnpm install`
 - [ ] Release notes written, in each fix PR and for the release
