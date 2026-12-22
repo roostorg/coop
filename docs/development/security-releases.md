@@ -56,15 +56,7 @@ Run the commands below in one shell: later ones use the variables the first sets
    gh pr list --repo roostorg/coop --state merged --base main --search "merged:>=$SINCE -label:security-update" --limit 200 --json number,title
    ```
 
-4. **Check which dependency updates ship.** For each dependency update, read the release notes or advisories of every package version it changes. To find which updates in a group ship in Coop, check what depends on each package:
-
-   ```bash
-   pnpm why -r --prod <package>
-   ```
-
-   A package ships only through a workspace package in one of the four images or in `@roostorg/coop-types`; for example, `nodejs-instrumentation` is not built by `publish-docker.yaml`. A package reached only through dev dependencies does not ship.
-
-5. **Check the fixed Dependabot alerts.** Dependabot closes an alert when its fix merges, so it no longer shows as open. List the alerts fixed since the latest release and check that each was triaged:
+4. **Check the fixed Dependabot alerts.** Dependabot closes an alert when its fix merges, so it no longer shows as open. List the alerts fixed since the latest release and check that each was triaged:
 
    ```bash
    gh api --paginate "repos/roostorg/coop/dependabot/alerts?state=fixed&per_page=100" --jq ".[] | select(.fixed_at >= \"$SINCE\") | [.number, .security_advisory.ghsa_id, .dependency.package.name] | @tsv"
