@@ -21,7 +21,7 @@ New repository advisories in triage or draft are posted to the private security 
 - [ ] Each tier 1 vulnerability that is exploitable in Coop, in Coop's own code or in a dependency, has a draft [security advisory](https://github.com/roostorg/coop/security/advisories/new), scored for how Coop uses the affected code rather than copied from the upstream score. Upstream advisories that are not exploitable in Coop get no Coop advisory; the release notes list them under **Other security updates**, without saying whether they affect Coop.
 - [ ] You know which path in step 1 applies.
 
-Proposed response targets, from the "Proposed response targets" section of the [RFC](https://github.com/roostorg/community/issues/119). The weekly security patch release they refer to is also part of the RFC's proposal:
+Proposed response targets, from the "Proposed response targets" section of the [RFC](https://github.com/roostorg/community/issues/119). The weekly security patch release and weekly triage they refer to are also RFC proposals, not yet in place:
 
 | Situation                                                            | Triage            | Fix ships in                                                     |
 | -------------------------------------------------------------------- | ----------------- | ---------------------------------------------------------------- |
@@ -122,7 +122,7 @@ If Dependabot has already opened the bump, use its PR, and add a `## Release not
 - Clean `-x` cherry-picks of exact `main` commits were already reviewed on `main`, so they share one backport PR per release. Open a separate PR for each backport that does not map exactly to a `main` commit: one update split out of a Dependabot group, a lockfile regenerated with `pnpm update`, or a cherry-pick with conflicts resolved by hand.
 - If a security fix adds or bumps a dependency, the backport takes that change as part of the fix, even when the dependency change is not itself a security update. It uses the same specifier and version as `main`, counts among the packages being fixed in the lockfile steps below, and approving the fix approves it without a separate dependency approval. Check its license and known CVEs as usual, and list the change under **Upgrade notes** if deployers need to know about it.
 - A ruleset on `release/*` requires a PR for every change, lists rebase as the only merge method, requires the server, client, codegen, integration and E2E checks to pass, and blocks force pushes and branch deletion. Only its bypass actors can create or update the branch, so one of them merges each backport PR. Bypass actors can bypass every rule, including the merge method, so GitHub does not stop them from squashing.
-- Open each backport PR with `gh pr create --base release/x.y`; `gh` defaults to `main`. Fill in the PR template: name the PRs or commits it backports, and copy the lines of their `## Release notes` sections for the updates it backports into its own, including when the lockfile is regenerated. Add the section to a merged Dependabot PR first, as in step 3. An agent may fill in the template this way, without writing anything else; a person writes the release note of a private-fork backport. Label it `security-update`. Release Drafter runs only for PRs merged to `main`, so step 3 builds the release's notes from these sections.
+- Open each backport PR with `gh pr create --base release/x.y`; `gh` defaults to `main`. Fill in the PR template: name the PRs or commits it backports, and copy the lines of their `## Release notes` sections for the updates it backports into its own, including when the lockfile is regenerated. Add the section to a merged Dependabot PR first, as in step 3. An agent may fill in the template this way, without writing anything else; a person writes the release note of a private-fork backport and adds the section to a Dependabot PR. Label it `security-update`. Release Drafter runs only for PRs merged to `main`, so step 3 builds the release's notes from these sections.
 - Merge backport PRs with **Rebase and merge**, chosen by hand. Merge commits are disabled in this repository, and a squash merge uses the PR title with an empty body, which drops the `(cherry picked from commit …)` line that marks a commit as backported.
 - `release/x.y` keeps the `CHANGELOG.md` of its `x.y.0` tag. Its release notes go only in the GitHub release: don't add entries to its `CHANGELOG.md`, and don't forward-port any to `main`.
 - A release runs the workflow files at its tag, so fixes to the release workflows on `main`, such as `publish-docker.yaml`, must also be cherry-picked to `release/x.y` before tagging.
@@ -291,7 +291,7 @@ Publish each Coop advisory after the release, so that its patched version exists
 
 ### security-announce@roost.tools
 
-Post to [security-announce@roost.tools](https://groups.google.com/a/roost.tools/g/security-announce) once the release and its advisories are published. The advisory email lists only Coop advisories; other upstream advisories are listed only in the release notes, except tier 2 and 3 updates, which get the no-advisory email below. A sent email cannot be corrected, so keep it to the facts in the templates below. Workarounds, impact details and upgrade caveats go in the release notes and the advisory, which can be edited.
+Post to [security-announce@roost.tools](https://groups.google.com/a/roost.tools/g/security-announce) once the release and its advisories are published. The advisory email lists only Coop advisories; other upstream advisories are listed only in the release notes, except tier 2 and 3 updates, which get the no-advisory email below, or are added to the advisory email when there is one. A sent email cannot be corrected, so keep it to the facts in the templates below. Workarounds, impact details and upgrade caveats go in the release notes and the advisory, which can be edited.
 
 | Situation               | Advisory | security-announce                                                                       | Release note |
 | ----------------------- | -------- | --------------------------------------------------------------------------------------- | ------------ |
@@ -331,9 +331,9 @@ No advisory (tier 2 or 3):
 ```text
 Subject: Coop x.y.z: security update for <components>
 
-Coop x.y.z updates components that Coop pins or documents, to fix upstream vulnerabilities:
+Coop x.y.z updates the versions it pins or documents for components with upstream vulnerabilities:
 
-* <component> <version> fixes <CVE-…>. Coop versions earlier than x.y.z pin a vulnerable version.
+* <component> <version> fixes <CVE-…>. Coop <first affected version> to x.y.(z-1) pin a vulnerable version.
 * Coop now documents <component> <version> as its minimum supported version, which fixes <CVE-…>. <component> versions earlier than <version> are affected.
 
 <What adopters need to do: pull the new docker-compose.yaml or update the image tag in your own deployment, or upgrade <component> to <version>>.
@@ -341,7 +341,7 @@ Coop x.y.z updates components that Coop pins or documents, to fix upstream vulne
 Release notes: https://github.com/roostorg/coop/releases/tag/x.y.z
 ```
 
-One bullet per advisory or update. Use the first form for a tier 2 pin and the second for a tier 3 minimum. A release with both advisories and tier 2 or 3 updates sends one email: the advisory email, with these bullets and the action line added after the advisory list. Keep each email to these lines: no workarounds or impact details, and no remediation beyond the action line.
+One bullet per advisory or update. Use the first form for a tier 2 pin and the second for a tier 3 minimum. A release with both advisories and tier 2 or 3 updates sends one email: the advisory email, with the intro line, bullets and action line of the no-advisory email added after the advisory list. Keep each email to these lines: no workarounds or impact details, and no remediation beyond the action line.
 
 ## 8. Check the draft release for `main`
 
