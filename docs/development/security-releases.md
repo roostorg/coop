@@ -107,7 +107,7 @@ Every fix lands on `main` first and reaches `release/x.y` as a cherry-pick with 
      for pr in $PRS; do
        sha=$(gh pr view "$pr" --repo roostorg/coop --json mergeCommit --jq .mergeCommit.oid)
        if ! git log -1 --format=%s "$sha" 2>/dev/null | grep -q "(#$pr)$"; then
-         echo "#$pr is not a squash merge on origin/main"
+         echo "#$pr is not a squash merge on origin/main (last commit: ${sha:-unknown})"
          SKIPPED="$SKIPPED $pr"
          continue
        fi
@@ -121,7 +121,7 @@ Every fix lands on `main` first and reaches `release/x.y` as a cherry-pick with 
    fi
    ```
 
-   The loop runs only if the branch is new: if `backport-$NEXT` exists from an earlier run, delete it (`git branch -D "backport-$NEXT"`) or rename it first. It skips PRs already cherry-picked to `release/x.y`. A cherry-pick that conflicts is undone and listed at the end, for its own PR (item 3).
+   The loop runs only if the branch is new: if `backport-$NEXT` exists from an earlier run, delete it (`git branch -D "backport-$NEXT"`) or rename it first. It skips squash-merged PRs already cherry-picked to `release/x.y`; a rebase-merged PR is listed again on every run, even once backported. A cherry-pick that conflicts is undone and listed at the end, for its own PR (item 3).
 
    Expect conflicts: `main` has moved on since `x.y.0`, and a fix often edits lines that changes not being backported also touched. For example, a Docker image digest bump on top of an earlier, non-security bump of the same image; a lockfile whose neighbouring entries differ; or a runtime upgrade to a new major version, such as Node 24 to 26, where the branch needs the latest patch of its own major version instead. `gh pr view` gives the commit that a PR's squash merge put on `main`, whose subject ends with the PR number. A PR merged with **Rebase and merge** put each of its commits on `main`, and `gh pr view` gives only the last one, so the loop lists it for backporting by hand.
 
@@ -132,7 +132,13 @@ Every fix lands on `main` first and reaches `release/x.y` as a cherry-pick with 
 
    - one update split out of a Dependabot group (backport only the security update);
    - a lockfile regenerated with `pnpm update`;
-   - a PR merged with **Rebase and merge**: cherry-pick each commit it put on `main`, oldest first. In `git log --oneline origin/main` they end at the commit the loop reported, and their subjects carry no PR number;
+   - a PR merged with **Rebase and merge**: cherry-pick each commit it put on `main`, oldest first. They are the PR's number of commits, ending at the last commit the loop printed:
+
+     ```bash
+     PR=<number> SHA=<last commit>
+     git log --reverse --oneline -n "$(gh pr view "$PR" --repo roostorg/coop --json commits --jq '.commits | length')" "$SHA"
+     ```
+
    - a cherry-pick with conflicts resolved by hand; resolve `pnpm-lock.yaml` as in [Cherry-picking deterministically](#cherry-picking-deterministically);
    - a fix merged from a private fork (item 4).
 
