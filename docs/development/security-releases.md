@@ -13,7 +13,7 @@ New repository advisories in triage or draft are posted to the private security 
 
 Reachability and exploitability details stay in the draft advisory or the private triage queue until the fix is released. Never put them in a public issue, PR, commit message or release note.
 
-This page starts from fixes already merged to `main`; [Fixing a security vulnerability](security-fixes.md) covers getting them there. The steps run in this order: backport the fixes to `release/x.y`, publish the release, publish the advisories, and announce.
+This page starts from fixes already merged to `main`. The steps run in this order: backport the fixes to `release/x.y`, publish the release, publish the advisories, and announce.
 
 ### Finding a release's security fixes
 
@@ -83,7 +83,7 @@ Run the commands below in one shell: later ones use the variables the first sets
 - If a security fix adds or bumps a dependency, the backport takes that change with the fix. It uses the same specifier and version as `main`, and counts among the packages being fixed in the lockfile steps below. Check its license and known CVEs as usual, and list the change under **Upgrade notes** if deployers need to know about it.
 - A ruleset on `release/*` requires a PR for every change, lists rebase as the only merge method, requires the server, client, codegen, integration and E2E checks to pass, and blocks force pushes and branch deletion. Only its bypass actors can create or update the branch, so one of them merges each backport PR. Bypass actors can bypass every rule, including the merge method, so GitHub does not stop them from squashing.
 - Open each backport PR with `gh pr create --base release/x.y`; `gh` defaults to `main`. Fill in the PR template: name the PRs or commits it backports, and copy the lines of their `## Release notes` sections for the updates it backports into its own, including when the lockfile is regenerated. Add the section to a merged Dependabot PR first, as in step 2. Label it `security-update`. Release Drafter runs only for PRs merged to `main`, so step 2 builds the release's notes from these sections.
-- A fix merged from a private fork lands on `main` as one commit titled "Merge commit from fork" (see [Fixing a security vulnerability](security-fixes.md#undisclosed-vulnerability-private-fork)). The fix is public from that merge, so cherry-pick it to `release/x.y` with `git cherry-pick -x` straight away, in its own public backport PR, not bundled with other backports, resolving any conflicts as in the patch exported from the fork, and publish the release once it merges.
+- A fix merged from a private fork lands on `main` as one commit titled "Merge commit from fork". The fix is public from that merge, so cherry-pick it to `release/x.y` with `git cherry-pick -x` straight away, in its own public backport PR, not bundled with other backports, resolving any conflicts as in the patch exported from the fork, and publish the release once it merges.
   - Title it `fix(<scope>): backport <sha> to release/x.y`, and say nothing about the vulnerability beyond its release note. The commit's own title, "Merge commit from fork", does not pass the PR title check.
   - Write its release note in the PR's `## Release notes` section, linking only the advisory (see step 2).
 - Merge backport PRs with **Rebase and merge**, chosen by hand. Merge commits are disabled in this repository, and a squash merge uses the PR title with an empty body, which drops the `(cherry picked from commit …)` line that marks a commit as backported.
