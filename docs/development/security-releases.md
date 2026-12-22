@@ -114,7 +114,7 @@ If Dependabot has already opened the bump, use its PR. If its PR groups the secu
 
 If nothing else has merged to `main` since the last release, release from `main` as usual and skip to step 3.
 
-If `main` has unreleased changes, choose one of the options below. **Pending decision ([#1520](https://github.com/roostorg/coop/issues/1520), item 11):** option B as a standing model is a proposal; until it is decided, agree the base with a maintainer for each release.
+If `main` has unreleased changes, agree with a maintainer which of the options below to use.
 
 **A. Release from `main`.** Ship the fix together with everything already on `main`.
 
@@ -319,8 +319,6 @@ Post to [security-announce@roost.tools](https://groups.google.com/a/roost.tools/
 | Tier 4                  | No       | No                                                                                      | If notable   |
 
 ### Upgrade wording
-
-**Pending decision ([#1520](https://github.com/roostorg/coop/issues/1520), item 18):**
 
 - An advisory rated High or Critical: "All deployments should upgrade."
 - Otherwise: "We recommend you upgrade."
