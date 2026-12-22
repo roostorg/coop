@@ -199,6 +199,14 @@ test('originalCredit links the source PR and its author', () => {
     `[#5](${url}) by [@dependabot[bot]](https://github.com/apps/dependabot)`,
   );
   assert.equal(
+    originalCredit({
+      number: 5,
+      url,
+      author: { login: 'github-actions[bot]' },
+    }),
+    `[#5](${url}) by [@github-actions[bot]](https://github.com/apps/github-actions)`,
+  );
+  assert.equal(
     originalCredit({ number: 5, url, author: null }),
     `[#5](${url}) by [@ghost](https://github.com/ghost)`,
   );
@@ -654,13 +662,26 @@ test('the combined backport PR is built, extended, rebuilt and closed', () => {
     label(4, ['security-update', 'no-backport']);
     r = runWorkflow();
     assert.deepEqual(r.writes, ['pr close']);
+
+    // A listing at the search limit fails rather than leave fixes out.
+    setState((s) => {
+      const pr = s.prs[0];
+      s.prs = Array.from({ length: 1000 }, (_, i) => ({
+        ...pr,
+        number: 1000 + i,
+      }));
+    });
+    r = runWorkflow();
+    assert.equal(r.status, 1);
+    assert.match(r.out, /reached the search limit of 1000/);
+    assert.deepEqual(state().writes, []);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 });
 
 test('hasFailureComment counts only a bot comment with the marker', () => {
-  const body = `Backport failed.\n${failureMarker('release/1.3')}`;
+  const body = `${failureMarker('release/1.3')}\nBackport failed.`;
   assert.equal(
     hasFailureComment([{ user: { type: 'Bot' }, body }], 'release/1.3'),
     true,
@@ -671,6 +692,13 @@ test('hasFailureComment counts only a bot comment with the marker', () => {
   );
   assert.equal(
     hasFailureComment([{ user: { type: 'Bot' }, body }], 'release/1.4'),
+    false,
+  );
+  assert.equal(
+    hasFailureComment(
+      [{ user: { type: 'Bot' }, body: `> quoted\n${body}` }],
+      'release/1.3',
+    ),
     false,
   );
 });

@@ -29,9 +29,9 @@ import { fileURLToPath } from 'node:url';
 export const LABEL = 'security-update';
 export const DECLINE_LABEL = 'no-backport';
 export const failureMarker = (branch) => `<!-- security-backport ${branch} -->`;
-// The most PRs one `gh pr list` returns; a run that reaches it fails instead
-// of leaving fixes out of the plan.
-const PR_LIMIT = 200;
+// `gh pr list --search` returns at most 1000 PRs, the search API's limit. A run
+// that reaches it fails instead of leaving fixes out of the plan.
+const PR_LIMIT = 1000;
 const STABLE_TAG = /^(\d+)\.(\d+)\.(\d+)$/;
 
 export function latestStableTag(tags) {
@@ -382,7 +382,7 @@ function prepare({ prFilter, retry }) {
   ]).sort((a, b) => a.mergedAt.localeCompare(b.mergedAt));
   if (prs.length >= PR_LIMIT) {
     console.log(
-      `::error::${prs.length} or more \`${LABEL}\` PRs were merged since ${since}, more than one run lists; backport them by hand or raise PR_LIMIT`,
+      `::error::listing \`${LABEL}\` PRs merged since ${since} reached the search limit of ${PR_LIMIT}, so fixes would be left out; backport this release line by hand`,
     );
     process.exitCode = 1;
     writePlan();
@@ -516,7 +516,7 @@ function failureReported(repo, pr, target) {
 // marker can't make runs skip a fix.
 export function hasFailureComment(comments, branch) {
   return comments.some(
-    (c) => c.user?.type === 'Bot' && c.body.includes(failureMarker(branch)),
+    (c) => c.user?.type === 'Bot' && c.body.startsWith(failureMarker(branch)),
   );
 }
 
