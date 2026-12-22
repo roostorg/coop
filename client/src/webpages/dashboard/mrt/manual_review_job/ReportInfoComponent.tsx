@@ -251,7 +251,7 @@ export default function ReportInfoComponent(props: {
                     <th className="py-1 mr-4 font-bold align-top text-start whitespace-nowrap">
                       Reason
                     </th>
-                    <td className="py-1 align-top text-start whitespace-pre-line break-words text-slate-500">
+                    <td className="py-1 align-top text-start whitespace-pre-line [overflow-wrap:anywhere] text-slate-500">
                       {latestReportReason.reason}
                     </td>
                   </tr>
@@ -261,7 +261,7 @@ export default function ReportInfoComponent(props: {
                   <th className="py-1 mr-4 font-bold align-top text-start whitespace-nowrap">
                     Reason for Appeal
                   </th>
-                  <td className="py-1 align-top text-start whitespace-pre-line break-words text-slate-500">
+                  <td className="py-1 align-top text-start whitespace-pre-line [overflow-wrap:anywhere] text-slate-500">
                     {payload.appealReason}
                   </td>
                 </tr>

@@ -41,8 +41,15 @@ const reportHistory = [
     reportId: 'r_other_2',
     reportedAt: new Date('2026-05-27T08:00:00Z'),
     policyId: null,
-    reason: null,
+    reason: '   ',
     reporterId: reporterA,
+  },
+  {
+    reportId: 'r_other_3',
+    reportedAt: new Date('2026-05-27T07:00:00Z'),
+    policyId: null,
+    reason: null,
+    reporterId: reporterB,
   },
 ];
 
@@ -55,6 +62,7 @@ const baseMocks = [
         itemIdentifiers: [
           { id: reporterB.id, typeId: reporterB.typeId },
           { id: reporterA.id, typeId: reporterA.typeId },
+          { id: reporterB.id, typeId: reporterB.typeId },
         ],
       },
     },
@@ -216,11 +224,20 @@ describe('MergedReportsComponent sorting', () => {
   );
 });
 
-it('preserves line breaks in merged reasons and a fallback for missing reasons', () => {
-  renderMerged(false);
-  fireEvent.click(screen.getByRole('button', { name: /show/i }));
-  expect(screen.getByText('First line Second line')).toHaveClass(
-    'whitespace-pre-line',
-  );
-  expect(renderedReasons()).toContain('—');
+describe('MergedReportsComponent reasons', () => {
+  it('keeps line breaks in a merged report reason', () => {
+    renderMerged(false);
+    fireEvent.click(screen.getByRole('button', { name: /show/i }));
+    const reason = screen.getByText('First line Second line');
+    expect(reason.textContent).toBe('First line\nSecond line');
+    expect(reason).toHaveClass('whitespace-pre-line');
+  });
+
+  it('shows a dash for a missing or blank reason', () => {
+    renderMerged(false);
+    fireEvent.click(screen.getByRole('button', { name: /show/i }));
+    expect(renderedReasons().filter((reason) => reason === '—')).toHaveLength(
+      2,
+    );
+  });
 });

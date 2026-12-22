@@ -224,7 +224,9 @@ export default function MergedReportsComponent(props: {
           '—'
         ),
         reason: (
-          <span className="whitespace-pre-line break-words">{reason}</span>
+          <span className="min-w-0 whitespace-pre-line [overflow-wrap:anywhere]">
+            {reason}
+          </span>
         ),
         reportTime: parseDatetimeToReadableStringInCurrentTimeZone(
           report.reportedAt,
