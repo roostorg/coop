@@ -106,13 +106,13 @@ Every fix lands on `main` first and reaches `release/x.y` as a cherry-pick with 
      SKIPPED=""
      for pr in $PRS; do
        sha=$(gh pr view "$pr" --repo roostorg/coop --json mergeCommit --jq .mergeCommit.oid)
-       if git log "origin/release/$X_Y" --grep "cherry picked from commit $sha" --format=%h | grep -q .; then
-         echo "#$pr is already backported"
+       if ! git log -1 --format=%s "$sha" 2>/dev/null | grep -q "(#$pr)$"; then
+         echo "#$pr is not a squash merge on origin/main"
+         SKIPPED="$SKIPPED $pr"
          continue
        fi
-       if ! git log -1 --format=%s "$sha" | grep -q "(#$pr)$"; then
-         echo "#$pr was not squash-merged"
-         SKIPPED="$SKIPPED $pr"
+       if git log "origin/release/$X_Y" --grep "cherry picked from commit $sha" --format=%h | grep -q .; then
+         echo "#$pr is already backported"
          continue
        fi
        git cherry-pick -x "$sha" >/dev/null 2>&1 && echo "#$pr cherry-picked" || { git cherry-pick --abort; SKIPPED="$SKIPPED $pr"; }
@@ -132,6 +132,7 @@ Every fix lands on `main` first and reaches `release/x.y` as a cherry-pick with 
 
    - one update split out of a Dependabot group (backport only the security update);
    - a lockfile regenerated with `pnpm update`;
+   - a PR merged with **Rebase and merge**: cherry-pick each commit it put on `main`, oldest first. In `git log --oneline origin/main` they end at the commit the loop reported, and their subjects carry no PR number;
    - a cherry-pick with conflicts resolved by hand; resolve `pnpm-lock.yaml` as in [Cherry-picking deterministically](#cherry-picking-deterministically);
    - a fix merged from a private fork (item 4).
 
@@ -288,15 +289,15 @@ List every upstream advisory fixed by a dependency update that has no Coop advis
   The run's tag list includes `latest` only if `x.y.z` is the highest stable release, and when it does, `x.y.z`, `x.y` and `latest` share one digest.
 
 - [ ] The release has a `<image>-x.y.z.cdx.json` SBOM asset for each image, as in [Vulnerability scanning](vulnerability-scanning.md#sboms).
-- [ ] The fix is inside each image that ships it at `x.y.z`, checked against the previous release `x.y.(z-1)` as a control, which should still show the old code or version. For a code fix, count the compiled files that still contain a string the fix removed (0 at `x.y.z`); for a dependency, read the installed version. Set `IMAGE` and `CODE` for the image: `coop-server` or `coop-worker` with `/app`, `coop-migrations` with `/app`, or `coop-client` with `/usr/share/nginx/html` (the client's dependencies are bundled, so check its version in the SBOM instead):
+- [ ] The fix is inside each image that ships it at `x.y.z`, checked against the previous release `x.y.(z-1)` as a control, which should still show the old code or version. For a code fix, count the files outside `node_modules` that still contain a string the fix removed (0 at `x.y.z`); for a dependency, read the installed version. Set `IMAGE` and `CODE` for the image: `coop-server`, `coop-worker` or `coop-migrations` with `/app`, or `coop-client` with `/usr/share/nginx/html` (the client's dependencies are bundled, so check their versions in the SBOM instead):
 
   ```bash
   IMAGE=coop-server CODE=/app
   ```
 
   ```bash
-  for version in "$NEXT" "$LAST"; do docker run --rm --entrypoint sh "ghcr.io/roostorg/$IMAGE:$version" -c "grep -rl '<removed string>' $CODE --include=*.js | grep -v node_modules | wc -l"; done
-  for version in "$NEXT" "$LAST"; do docker run --rm --entrypoint sh "ghcr.io/roostorg/$IMAGE:$version" -c 'find /app -path "*/node_modules/<package>/package.json" -exec grep -H "\"version\"" {} +'; done
+  for version in "$NEXT" "$LAST"; do docker run --rm --entrypoint sh "ghcr.io/roostorg/$IMAGE:$version" -c 'find "$1" -type f -not -path "*/node_modules/*" -exec grep -lF -- "$2" {} + | wc -l' _ "$CODE" '<removed string>'; done
+  for version in "$NEXT" "$LAST"; do docker run --rm --entrypoint sh "ghcr.io/roostorg/$IMAGE:$version" -c 'find "$1" -path "*/node_modules/<package>/package.json" -exec grep -H "\"version\"" {} +' _ "$CODE"; done
   ```
 
 - [ ] If a shipped dependency or base image was fixed, the new images no longer contain the vulnerable version, using the image scan or SBOM attached to the release where available.
