@@ -62,10 +62,10 @@ Run the commands below in one shell: later ones use the variables the first sets
      git diff "origin/release/$X_Y" origin/main -- pnpm-lock.yaml
      ```
 
-4. **Check the fixed Dependabot alerts.** Dependabot closes an alert when its fix merges, so it no longer shows as open. List the alerts fixed since the latest release and check that each was triaged:
+4. **Check the fixed Dependabot alerts.** Dependabot closes an alert when its fix merges, so it no longer shows as open. List the alerts fixed since the latest release, with their severity, package, alert page and advisory page, and check that each was triaged:
 
    ```bash
-   gh api --paginate "repos/roostorg/coop/dependabot/alerts?state=fixed&per_page=100" --jq ".[] | select(.fixed_at >= \"$SINCE\") | [.number, .security_advisory.ghsa_id, .dependency.package.name] | @tsv"
+   gh api --paginate "repos/roostorg/coop/dependabot/alerts?state=fixed&per_page=100" --jq ".[] | select(.fixed_at >= \"$SINCE\") | [.security_advisory.severity, .dependency.package.name, .html_url, \"https://github.com/advisories/\" + .security_advisory.ghsa_id] | @tsv"
    ```
 
 ## 1. Prepare the fix
