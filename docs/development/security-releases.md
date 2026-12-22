@@ -18,48 +18,49 @@ The steps run in this order: merge the fix into `main`, backport it to `release/
 
 ### Finding a release's security fixes
 
-Security fixes carry the `security-update` label: Dependabot PRs that fix a published advisory get it automatically, and authors or maintainers add it to manual fixes and to Docker image updates other than `node`, which the labeling workflow skips. Only fixes already merged to `main`, or merged from an advisory fork, are eligible for a security release; open PRs wait for the next release. To list the fixes merged to `main` since the latest minor version `x.y.0` was released:
+Security fixes carry the `security-update` label: Dependabot PRs that fix a published advisory get it automatically, and authors or maintainers add it to manual fixes and to Docker image updates other than `node`, which the labeling workflow skips. Only fixes already merged to `main`, or merged from an advisory fork, are eligible for a security release; open PRs wait for the next release.
 
-```bash
-LAST=$(gh release view --repo roostorg/coop --json tagName --jq .tagName)
-X_Y=${LAST%.*}
-SINCE=$(gh release view "$X_Y.0" --repo roostorg/coop --json publishedAt --jq .publishedAt)
-echo "Latest release: $LAST, branch: release/$X_Y, fixes since: $SINCE"
-gh pr list --repo roostorg/coop --state merged --base main --label security-update --search "merged:>=$SINCE" --limit 200 --json number,title,mergedAt
-```
+Run the commands below in one shell: later ones use the variables the first sets. Work through every item.
 
-`gh release view` without a tag returns the release marked **Latest**, which is the one being patched.
+1. **List the labeled fixes merged to `main` since the latest release.**
 
-If `release/x.y` does not exist yet (`git ls-remote --exit-code --heads origin "release/$X_Y"` exits with 2), nothing has been backported: skip the comparison below and create the branch in step 2. Otherwise, some of these fixes may already have shipped in an earlier patch release. Compare the fixes with what `release/x.y` already has, by the commits cherry-picked to it and by its lockfile:
+   ```bash
+   LAST=$(gh release view --repo roostorg/coop --json tagName --jq .tagName)
+   X_Y=${LAST%.*}
+   SINCE=$(gh release view "$LAST" --repo roostorg/coop --json publishedAt --jq .publishedAt)
+   echo "Latest release: $LAST, branch: release/$X_Y, fixes since: $SINCE"
+   gh pr list --repo roostorg/coop --state merged --base main --label security-update --search "merged:>=$SINCE" --limit 200
+   ```
 
-```bash
-git fetch origin
-git log "$X_Y.0..origin/release/$X_Y" --grep 'cherry picked from commit' --format='%h %s'
-gh pr list --repo roostorg/coop --state merged --base "release/$X_Y" --limit 200 --json number,title,body --jq '.[] | [.number, .title, .body] | @tsv'
-git diff "origin/release/$X_Y" origin/main -- pnpm-lock.yaml
-```
+   `gh release view` without a tag returns the release marked **Latest**, which is the one being patched: for `1.3.2`, it is `1.3.1`. Fixes merged before it were triaged for it, and any not backported then were left out on purpose.
 
-A squash-merged backport has no cherry-pick line; the PR list finds it, and its description names the source PR or commit.
+2. **Leave out fixes already backported.** Some of the fixes may already be on `release/x.y`, waiting for this release. Check that the branch exists:
 
-Manual fixes are labeled by hand, so also check the unlabeled PRs:
+   ```bash
+   git ls-remote --exit-code --heads origin "release/$X_Y" || echo "Release branch release/$X_Y doesn't exist"
+   ```
 
-```bash
-gh pr list --repo roostorg/coop --state merged --base main --search "merged:>=$SINCE -label:security-update" --limit 200 --json number,title
-```
+   - If it prints that the branch doesn't exist, nothing has been backported yet. Go on to item 3; you create the branch in step 2.
+   - Otherwise, compare the fixes with what `release/x.y` has gained since `$LAST`, by the commits cherry-picked to it, its merged PRs and its lockfile. A squash-merged backport has no cherry-pick line; the PR list finds it, and its description names the source PR or commit.
 
-For each dependency update, read the release notes or advisories of every package version it changes. To find which updates in a group ship in Coop, check what depends on each package:
+     ```bash
+     git fetch origin
+     git log "$LAST..origin/release/$X_Y" --grep 'cherry picked from commit' --format='%h %s'
+     gh pr list --repo roostorg/coop --state merged --base "release/$X_Y" --search "merged:>=$SINCE" --limit 200 --json number,title,body --jq '.[] | [.number, .title, .body] | @tsv'
+     git diff "origin/release/$X_Y" origin/main -- pnpm-lock.yaml
+     ```
 
-```bash
-pnpm why -r --prod <package>
-```
+3. **Check the unlabeled PRs.** Manual fixes are labeled by hand, so a fix can be missing its label:
 
-A package ships only through a workspace package in one of the four images or in `@roostorg/coop-types`; for example, `nodejs-instrumentation` is not built by `publish-docker.yaml`. A package reached only through dev dependencies does not ship.
+   ```bash
+   gh pr list --repo roostorg/coop --state merged --base main --search "merged:>=$SINCE -label:security-update" --limit 200 --json number,title
+   ```
 
-Dependabot closes an alert when its fix merges, so it no longer shows as open. List the alerts fixed since `x.y.0` and check that each was triaged:
+4. **Check the fixed Dependabot alerts.** Dependabot closes an alert when its fix merges, so it no longer shows as open. List the alerts fixed since the latest release and check that each was triaged:
 
-```bash
-gh api --paginate "repos/roostorg/coop/dependabot/alerts?state=fixed&per_page=100" --jq ".[] | select(.fixed_at >= \"$SINCE\") | [.number, .security_advisory.ghsa_id, .dependency.package.name] | @tsv"
-```
+   ```bash
+   gh api --paginate "repos/roostorg/coop/dependabot/alerts?state=fixed&per_page=100" --jq ".[] | select(.fixed_at >= \"$SINCE\") | [.number, .security_advisory.ghsa_id, .dependency.package.name] | @tsv"
+   ```
 
 ## 1. Prepare the fix
 
