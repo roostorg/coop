@@ -4,7 +4,7 @@ A security release is a release that ships a fix for a vulnerability in Coop or 
 
 We do not currently backport changes to or release patches for versions other than the latest.
 
-The scope tiers, response targets and [notification table](#security-announceroosttools) below come from [RFC: Security vulnerability discovery and response process](https://github.com/roostorg/community/issues/119). They are proposals, not commitments, until that RFC is accepted.
+The scope tiers, triage criteria, response targets, advisory criteria, hosted-vendor notice, [notification table](#security-announceroosttools) and [upgrade wording](#upgrade-wording) below come from [RFC: Security vulnerability discovery and response process](https://github.com/roostorg/community/issues/119). They are proposals, not commitments, until that RFC is accepted.
 
 | Tier                        | What's in it                                                                                                                             | Response                                              |
 | --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
@@ -17,7 +17,7 @@ The scope tiers, response targets and [notification table](#security-announceroo
 
 New repository advisories in triage or draft are posted to the private security Discord channel by `security-advisory-notify.yml`, which checks every 15 minutes. Dependency and image findings come from [Vulnerability scanning](vulnerability-scanning.md).
 
-- [ ] Every vulnerability going into the release has been triaged: the reported one, and every upstream advisory fixed by a dependency update in the release (see [Finding a release's security fixes](#finding-a-releases-security-fixes)), including Dependabot alerts that closed when their fix merged. For each, record which released versions ship it, whether it is reachable from Coop's code, whether it is exploitable in the documented default configuration, and whether it is [known exploited](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) or has a high EPSS score. Reproduce it against Coop where feasible.
+- [ ] Every vulnerability going into the release has been triaged privately: the reported one, and every upstream advisory fixed by a dependency update in the release (see [Finding a release's security fixes](#finding-a-releases-security-fixes)), including Dependabot alerts that closed when their fix merged. For each, record which released versions ship it, whether it is reachable from Coop's code, whether it is exploitable in the documented default configuration, and whether it is [known exploited](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) or has a high EPSS score. Reproduce it against Coop where feasible.
 - [ ] Each tier 1 vulnerability that is exploitable in Coop, in Coop's own code or in a dependency, has a draft [security advisory](https://github.com/roostorg/coop/security/advisories/new), scored for how Coop uses the affected code rather than copied from the upstream score. Upstream advisories that are not exploitable in Coop get no Coop advisory; the release notes list them under **Other security updates**, without saying whether they affect Coop.
 - [ ] You know which path in step 1 applies.
 
@@ -62,13 +62,13 @@ Manual fixes are labeled by hand, so also check the unlabeled PRs merged since t
 gh pr list --repo roostorg/coop --state merged --base main --search "merged:>=${LAST%%T*} -label:security-update" --limit 200 --json number,title
 ```
 
-For each dependency update, read the release notes or advisories of every package version it changes. To find which updates in a group ship in Coop, check what depends on each package:
+For each dependency update, read the release notes or advisories of every package version it changes. To find which updates in a group ship in Coop (tier 1), check what depends on each package:
 
 ```bash
 pnpm why -r --prod <package>
 ```
 
-A package ships only through a workspace package in one of the four images or in `@roostorg/coop-types`; for example, `nodejs-instrumentation` is not built by `publish-docker.yaml`. A package reached only through dev dependencies does not ship.
+A package ships only through a workspace package in one of the four images or in `@roostorg/coop-types`; for example, `nodejs-instrumentation` is not built by `publish-docker.yaml`. A package reached only through dev dependencies does not ship (tier 4).
 
 Dependabot closes an alert when its fix merges, so it no longer shows as open. List the alerts fixed since the last release and check that each was triaged:
 
@@ -248,7 +248,7 @@ For a release with no Coop advisory, replace everything above **Other security u
 > **This is a security release.** It updates dependencies to versions that fix published upstream advisories, listed below. <Upgrade wording>. For security announcements, we encourage adopters to subscribe to the [security-announce@roost.tools mailing list](https://groups.google.com/a/roost.tools/g/security-announce).
 ```
 
-List every upstream advisory fixed by a dependency update that has no Coop advisory under **Other security updates**, without saying whether it affects Coop: reachability stays private (see [Before you start](#before-you-start)). A backport resolved by hand can change behavior beyond the fix; list any such change under **Upgrade notes**. Leave out sections that do not apply. For upgrade wording, see [Upgrade wording](#upgrade-wording).
+List every upstream advisory fixed by a dependency update that has no Coop advisory under **Other security updates**, without saying whether it affects Coop: reachability stays private (see [Before you start](#before-you-start)). A backport resolved by hand can change behavior beyond the fix; list any such change under **Upgrade notes**. Leave out sections that do not apply. For `<Upgrade wording>`, see [Upgrade wording](#upgrade-wording).
 
 ## 5. Confirm artifacts published
 
@@ -261,7 +261,7 @@ List every upstream advisory fixed by a dependency update that has no Coop advis
   docker run --rm --entrypoint sh ghcr.io/roostorg/coop-server:x.y.z -c 'find /app -path "*/node_modules/<package>/package.json" -exec grep -H "\"version\"" {} +'
   ```
 
-- [ ] If a shipped dependency or base image was fixed, the new images no longer contain the vulnerable version, using the image scan or SBOM attached to the release where available.
+- [ ] If a tier 1 dependency or base image was fixed, the new images no longer contain the vulnerable version, using the image scan or SBOM attached to the release where available.
 - [ ] If `types/` or `migrator/` changed, the **Publish Packages** run on `main` succeeded and `pnpm view @roostorg/coop-types version` or `pnpm view @roostorg/db-migrator version` shows the new version.
 
 ## 6. Publish the advisory
@@ -366,5 +366,5 @@ On option B, the draft release for `main` keeps listing fixes that shipped in `x
 - [ ] Release `x.y.z` published from the agreed base
 - [ ] Images (and npm packages, if changed) confirmed published
 - [ ] Advisories published after the pre-publish checks
-- [ ] Hosted vendors notified
+- [ ] Hosted vendors notified, if any
 - [ ] security-announce posted, if required
