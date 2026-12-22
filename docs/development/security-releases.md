@@ -19,7 +19,6 @@ New repository advisories in triage or draft are posted to the private security 
 
 - [ ] Every vulnerability going into the release has been triaged privately: the reported one, and every upstream advisory fixed by a dependency update in the release (see [Finding a release's security fixes](#finding-a-releases-security-fixes)), including Dependabot alerts that closed when their fix merged. For each, record which released versions ship it, whether it is reachable from Coop's code, whether it is exploitable in the documented default configuration, and whether it is [known exploited](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) or has a high EPSS score. Reproduce it against Coop where feasible.
 - [ ] Each tier 1 vulnerability that is exploitable in Coop, in Coop's own code or in a dependency, has a draft [security advisory](https://github.com/roostorg/coop/security/advisories/new), scored for how Coop uses the affected code rather than copied from the upstream score. Upstream advisories that are not exploitable in Coop get no Coop advisory; the release notes list them under **Other security updates**, without saying whether they affect Coop.
-- [ ] You know which path in step 1 applies.
 
 Proposed response targets, from the "Proposed response targets" section of the [RFC](https://github.com/roostorg/community/issues/119). The weekly security patch release and weekly triage they refer to are also RFC proposals, not yet in place:
 
@@ -34,7 +33,7 @@ Proposed response targets, from the "Proposed response targets" section of the [
 
 Reachability and exploitability details stay in the draft advisory or the private triage queue until the fix is released. Never put them in a public issue, PR, commit message or release note.
 
-The steps run in this order: merge the fix into `main`, backport it to `release/x.y`, publish the release, publish the advisories, and announce.
+This page starts from fixes already merged to `main`; [Fixing a security vulnerability](security-fixes.md) covers getting them there. The steps run in this order: backport the fixes to `release/x.y`, publish the release, publish the advisories, and announce.
 
 ### Finding a release's security fixes
 
@@ -86,7 +85,7 @@ Run the commands below in one shell: later ones use the variables the first sets
    git ls-remote --exit-code --heads origin "release/$X_Y" || echo "Release branch release/$X_Y doesn't exist"
    ```
 
-   - If it prints that the branch doesn't exist, nothing has been backported yet. You create the branch in step 2.
+   - If it prints that the branch doesn't exist, nothing has been backported yet. You create the branch in step 1.
    - Otherwise, compare the candidates with what `release/x.y` has gained since `$LAST`, by the commits cherry-picked to it, its merged PRs and its lockfile. A squash-merged backport has no cherry-pick line; the PR list finds it, and its description names the source PR or commit.
 
      ```bash
@@ -96,52 +95,21 @@ Run the commands below in one shell: later ones use the variables the first sets
      git diff "origin/release/$X_Y" origin/main -- pnpm-lock.yaml
      ```
 
-## 1. Prepare the fix
-
-### Undisclosed vulnerability: private fork
-
-Use this path for a vulnerability in Coop's own code, or any issue not yet public.
-
-1. Create `release/x.y` if it does not exist (see step 2).
-2. In the draft advisory, select **Start a temporary private fork**. Fine-grained personal access tokens cannot reach the fork, even with it added to the token. Use a short-lived classic token with the `repo` and `workflow` scopes, and revoke it when the release is done.
-3. Bring the fork's `main` up to date. Its branches are a snapshot from when the fork was created, and **Sync fork** does not work on advisory forks, so push the upstream commit to it as a fast-forward, without force:
-
-   ```bash
-   git push https://github.com/roostorg/<fork>.git <upstream sha>:refs/heads/main
-   ```
-
-   Do the same for `release/x.y` if you open the second PR in step 4. The push is rejected without the `workflow` scope if the new commits change `.github/workflows/`.
-
-4. Clone the fork and open a PR against its `main` with the fix and a regression test. If the fix does not cherry-pick cleanly to `release/x.y`, you can have the resolved version reviewed privately as a second PR against the fork's `release/x.y`, kept in sync with the first. Only the `main` PR is merged from the advisory, so before merging, export the other with `git format-patch` for the backport below.
-5. GitHub Actions does not run in temporary private forks. Run the [CI checks](https://github.com/roostorg/coop/blob/main/AGENTS.md#ci) locally and record the results in the PR. The required checks stay at "Expected — Waiting for status to be reported", so merging needs a branch protection bypass.
-6. Before merging, update the fork's branches again as in step 3, rebase each PR onto its branch, and rerun the local CI checks. The fork checks mergeability against its own stale branch, so a PR it shows as mergeable can still conflict upstream. Force-pushing the rebase does not dismiss existing approvals, so ask for a new review.
-7. Copy anything you need from the fork PR, such as review comments and CI results, into the draft advisory. GitHub deletes the fork when the PR is merged.
-8. Once the PR is reviewed, select **Merge pull request** in the advisory. The fix is public from this point, so open the backport below straight away, and publish the release once it merges.
-9. The merge lands as one squashed commit titled "Merge commit from fork", with the PR's title only in the commit body, so `git log --oneline` does not show it as a security fix. Whoever merges it tells the release owner the commit SHA.
-
-Cherry-pick the "Merge commit from fork" commit to `release/x.y` with `git cherry-pick -x` in its own public backport PR, not bundled with other backports, resolving any conflicts as in the exported patch:
-
-- Title it `fix(<scope>): backport <sha> to release/x.y`, and say nothing about the vulnerability beyond its release note. The commit's own title, "Merge commit from fork", does not pass the PR title check.
-- Write its release note in the PR's `## Release notes` section, linking only the advisory (see step 3).
-
-### Public upstream CVE: normal PR
-
-Use this path when the vulnerability is already public, e.g. a CVE in a dependency or base image. Open a normal PR against `main` that bumps the dependency or pin, with a `fix` title (e.g. `fix(deps): update <package> to <x.y.z>`) and its release note in the PR description's `## Release notes` section, in the format from step 3. The PR can name the upstream CVE, but not Coop-specific reachability or exploitability details.
-
-If Dependabot has already opened the bump, use its PR, and add a `## Release notes` section to its description once it merges (see step 3). If its PR groups the security update with other updates, backport only the security update, in a separate PR to `release/x.y` that applies the same specifier and version as `main`.
-
-## 2. Backport to `release/x.y`
+## 1. Backport to `release/x.y`
 
 - Create the branch once per minor version, from its first release tag: `git switch -c release/x.y x.y.0`, then push it to `origin`. Only the ruleset's bypass actors can create it.
 - Fixes land on `main` first, then are cherry-picked to `release/x.y` with `git cherry-pick -x`, private-fork fixes included.
 - Clean `-x` cherry-picks of exact `main` commits were already reviewed on `main`, so they share one backport PR per release. Open a separate PR for each backport that does not map exactly to a `main` commit: one update split out of a Dependabot group, a lockfile regenerated with `pnpm update`, or a cherry-pick with conflicts resolved by hand.
 - If a security fix adds or bumps a dependency, the backport takes that change as part of the fix, even when the dependency change is not itself a security update. It uses the same specifier and version as `main`, counts among the packages being fixed in the lockfile steps below, and approving the fix approves it without a separate dependency approval. Check its license and known CVEs as usual, and list the change under **Upgrade notes** if deployers need to know about it.
 - A ruleset on `release/*` requires a PR for every change, lists rebase as the only merge method, requires the server, client, codegen, integration and E2E checks to pass, and blocks force pushes and branch deletion. Only its bypass actors can create or update the branch, so one of them merges each backport PR. Bypass actors can bypass every rule, including the merge method, so GitHub does not stop them from squashing.
-- Open each backport PR with `gh pr create --base release/x.y`; `gh` defaults to `main`. Fill in the PR template: name the PRs or commits it backports, and copy the lines of their `## Release notes` sections for the updates it backports into its own, including when the lockfile is regenerated. Add the section to a merged Dependabot PR first, as in step 3. An agent may fill in the template this way, without writing anything else; a person writes the release note of a private-fork backport and adds the section to a Dependabot PR. Label it `security-update`. Release Drafter runs only for PRs merged to `main`, so step 3 builds the release's notes from these sections.
+- Open each backport PR with `gh pr create --base release/x.y`; `gh` defaults to `main`. Fill in the PR template: name the PRs or commits it backports, and copy the lines of their `## Release notes` sections for the updates it backports into its own, including when the lockfile is regenerated. Add the section to a merged Dependabot PR first, as in step 2. An agent may fill in the template this way, without writing anything else; a person writes the release note of a private-fork backport and adds the section to a Dependabot PR. Label it `security-update`. Release Drafter runs only for PRs merged to `main`, so step 2 builds the release's notes from these sections.
+- A fix merged from a private fork lands on `main` as one commit titled "Merge commit from fork" (see [Fixing a security vulnerability](security-fixes.md#undisclosed-vulnerability-private-fork)). The fix is public from that merge, so cherry-pick it to `release/x.y` with `git cherry-pick -x` straight away, in its own public backport PR, not bundled with other backports, resolving any conflicts as in the patch exported from the fork, and publish the release once it merges.
+  - Title it `fix(<scope>): backport <sha> to release/x.y`, and say nothing about the vulnerability beyond its release note. The commit's own title, "Merge commit from fork", does not pass the PR title check.
+  - Write its release note in the PR's `## Release notes` section, linking only the advisory (see step 2).
 - Merge backport PRs with **Rebase and merge**, chosen by hand. Merge commits are disabled in this repository, and a squash merge uses the PR title with an empty body, which drops the `(cherry picked from commit …)` line that marks a commit as backported.
 - `release/x.y` keeps the `CHANGELOG.md` of its `x.y.0` tag. Its release notes go only in the GitHub release: don't add entries to its `CHANGELOG.md`, and don't forward-port any to `main`.
 - A release runs the workflow files at its tag, so fixes to the release workflows on `main`, such as `publish-docker.yaml`, must also be cherry-picked to `release/x.y` before tagging.
-- `@roostorg/coop-types` and `@roostorg/db-migrator` only publish from `main` (see step 5), so a fix in `types/` or `migrator/` reaches npm only through `main`. Publishing either package from `release/x.y` would move its npm `latest` backwards; the workflows do not support it, so ask a maintainer.
+- `@roostorg/coop-types` and `@roostorg/db-migrator` only publish from `main` (see step 4), so a fix in `types/` or `migrator/` reaches npm only through `main`. Publishing either package from `release/x.y` would move its npm `latest` backwards; the workflows do not support it, so ask a maintainer.
 
 ### Cherry-picking deterministically
 
@@ -160,7 +128,7 @@ pnpm update -r <package>... --lockfile-only --no-save
 
 `pnpm update <package>@<version>` fails for a transitive dependency, so run it without a version; it resolves the newest version that has cleared `minimumReleaseAge`, which can be newer than `main`'s. Confirm each package resolved to exactly `main`'s version. If it did not, add a temporary entry to `overrides` in `pnpm-workspace.yaml` pinning `main`'s version, run the update again, then remove the entry and confirm `pnpm install --frozen-lockfile` still passes. Then run steps 3 and 4 above, and end the commit message with `(cherry picked from commit <sha on main>)` by hand, as `git cherry-pick -x` would, so that [Finding a release's security fixes](#finding-a-releases-security-fixes) sees it as backported.
 
-## 3. Write the release notes
+## 2. Write the release notes
 
 Each fix's release note goes in its PR description's `## Release notes` section, one line per fix, in the formats from [`AGENTS.md`](https://github.com/roostorg/coop/blob/main/AGENTS.md#release-notes). Release Drafter collects these into the draft release for `main` and adds the PR and author links:
 
@@ -173,8 +141,8 @@ Each fix's release note goes in its PR description's `## Release notes` section,
 
 The release itself gets notes written from the [release notes template](#release-notes-template), using these entries as source material:
 
-- There is no draft release for `release/x.y`. Write the notes in a file for step 4 from the `## Release notes` sections of the backport PRs merged to `release/x.y` since the previous release `x.y.(z-1)`, linking each entry to its `main` PR, except private-fork fixes (below).
-- Release Drafter only collects PRs with a `## Release notes` section, and Dependabot PRs have none. Add one to the merged Dependabot PR's description in the format above, so that its backport PR can copy it (step 2); Release Drafter's autolabeler adds `has-release-notes` and Release Drafter adds the entry to the draft release for `main`.
+- There is no draft release for `release/x.y`. Write the notes in a file for step 3 from the `## Release notes` sections of the backport PRs merged to `release/x.y` since the previous release `x.y.(z-1)`, linking each entry to its `main` PR, except private-fork fixes (below).
+- Release Drafter only collects PRs with a `## Release notes` section, and Dependabot PRs have none. Add one to the merged Dependabot PR's description in the format above, so that its backport PR can copy it (step 1); Release Drafter's autolabeler adds `has-release-notes` and Release Drafter adds the entry to the draft release for `main`.
 - A fix from a private fork has no PR in this repository, so its entry is written by hand and links only the advisory:
 
 ```markdown
@@ -183,7 +151,7 @@ The release itself gets notes written from the [release notes template](#release
 
 If the fix touches `types/` or `migrator/`, bump `version` in `types/package.json` or `migrator/package.json` in the same PR; npm publishing is skipped when the version already exists.
 
-## 4. Tag and publish the release
+## 3. Tag and publish the release
 
 First check that `release/x.y` holds exactly the reviewed backports, whatever merge method was used: its tree must match the reviewed PR heads merged together. For two PRs, compare these; for a single PR, use `git rev-parse <pr head>^{tree}` instead of `git merge-tree`:
 
@@ -219,7 +187,7 @@ Publishing the release triggers the following at once, so the notes must be fina
 - `.github/workflows/mdbook.yml` on the tag push, which adds the docs snapshot for the release.
 - `.github/workflows/discord-bot.yml` on the `release` event, which announces the release on Discord.
 
-`@roostorg/coop-types` and `@roostorg/db-migrator` are not published by a release; they publish only from pushes to `main` that change `types/` or `migrator/` (see step 5).
+`@roostorg/coop-types` and `@roostorg/db-migrator` are not published by a release; they publish only from pushes to `main` that change `types/` or `migrator/` (see step 4).
 
 ### Release notes template
 
@@ -253,7 +221,7 @@ For a release with no Coop advisory, replace everything above **Other security u
 
 List every upstream advisory fixed by a dependency update that has no Coop advisory under **Other security updates**, without saying whether it affects Coop: reachability stays private (see [Before you start](#before-you-start)). A backport resolved by hand can change behavior beyond the fix; list any such change under **Upgrade notes**. Leave out sections that do not apply, and the thanks line for an advisory with no reporter. For `<Upgrade wording>`, see [Upgrade wording](#upgrade-wording).
 
-## 5. Confirm artifacts published
+## 4. Confirm artifacts published
 
 - [ ] The **Publish Docker Images** run for the tag succeeded. If it failed and rerunning it doesn't help, run the workflow from **Actions** on the tag `x.y.z` with `version` set to `x.y.z`, which publishes the same image tags but attaches no SBOMs to the release. Check that `ghcr.io/roostorg/coop-server:x.y.z`, `coop-worker:x.y.z`, `coop-client:x.y.z` and `coop-migrations:x.y.z` exist, e.g. `docker buildx imagetools inspect ghcr.io/roostorg/coop-server:x.y.z`. The run's tag list includes `latest` only if `x.y.z` is the highest stable release, and when it does, `x.y.z`, `x.y` and `latest` share one digest.
 - [ ] The release has a `<image>-x.y.z.cdx.json` SBOM asset for each image, as in [Vulnerability scanning](vulnerability-scanning.md#sboms).
@@ -267,14 +235,14 @@ List every upstream advisory fixed by a dependency update that has no Coop advis
 - [ ] If a tier 1 dependency or base image was fixed, the new images no longer contain the vulnerable version, using the image scan or SBOM attached to the release where available.
 - [ ] If `types/` or `migrator/` changed, the **Publish Packages** run on `main` succeeded and `pnpm view @roostorg/coop-types version` or `pnpm view @roostorg/db-migrator version` shows the new version.
 
-## 6. Publish the advisory
+## 5. Publish the advisory
 
 Publish each Coop advisory after the release, so that its patched version exists. Tier 1 vulnerabilities that are not exploitable get only a release note, not an advisory.
 
 ### Advisory template
 
 - **Title:** `<Impact> via <vector>`, with the upstream package in parentheses for a dependency, e.g. `Denial of service via malformed request bodies (<package>)`.
-- **Affected product:** ecosystem left empty, package `@roostorg/coop`, affected versions `< x.y.z` (narrower if older versions are not affected), patched versions `x.y.z`. Set these and the severity in the draft before step 4; a draft can be saved with them blank.
+- **Affected product:** ecosystem left empty, package `@roostorg/coop`, affected versions `< x.y.z` (narrower if older versions are not affected), patched versions `x.y.z`. Set these and the severity in the draft before step 3; a draft can be saved with them blank.
 - **Severity:** CVSS scored for how Coop uses the affected code.
 - **Description**: don't describe related components the release does not fix; if one needs its own fix, give it its own advisory. Use these sections:
   - `### Summary`: one or two sentences.
@@ -300,7 +268,7 @@ Publish each Coop advisory after the release, so that its patched version exists
 - [ ] Then, for a vulnerability in Coop's own code, a CVE is requested from the draft (see [CVEs](#cves)).
 - [ ] The release notes link the advisory.
 
-## 7. Notify
+## 6. Notify
 
 ### security-announce@roost.tools
 
@@ -356,14 +324,14 @@ Release notes: https://github.com/roostorg/coop/releases/tag/x.y.z
 
 One bullet per advisory or update. Use the first form for a tier 2 pin and the second for a tier 3 minimum. A release with both advisories and tier 2 or 3 updates sends one email: the advisory email, with the intro line, bullets and action line of the no-advisory email added after the advisory list. Keep each email to these lines: no workarounds or impact details, and no remediation beyond the action line.
 
-## 8. Check the draft release for `main`
+## 7. Check the draft release for `main`
 
 Release Drafter regenerates the draft release for `main` whenever a PR to `main` is merged or a merged PR's description is edited, listing PRs labelled `security-update` under **Security**. It considers only drafts and releases that target `main` (`filter-by-commitish`), so the draft keeps listing fixes that shipped in `x.y.z`. Because it regenerates, it also restores entries removed by hand. Remove them when publishing the next release from `main`.
 
 ## Checklist
 
 - [ ] Every vulnerability in the release triaged privately; exploitable tier 1 ones have draft advisories
-- [ ] Fix merged (private fork or normal PR), with a regression test where possible; cherry-picks leave the lockfile unchanged under `pnpm install`
+- [ ] Fixes backported to `release/x.y`; cherry-picks leave the lockfile unchanged under `pnpm install`
 - [ ] Release notes written, in each fix PR and for the release
 - [ ] Release `x.y.z` published from `release/x.y`
 - [ ] Images (and npm packages, if changed) confirmed published
