@@ -85,6 +85,8 @@ Then work through every item:
 
 Every fix lands on `main` first and reaches `release/x.y` as a cherry-pick with `git cherry-pick -x`, through a PR. Run these from a clone with `origin` up to date (`git fetch origin`).
 
+The [Security backports](security-backports.md) workflow does items 2 and 5 for `security-update` PRs merged to `main`: it keeps one running draft backport PR per release with every clean cherry-pick, and opens a separate draft PR for a fix that changes several direct dependencies. It copies each source PR's `## Release notes` section, credited to that PR and its author; add the section to a merged Dependabot PR first, as in step 2, and rerun the workflow. In that separate PR, keep only the security update (item 3) before marking it ready. Do items 2 and 5 by hand for a fix it reports it can't backport, a rebase-merged PR with several commits (it cherry-picks only the last commit), a private-fork fix, and a fix without the `security-update` label, such as a release-workflow fix.
+
 1. **Create the release branch, if it doesn't exist.** Create it once per minor version, from its first release tag. Only the ruleset's bypass actors can push it:
 
    ```bash
@@ -141,9 +143,15 @@ Every fix lands on `main` first and reaches `release/x.y` as a cherry-pick with 
    gh pr create --base "release/$X_Y"
    ```
 
-   Fill in the PR template: name the PRs or commits it backports, and copy the lines of their `## Release notes` sections for the updates it backports into its own, including when the lockfile is regenerated. Add the section to a merged Dependabot PR first, as in step 2. Label it `security-update`. Release Drafter runs only for PRs merged to `main`, so step 2 builds the release's notes from these sections.
+   Fill in the PR template: name the PRs or commits it backports, and copy the lines of their `## Release notes` sections for the updates it backports into its own, including when the lockfile is regenerated. Add the section to a merged Dependabot PR first, as in step 2. Label it `security-update`, and `has-release-notes` if its section has notes.
 
-6. **Merge each backport PR with Rebase and merge, chosen by hand.** Merge commits are disabled in this repository, and a squash merge uses the PR title with an empty body, which drops the `(cherry picked from commit …)` line that marks a commit as backported. Only the ruleset's bypass actors can merge, and GitHub doesn't stop them from squashing.
+   A hand backport of a `security-update` PR gets its own PR, never item 2's shared one. Push it as `backport/<n>-to-release/x.y`, so that the workflow recognizes it, and open the PR straight away; if a run opens the PR for the pushed branch first, edit that one. End its section with the `original-credit` line from the workflow's comment on the source PR, or write one in this form, with `[@<app>[bot]](https://github.com/apps/<app>)` in place of `[@<author>](https://github.com/<author>)` for a bot author such as Dependabot:
+
+   ```markdown
+   <!-- original-credit: [#<n>](https://github.com/roostorg/coop/pull/<n>) by [@<author>](https://github.com/<author>) -->
+   ```
+
+6. **Merge each backport PR with Rebase and merge, chosen by hand.** The workflow keeps adding fixes to its PR while it is open, so check its list again right before merging. Merge commits are disabled in this repository, and a squash merge uses the PR title with an empty body, which drops the `(cherry picked from commit …)` line that marks a commit as backported. Only the ruleset's bypass actors can merge, and GitHub doesn't stop them from squashing.
 
 About `release/x.y`:
 
@@ -181,7 +189,7 @@ Each fix's release note goes in its PR description's `## Release notes` section,
 
 The release itself gets notes written from the [release notes template](#release-notes-template), using these entries as source material:
 
-- There is no draft release for `release/x.y`. Write the notes in a file for step 3 from the `## Release notes` sections of the backport PRs merged to `release/x.y` since the previous release `x.y.(z-1)`, linking each entry to its `main` PR, except private-fork fixes (below).
+- The [Security backports](security-backports.md) workflow keeps a draft release for `x.y.z` targeting `release/x.y`. Release Drafter builds it from the `## Release notes` sections of the backport PRs merged to `release/x.y` since `x.y.(z-1)`, crediting each entry to its `main` PR and author, or to the backport PR for a private-fork fix, and regenerates it on every run. Copy its text into the notes file for step 3, which publishes this draft with the file's text; edits to the draft itself are lost when it is regenerated.
 - Release Drafter only collects PRs with a `## Release notes` section, and Dependabot PRs have none. Add one to the merged Dependabot PR's description in the format above, so that its backport PR can copy it (step 1); Release Drafter's autolabeler adds `has-release-notes` and Release Drafter adds the entry to the draft release for `main`.
 - A fix from a private fork has no PR in this repository, so its entry is written by hand and links only the advisory:
 
@@ -212,21 +220,21 @@ echo "reviewed PRs: $(git rev-parse "$REVIEWED^{tree}")"
 echo "release/$X_Y: $(git rev-parse "origin/release/$X_Y^{tree}")"
 ```
 
-Then check that no other draft release uses the tag or title `x.y.z`; the draft release for `main` may name the next patch version:
+Then check that no draft release other than the workflow's draft for `release/x.y` uses the tag or title `x.y.z`; the draft release for `main` may name the next patch version:
 
 ```bash
 gh release list --repo roostorg/coop --json tagName,name,isDraft
 ```
 
-If the draft for `main` holds `x.y.z`, rename it immediately before publishing, and run `gh release list` again just before you publish: each PR merged to `main` reruns Release Drafter, which sets the name back. Because Release Drafter for `main` ignores releases that target `release/x.y`, the draft for `main` can keep naming `x.y.z` after you publish it; set its version when publishing it, as in [Creating a release](releases.md#creating-a-release). Then create the release from the branch; the web UI's target defaults to `main`:
+If the draft for `main` holds `x.y.z`, rename it immediately before publishing, and run `gh release list` again just before you publish: each PR merged to `main` reruns Release Drafter, which sets the name back. Because Release Drafter for `main` ignores releases that target `release/x.y`, the draft for `main` can keep naming `x.y.z` after you publish it; set its version when publishing it, as in [Creating a release](releases.md#creating-a-release). Then publish the workflow's draft with the notes file in one command, so that a workflow run can't replace the notes in between; the web UI's target defaults to `main`:
 
 ```bash
-gh release create "$NEXT" --target "release/$X_Y" --title "Coop $NEXT" --notes-file notes.md
+gh release edit "$NEXT" --repo roostorg/coop --draft=false --target "release/$X_Y" --title "Coop $NEXT" --notes-file notes.md
 ```
 
 `--notes-file` publishes only the file's text, so check that it ends with the **Full Changelog** compare link from the template.
 
-If `gh release create` fails, for example with HTTP 500, check that it created neither a release nor a tag before retrying; otherwise a retry can leave a duplicate release or an orphaned tag:
+If `gh release edit` fails, for example with HTTP 500, check whether it published the release and created the tag before retrying:
 
 ```bash
 gh release list --repo roostorg/coop --limit 3 --json tagName,isDraft
