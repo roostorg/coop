@@ -6,7 +6,7 @@ How to fix a vulnerability on `main` before it is released. Releasing the fix is
 
 Use this path for a vulnerability in Coop's own code, or any issue not yet public.
 
-1. If you will open the second PR in item 4, create `release/x.y` first if it does not exist (see [Backport to `release/x.y`](security-releases.md#1-backport-to-releasexy)), so the fork includes it.
+1. Create `release/x.y` if it does not exist (see [Backport to `release/x.y`](security-releases.md#1-backport-to-releasexy)), so the fork's snapshot includes it for the optional second PR in item 4.
 2. In the draft advisory, select **Start a temporary private fork**. Fine-grained personal access tokens cannot reach the fork, even with it added to the token. Use a short-lived classic token with the `repo` and `workflow` scopes, and revoke it once the PR is merged.
 3. Bring the fork's `main` up to date. Its branches are a snapshot from when the fork was created, and **Sync fork** does not work on advisory forks, so push the upstream commit to it as a fast-forward, without force:
 
