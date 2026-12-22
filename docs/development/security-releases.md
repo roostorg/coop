@@ -77,18 +77,52 @@ Run the commands below in one shell: later ones use the variables the first sets
 
 ## 1. Backport to `release/x.y`
 
-- Create the branch once per minor version, from its first release tag: `git switch -c release/x.y x.y.0`, then push it to `origin`. Only the ruleset's bypass actors can create it.
-- Fixes land on `main` first, then are cherry-picked to `release/x.y` with `git cherry-pick -x`, private-fork fixes included.
-- Clean `-x` cherry-picks of exact `main` commits were already reviewed on `main`, so they share one backport PR per release. Open a separate PR for each backport that does not map exactly to a `main` commit: one update split out of a Dependabot group (backport only the security update), a lockfile regenerated with `pnpm update`, or a cherry-pick with conflicts resolved by hand.
-- If a security fix adds or bumps a dependency, the backport takes that change with the fix. It uses the same specifier and version as `main`, and counts among the packages being fixed in the lockfile steps below. Check its license and known CVEs as usual, and list the change under **Upgrade notes** if deployers need to know about it.
-- A ruleset on `release/*` requires a PR for every change, lists rebase as the only merge method, requires the server, client, codegen, integration and E2E checks to pass, and blocks force pushes and branch deletion. Only its bypass actors can create or update the branch, so one of them merges each backport PR. Bypass actors can bypass every rule, including the merge method, so GitHub does not stop them from squashing.
-- Open each backport PR with `gh pr create --base release/x.y`; `gh` defaults to `main`. Fill in the PR template: name the PRs or commits it backports, and copy the lines of their `## Release notes` sections for the updates it backports into its own, including when the lockfile is regenerated. Add the section to a merged Dependabot PR first, as in step 2. Label it `security-update`. Release Drafter runs only for PRs merged to `main`, so step 2 builds the release's notes from these sections.
-- A fix merged from a private fork lands on `main` as one commit titled "Merge commit from fork". The fix is public from that merge, so cherry-pick it to `release/x.y` with `git cherry-pick -x` straight away, in its own public backport PR, not bundled with other backports, resolving any conflicts as in a version reviewed privately in the fork, if there is one, and publish the release once it merges.
-  - Title it `fix(<scope>): backport <sha> to release/x.y`, and say nothing about the vulnerability beyond its release note. The commit's own title, "Merge commit from fork", does not pass the PR title check.
-  - Write its release note in the PR's `## Release notes` section, linking only the advisory (see step 2).
-- Merge backport PRs with **Rebase and merge**, chosen by hand. Merge commits are disabled in this repository, and a squash merge uses the PR title with an empty body, which drops the `(cherry picked from commit …)` line that marks a commit as backported.
-- `release/x.y` keeps the `CHANGELOG.md` of its `x.y.0` tag. Its release notes go only in the GitHub release: don't add entries to its `CHANGELOG.md`, and don't forward-port any to `main`.
-- A release runs the workflow files at its tag, so fixes to the release workflows on `main`, such as `publish-docker.yaml`, must also be cherry-picked to `release/x.y` before tagging.
+Every fix lands on `main` first and reaches `release/x.y` as a cherry-pick with `git cherry-pick -x`, through a PR. Run these from a clone with `origin` up to date (`git fetch origin`).
+
+1. **Create the release branch, if it doesn't exist.** Create it once per minor version, from its first release tag. Only the ruleset's bypass actors can push it:
+
+   ```bash
+   git switch -c release/x.y x.y.0
+   git push origin release/x.y
+   ```
+
+2. **Cherry-pick the fixes that apply cleanly.** Clean cherry-picks of exact `main` commits were already reviewed on `main`, so they share one backport PR per release:
+
+   ```bash
+   git switch -c backport-x.y.z origin/release/x.y
+   git cherry-pick -x <sha on main>...
+   ```
+
+   - If a fix adds or bumps a dependency, the backport takes that change with it, with the same specifier and version as `main`. Check its license and known CVEs as usual, and list the change under **Upgrade notes** if deployers need to know about it.
+   - A release runs the workflow files at its tag, so also cherry-pick any fixes to the release workflows on `main`, such as `publish-docker.yaml`.
+   - If `pnpm-lock.yaml` conflicts, resolve it as in [Cherry-picking deterministically](#cherry-picking-deterministically).
+
+3. **Give each other backport its own PR.** A backport that doesn't map exactly to a `main` commit gets reviewed on its own:
+
+   - one update split out of a Dependabot group (backport only the security update);
+   - a lockfile regenerated with `pnpm update`;
+   - a cherry-pick with conflicts resolved by hand;
+   - a fix merged from a private fork (item 4).
+
+4. **Backport a private-fork fix straight away.** It lands on `main` as one commit titled "Merge commit from fork", and the fix is public from that merge. Cherry-pick it in its own public backport PR, not bundled with other backports, resolving any conflicts as in a version reviewed privately in the fork, if there is one. Publish the release once it merges.
+
+   - Title it `fix(<scope>): backport <sha> to release/x.y`: the commit's own title doesn't pass the PR title check. Say nothing about the vulnerability beyond its release note.
+   - Write its release note in the PR's `## Release notes` section, linking only the advisory (see step 2).
+
+5. **Open each backport PR against `release/x.y`.** `gh` defaults to `main`, so set the base:
+
+   ```bash
+   gh pr create --base release/x.y
+   ```
+
+   Fill in the PR template: name the PRs or commits it backports, and copy the lines of their `## Release notes` sections for the updates it backports into its own, including when the lockfile is regenerated. Add the section to a merged Dependabot PR first, as in step 2. Label it `security-update`. Release Drafter runs only for PRs merged to `main`, so step 2 builds the release's notes from these sections.
+
+6. **Merge each backport PR with Rebase and merge, chosen by hand.** Merge commits are disabled in this repository, and a squash merge uses the PR title with an empty body, which drops the `(cherry picked from commit …)` line that marks a commit as backported. Only the ruleset's bypass actors can merge, and GitHub doesn't stop them from squashing.
+
+About `release/x.y`:
+
+- A ruleset on `release/*` requires a PR for every change, lists rebase as the only merge method, requires the server, client, codegen, integration and E2E checks to pass, and blocks force pushes and branch deletion. Only its bypass actors can create or update the branch, and they can bypass every rule, including the merge method.
+- It keeps the `CHANGELOG.md` of its `x.y.0` tag. Its release notes go only in the GitHub release: don't add entries to its `CHANGELOG.md`, and don't forward-port any to `main`.
 - `@roostorg/coop-types` and `@roostorg/db-migrator` only publish from `main` (see step 4), so a fix in `types/` or `migrator/` reaches npm only through `main`. Publishing either package from `release/x.y` would move its npm `latest` backwards; the workflows do not support it, so ask a maintainer.
 
 ### Cherry-picking deterministically
