@@ -29,6 +29,9 @@ import { fileURLToPath } from 'node:url';
 export const LABEL = 'security-update';
 export const DECLINE_LABEL = 'no-backport';
 export const failureMarker = (branch) => `<!-- security-backport ${branch} -->`;
+// The most PRs one `gh pr list` returns; a run that reaches it fails instead
+// of leaving fixes out of the plan.
+const PR_LIMIT = 200;
 const STABLE_TAG = /^(\d+)\.(\d+)\.(\d+)$/;
 
 export function latestStableTag(tags) {
@@ -202,8 +205,8 @@ export function releaseNotesSection(body) {
 // carries it in an `original-credit` comment, which release-drafter.yml puts
 // in place of the backport PR's own credit.
 export function originalCredit({ number, url, author }) {
-  if (author?.is_bot) {
-    const app = author.login.replace(/^app\//, '');
+  if (author?.is_bot || author?.login?.endsWith('[bot]')) {
+    const app = author.login.replace(/^app\//, '').replace(/\[bot\]$/, '');
     return `[#${number}](${url}) by [@${app}[bot]](https://github.com/apps/${app})`;
   }
   const login = author?.login ?? 'ghost';
@@ -373,10 +376,18 @@ function prepare({ prFilter, retry }) {
     '--search',
     `merged:>=${since}`,
     '--limit',
-    '200',
+    String(PR_LIMIT),
     '--json',
     'number,title,body,url,mergeCommit,mergedAt,author,labels',
   ]).sort((a, b) => a.mergedAt.localeCompare(b.mergedAt));
+  if (prs.length >= PR_LIMIT) {
+    console.log(
+      `::error::${prs.length} or more \`${LABEL}\` PRs were merged since ${since}, more than one run lists; backport them by hand or raise PR_LIMIT`,
+    );
+    process.exitCode = 1;
+    writePlan();
+    return;
+  }
 
   const combined = openCombined({ repo, target, base, prs });
   plan.combined = combined.state;
@@ -497,7 +508,16 @@ function failureReported(repo, pr, target) {
     '--paginate',
     '--slurp',
   ]).flat();
-  return comments.some((c) => c.body.includes(failureMarker(target.branch)));
+  return hasFailureComment(comments, target.branch);
+}
+
+// Whether `comments` (the REST issue comments of a PR) include the workflow's
+// failure comment for `branch`. Only a bot's comment counts, so pasting the
+// marker can't make runs skip a fix.
+export function hasFailureComment(comments, branch) {
+  return comments.some(
+    (c) => c.user?.type === 'Bot' && c.body.includes(failureMarker(branch)),
+  );
 }
 
 // The source commits that `log` (git log --format=%H%x00%B%x01) cherry-picked

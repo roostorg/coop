@@ -22,6 +22,8 @@ import {
   createBranchMessage,
   directDependencyChanges,
   failureComment,
+  failureMarker,
+  hasFailureComment,
   latestStableTag,
   lockfileDelta,
   lockfilePackages,
@@ -189,6 +191,14 @@ test('originalCredit links the source PR and its author', () => {
     `[#5](${url}) by [@dependabot[bot]](https://github.com/apps/dependabot)`,
   );
   assert.equal(
+    originalCredit({
+      number: 5,
+      url,
+      author: { login: 'dependabot[bot]', is_bot: true },
+    }),
+    `[#5](${url}) by [@dependabot[bot]](https://github.com/apps/dependabot)`,
+  );
+  assert.equal(
     originalCredit({ number: 5, url, author: null }),
     `[#5](${url}) by [@ghost](https://github.com/ghost)`,
   );
@@ -303,6 +313,15 @@ test('release-drafter.yml ignores credit comments not in originalCredit form', (
     '- Fix D\n<!-- original-credit: by [@someone](https://example.com) --> ([#30](https://github.com/roostorg/coop/pull/30) by [@dave](https://github.com/dave))';
   assert.equal(line.replace(credit, ' ($1)'), line);
   assert.equal('Fix <!-- a --> x'.replace(stripComments, ''), 'Fix  x');
+  // A malformed credit comment is stripped like any other, so it can't reach
+  // the release notes.
+  assert.equal(
+    '- Fix D\n<!-- original-credit: by [@someone](https://example.com) -->'.replace(
+      stripComments,
+      '',
+    ),
+    '- Fix D\n',
+  );
 });
 
 test('failureComment gives the credit line for a manual backport', () => {
@@ -638,4 +657,20 @@ test('the combined backport PR is built, extended, rebuilt and closed', () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('hasFailureComment counts only a bot comment with the marker', () => {
+  const body = `Backport failed.\n${failureMarker('release/1.3')}`;
+  assert.equal(
+    hasFailureComment([{ user: { type: 'Bot' }, body }], 'release/1.3'),
+    true,
+  );
+  assert.equal(
+    hasFailureComment([{ user: { type: 'User' }, body }], 'release/1.3'),
+    false,
+  );
+  assert.equal(
+    hasFailureComment([{ user: { type: 'Bot' }, body }], 'release/1.4'),
+    false,
+  );
 });

@@ -20,7 +20,7 @@ The **Security backports** workflow (`.github/workflows/security-backport.yml`) 
 
 It runs when a PR to `main` is merged or labelled or unlabelled `security-update` or `no-backport`, when a PR to `release/**` is merged, when a release is published, daily, and on demand. Every run checks all `security-update` PRs merged since `release/x.y` diverged from `main`. A run skips a PR that is already on `release/x.y`, that has its own backport PR (open, merged or closed), that is labelled `no-backport`, or whose backport already failed.
 
-When `release/x.y` moves, e.g. after a manual backport is merged, or a PR in the backport PR is labelled `no-backport` or loses its `security-update` label, the workflow rebuilds the branch from `release/x.y` and force-pushes it with a lease. It never force-pushes another branch. If the branch has commits the workflow didn't add, the run fails instead of dropping them: remove them, or merge or close the PR. A rebuild that leaves nothing in the PR closes it.
+The workflow rebuilds the branch from `release/x.y` and force-pushes it with a lease when a PR in the backport PR is labelled `no-backport` or loses its `security-update` label, and on its first run after `release/x.y` moves, e.g. after a manual backport is merged; run it by hand to rebuild straight away. It never force-pushes another branch. If the branch has commits the workflow didn't add, the run fails instead of dropping them: remove them, or merge or close the PR. A rebuild that leaves nothing in the PR closes it.
 
 To decline a backport, label its source PR `no-backport`; for a fix in its own backport PR, close that PR without merging. The workflow won't backport it again.
 
