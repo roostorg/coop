@@ -104,20 +104,23 @@ The [Security backports](security-backports.md) workflow does items 2 and 5 for 
    To leave a PR out, such as one that [Finding a release's security fixes](#finding-a-releases-security-fixes) showed was backported by a squash merge, set `PRS` again without it, e.g. `PRS="1694 1737"`. Then cherry-pick them onto a new branch:
 
    ```bash
-   git switch -c "backport-$NEXT" "origin/release/$X_Y"
-   SKIPPED=""
-   for pr in $PRS; do
-     sha=$(gh pr view "$pr" --repo roostorg/coop --json mergeCommit --jq .mergeCommit.oid)
-     if git log "origin/release/$X_Y" --grep "cherry picked from commit $sha" --format=%h | grep -q .; then
-       echo "#$pr is already backported"
-       continue
-     fi
-     git cherry-pick -x "$sha" || { git cherry-pick --abort; SKIPPED="$SKIPPED $pr"; }
-   done
-   echo "Backport these in their own PRs:$SKIPPED"
+   if git switch -c "backport-$NEXT" "origin/release/$X_Y"; then
+     SKIPPED=""
+     for pr in $PRS; do
+       sha=$(gh pr view "$pr" --repo roostorg/coop --json mergeCommit --jq .mergeCommit.oid)
+       if git log "origin/release/$X_Y" --grep "cherry picked from commit $sha" --format=%h | grep -q .; then
+         echo "#$pr is already backported"
+         continue
+       fi
+       git cherry-pick -x "$sha" >/dev/null 2>&1 && echo "#$pr cherry-picked" || { git cherry-pick --abort; SKIPPED="$SKIPPED $pr"; }
+     done
+     echo "Backport these in their own PRs:$SKIPPED"
+   fi
    ```
 
-   The loop skips PRs already cherry-picked to `release/x.y`. A cherry-pick that conflicts is undone and listed at the end, for its own PR (item 3). `gh pr view` gives the commit that a PR's squash merge put on `main`; a PR merged with **Rebase and merge** put each of its commits on `main`, and `gh pr view` gives only the last one, so backport it by hand.
+   The loop runs only if the branch is new: if `backport-$NEXT` exists from an earlier run, delete it (`git branch -D "backport-$NEXT"`) or rename it first. It skips PRs already cherry-picked to `release/x.y`. A cherry-pick that conflicts is undone and listed at the end, for its own PR (item 3).
+
+   Expect conflicts: `main` has moved on since `x.y.0`, and a fix often edits lines that changes not being backported also touched. For example, a Docker image digest bump on top of an earlier, non-security bump of the same image; a lockfile whose neighbouring entries differ; or a runtime upgrade to a new major version, such as Node 24 to 26, where the branch needs the latest patch of its own major version instead. `gh pr view` gives the commit that a PR's squash merge put on `main`; a PR merged with **Rebase and merge** put each of its commits on `main`, and `gh pr view` gives only the last one, so backport it by hand.
 
    - If a fix adds or bumps a dependency, the backport takes that change with it, with the same specifier and version as `main`. Check its license and known CVEs as usual, and list the change under **Upgrade notes** if deployers need to know about it.
    - A release runs the workflow files at its tag, so also cherry-pick any fixes to the release workflows on `main`, such as `publish-docker.yaml`.
