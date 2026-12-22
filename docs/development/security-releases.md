@@ -86,22 +86,31 @@ Every fix lands on `main` first and reaches `release/x.y` as a cherry-pick with 
    git push origin release/x.y
    ```
 
-2. **Cherry-pick the fixes that apply cleanly.** Clean cherry-picks of exact `main` commits were already reviewed on `main`, so they share one backport PR per release:
+2. **Cherry-pick the fixes that apply cleanly.** Clean cherry-picks of the commits that the candidate PRs' merges put on `main` were already reviewed there, so they share one backport PR per release. Print the candidates' numbers, oldest merge first, and leave out any already backported (see [Finding a release's security fixes](#finding-a-releases-security-fixes)):
+
+   ```bash
+   gh pr list --repo roostorg/coop --state merged --base main --label security-update --search "merged:>=$SINCE" --limit 200 --json number,mergedAt --jq 'sort_by(.mergedAt) | map(.number) | join(" ")'
+   ```
+
+   Then cherry-pick them onto a new branch:
 
    ```bash
    git switch -c backport-x.y.z origin/release/x.y
-   git cherry-pick -x <sha on main>...
+   for pr in <PR numbers, oldest first>; do
+     git cherry-pick -x "$(gh pr view "$pr" --repo roostorg/coop --json mergeCommit --jq .mergeCommit.oid)" || break
+   done
    ```
+
+   `gh pr view` gives the commit that the PR's squash merge put on `main`. If a cherry-pick stops with a conflict, so does the loop: run `git cherry-pick --abort`, leave that fix for its own PR (item 3), and run the loop again with the PRs after it. A PR merged with **Rebase and merge** put each of its commits on `main`, and `gh pr view` gives only the last one; backport it by hand.
 
    - If a fix adds or bumps a dependency, the backport takes that change with it, with the same specifier and version as `main`. Check its license and known CVEs as usual, and list the change under **Upgrade notes** if deployers need to know about it.
    - A release runs the workflow files at its tag, so also cherry-pick any fixes to the release workflows on `main`, such as `publish-docker.yaml`.
-   - If `pnpm-lock.yaml` conflicts, resolve it as in [Cherry-picking deterministically](#cherry-picking-deterministically).
 
 3. **Give each other backport its own PR.** A backport that doesn't map exactly to a `main` commit gets reviewed on its own:
 
    - one update split out of a Dependabot group (backport only the security update);
    - a lockfile regenerated with `pnpm update`;
-   - a cherry-pick with conflicts resolved by hand;
+   - a cherry-pick with conflicts resolved by hand; resolve `pnpm-lock.yaml` as in [Cherry-picking deterministically](#cherry-picking-deterministically);
    - a fix merged from a private fork (item 4).
 
 4. **Backport a private-fork fix straight away.** It lands on `main` as one commit titled "Merge commit from fork", and the fix is public from that merge. Cherry-pick it in its own public backport PR, not bundled with other backports, resolving any conflicts as in a version reviewed privately in the fork, if there is one. Publish the release once it merges.
