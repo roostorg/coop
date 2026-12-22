@@ -21,7 +21,7 @@ const MOCK_BANK: HashBank = {
 
 const SECRET = 'hunter2-super-secret';
 
-function makeContext(overrides: Record<string, Mock> = {}) {
+function makeContext(overrides: Record<string, Mock | boolean> = {}) {
   return {
     getUser: () => ({
       orgId: 'org1',
@@ -29,6 +29,7 @@ function makeContext(overrides: Record<string, Mock> = {}) {
     }),
     services: {
       HMAHashBankService: {
+        isConfigured: false,
         createBank: vi.fn().mockResolvedValue(MOCK_BANK),
         setExchangeCredentials: vi.fn(),
         setBankExchangeCredentials: vi.fn().mockResolvedValue({
@@ -55,6 +56,29 @@ async function errorText(promise: Promise<unknown>): Promise<string> {
 }
 
 describe('hashBanks resolvers', () => {
+  describe('Query.isHmaConfigured', () => {
+    it.each([true, false])(
+      'returns the service configuration (%s)',
+      (configured) => {
+        const ctx = makeContext({ isConfigured: configured });
+
+        expect((resolvers.Query as any).isHmaConfigured({}, {}, ctx)).toBe(
+          configured,
+        );
+      },
+    );
+
+    it('requires an organization', () => {
+      const ctx = { ...makeContext(), getUser: () => ({ orgId: null }) };
+
+      expect(() =>
+        (resolvers.Query as any).isHmaConfigured({}, {}, ctx),
+      ).toThrow(
+        expect.objectContaining({ extensions: { code: 'UNAUTHENTICATED' } }),
+      );
+    });
+  });
+
   describe('Mutation.createHashBank', () => {
     it('creates a bank without exchange', async () => {
       const ctx = makeContext();

@@ -12,7 +12,7 @@ Hash matching works by computing a perceptual fingerprint (PDQ for images, MD5 f
 
 3. **Your own hash banks** (optional), i.e. if you have your own collection of known violations.
 
-4. Set `HMA_SERVICE_URL` on the Coop server and restart it to show the **Hash Banks** tab. For a local HMA instance, use `http://localhost:9876`.
+4. Set `HMA_SERVICE_URL` on the Coop server and restart it to show the **Hash Banks** tab. If the Coop server runs on your host and HMA runs in the repository's Docker Compose stack, use `http://localhost:9876`. If the server runs in a container on the same Compose network as HMA, use `http://hma:9876`.
 
 Once connected, HMA signals will be available in Coop's signal library for use in routing rules and proactive rules.
 
