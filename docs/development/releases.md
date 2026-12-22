@@ -6,7 +6,7 @@ Coop follows a lightweight release process so downstream users can depend on ver
 - Meaningful changes have accumulated and CI is green, and/or
 - A [security advisory](https://github.com/roostorg/coop/security/) is addressed
 
-For a release that fixes a vulnerability, also follow [Security releases](security-releases.md). A security patch release can be cut from a `release/x.y` branch instead of `main`, with only the fixes; that page covers when and how.
+A release that fixes a vulnerability is a patch release cut from a `release/x.y` branch with only the fixes; follow [Security releases](security-releases.md).
 
 We do not currently backport changes to or release patches for versions other than the latest.
 
