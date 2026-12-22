@@ -30,7 +30,13 @@ gh pr list --repo roostorg/coop --state merged --base main --label security-upda
 
 `gh release view` without a tag returns the release marked **Latest**, which is the one being patched: for `1.3.2`, it is `1.3.1`. Fixes merged before it were triaged for it, and any not backported then were left out on purpose.
 
-If `release/x.y` does not exist yet (`git ls-remote --exit-code --heads origin "release/$X_Y"` exits with 2), nothing has been backported: skip the comparison below and create the branch in step 2. Otherwise, some of these fixes may already be backported, waiting for this release. Compare the fixes with what `release/x.y` has gained since `$LAST`, by the commits cherry-picked to it and by its lockfile:
+Check that the release branch exists:
+
+```bash
+git ls-remote --exit-code --heads origin "release/$X_Y" || echo "Release branch release/$X_Y doesn't exist"
+```
+
+If it doesn't, nothing has been backported: skip the comparison below and create the branch in step 2. Otherwise, some of these fixes may already be backported, waiting for this release. Compare the fixes with what `release/x.y` has gained since `$LAST`, by the commits cherry-picked to it and by its lockfile:
 
 ```bash
 git fetch origin
