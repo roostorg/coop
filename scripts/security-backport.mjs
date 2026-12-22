@@ -851,7 +851,7 @@ export function backportBody(b, target) {
   const lines = [
     `Backport of #${b.pr} to \`${target.branch}\` for ${target.next}, opened by the security backport workflow.`,
     '',
-    `Cherry-picked from ${b.sha} with \`git cherry-pick -x\`. Merge with a merge commit or rebase so that the \`(cherry picked from commit …)\` line stays on \`${target.branch}\`.`,
+    `Cherry-picked from ${b.sha} with \`git cherry-pick -x\`. Merge it with **Rebase and merge** so that the \`(cherry picked from commit …)\` line stays on \`${target.branch}\`.`,
   ];
   if (b.upgrades.length > 0) {
     lines.push(
