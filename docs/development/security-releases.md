@@ -19,19 +19,25 @@ This page starts from fixes already merged to `main`; [Fixing a security vulnera
 
 Security fixes carry the `security-update` label: Dependabot PRs that fix a published advisory get it automatically, and authors or maintainers add it to manual fixes and to Docker image updates other than `node`, which the labeling workflow skips. Only fixes already merged to `main`, or merged from an advisory fork, are eligible for a security release; open PRs wait for the next release.
 
-Run the commands below in one shell: later ones use the variables the first sets. Work through every item.
+Set these variables first, in the shell you use for the whole release. Every command on this page uses them, so each can be pasted as it is; in a new shell, set them again:
 
-1. **Label the security fixes that are missing the label.** Manual fixes are labeled by hand, so a fix can be missing its label. Find the latest release and list the PRs merged to `main` since then without the label:
+```bash
+LAST=$(gh release view --repo roostorg/coop --json tagName --jq .tagName)
+X_Y=${LAST%.*}
+NEXT="$X_Y.$(( ${LAST##*.} + 1 ))"
+SINCE=$(gh release view "$LAST" --repo roostorg/coop --json publishedAt --jq .publishedAt)
+echo "Latest release: $LAST, next: $NEXT, branch: release/$X_Y, fixes since: $SINCE"
+```
+
+`gh release view` without a tag returns the release marked **Latest**, which is the one being patched: for `1.3.2`, `LAST` is `1.3.1` and `NEXT` is `1.3.2`. In the text, `x.y.z` is `$NEXT`, `x.y.(z-1)` is `$LAST` and `x.y` is `$X_Y`. Fixes merged before `$LAST` were triaged for it, and any not backported then were left out on purpose.
+
+Then work through every item:
+
+1. **Label the security fixes that are missing the label.** Manual fixes are labeled by hand, so a fix can be missing its label. List the PRs merged to `main` since the latest release without the label:
 
    ```bash
-   LAST=$(gh release view --repo roostorg/coop --json tagName --jq .tagName)
-   X_Y=${LAST%.*}
-   SINCE=$(gh release view "$LAST" --repo roostorg/coop --json publishedAt --jq .publishedAt)
-   echo "Latest release: $LAST, branch: release/$X_Y, fixes since: $SINCE"
    gh pr list --repo roostorg/coop --state merged --base main --search "merged:>=$SINCE -label:security-update" --limit 200 --json number,title
    ```
-
-   `gh release view` without a tag returns the release marked **Latest**, which is the one being patched: for `1.3.2`, it is `1.3.1`. Fixes merged before it were triaged for it, and any not backported then were left out on purpose.
 
    Label each security fix in the list:
 
@@ -82,26 +88,34 @@ Every fix lands on `main` first and reaches `release/x.y` as a cherry-pick with 
 1. **Create the release branch, if it doesn't exist.** Create it once per minor version, from its first release tag. Only the ruleset's bypass actors can push it:
 
    ```bash
-   git switch -c release/x.y x.y.0
-   git push origin release/x.y
+   git switch -c "release/$X_Y" "$X_Y.0"
+   git push origin "release/$X_Y"
    ```
 
-2. **Cherry-pick the fixes that apply cleanly.** Clean cherry-picks of the commits that the candidate PRs' merges put on `main` were already reviewed there, so they share one backport PR per release. Print the candidates' numbers, oldest merge first, and leave out any already backported (see [Finding a release's security fixes](#finding-a-releases-security-fixes)):
+2. **Cherry-pick the fixes that apply cleanly.** Clean cherry-picks of the commits that the candidate PRs' merges put on `main` were already reviewed there, so they share one backport PR per release. Put the candidates' numbers in `PRS`, oldest merge first:
 
    ```bash
-   gh pr list --repo roostorg/coop --state merged --base main --label security-update --search "merged:>=$SINCE" --limit 200 --json number,mergedAt --jq 'sort_by(.mergedAt) | map(.number) | join(" ")'
+   PRS=$(gh pr list --repo roostorg/coop --state merged --base main --label security-update --search "merged:>=$SINCE" --limit 200 --json number,mergedAt --jq 'sort_by(.mergedAt) | map(.number) | join(" ")')
+   echo "$PRS"
    ```
 
-   Then cherry-pick them onto a new branch:
+   To leave a PR out, such as one that [Finding a release's security fixes](#finding-a-releases-security-fixes) showed was backported by a squash merge, set `PRS` again without it, e.g. `PRS="1694 1737"`. Then cherry-pick them onto a new branch:
 
    ```bash
-   git switch -c backport-x.y.z origin/release/x.y
-   for pr in <PR numbers, oldest first>; do
-     git cherry-pick -x "$(gh pr view "$pr" --repo roostorg/coop --json mergeCommit --jq .mergeCommit.oid)" || break
+   git switch -c "backport-$NEXT" "origin/release/$X_Y"
+   SKIPPED=""
+   for pr in $PRS; do
+     sha=$(gh pr view "$pr" --repo roostorg/coop --json mergeCommit --jq .mergeCommit.oid)
+     if git log "origin/release/$X_Y" --grep "cherry picked from commit $sha" --format=%h | grep -q .; then
+       echo "#$pr is already backported"
+       continue
+     fi
+     git cherry-pick -x "$sha" || { git cherry-pick --abort; SKIPPED="$SKIPPED $pr"; }
    done
+   echo "Backport these in their own PRs:$SKIPPED"
    ```
 
-   `gh pr view` gives the commit that the PR's squash merge put on `main`. If a cherry-pick stops with a conflict, so does the loop: run `git cherry-pick --abort`, leave that fix for its own PR (item 3), and run the loop again with the PRs after it. A PR merged with **Rebase and merge** put each of its commits on `main`, and `gh pr view` gives only the last one; backport it by hand.
+   The loop skips PRs already cherry-picked to `release/x.y`. A cherry-pick that conflicts is undone and listed at the end, for its own PR (item 3). `gh pr view` gives the commit that a PR's squash merge put on `main`; a PR merged with **Rebase and merge** put each of its commits on `main`, and `gh pr view` gives only the last one, so backport it by hand.
 
    - If a fix adds or bumps a dependency, the backport takes that change with it, with the same specifier and version as `main`. Check its license and known CVEs as usual, and list the change under **Upgrade notes** if deployers need to know about it.
    - A release runs the workflow files at its tag, so also cherry-pick any fixes to the release workflows on `main`, such as `publish-docker.yaml`.
@@ -121,7 +135,7 @@ Every fix lands on `main` first and reaches `release/x.y` as a cherry-pick with 
 5. **Open each backport PR against `release/x.y`.** `gh` defaults to `main`, so set the base:
 
    ```bash
-   gh pr create --base release/x.y
+   gh pr create --base "release/$X_Y"
    ```
 
    Fill in the PR template: name the PRs or commits it backports, and copy the lines of their `## Release notes` sections for the updates it backports into its own, including when the lockfile is regenerated. Add the section to a merged Dependabot PR first, as in step 2. Label it `security-update`. Release Drafter runs only for PRs merged to `main`, so step 2 builds the release's notes from these sections.
@@ -141,7 +155,7 @@ Dependency updates usually conflict in `pnpm-lock.yaml`. Resolve them so the bra
 1. Take the branch's lockfile, `git checkout --ours pnpm-lock.yaml`, and its `package.json` versions for anything outside the fix.
 2. Set the fixed packages to the same specifier and version as `main`, then run `pnpm install` to update the lockfile for them alone.
 3. Run `pnpm install --frozen-lockfile`, and confirm that `pnpm install` leaves `pnpm-lock.yaml` unchanged (`git diff --exit-code pnpm-lock.yaml`).
-4. Check that only the intended packages changed versions, and that none resolved to a version newer than `main`'s, e.g. `git diff origin/release/x.y -- pnpm-lock.yaml`.
+4. Check that only the intended packages changed versions, and that none resolved to a version newer than `main`'s, e.g. `git diff "origin/release/$X_Y" -- pnpm-lock.yaml`.
 
 For a fix that only changes `pnpm-lock.yaml`, regenerating on the branch is simpler than resolving the cherry-pick:
 
@@ -176,11 +190,23 @@ If the fix touches `types/` or `migrator/`, bump `version` in `types/package.jso
 
 ## 3. Tag and publish the release
 
-First check that `release/x.y` holds exactly the reviewed backports, whatever merge method was used: its tree must match the reviewed PR heads merged together. For two PRs, compare these; for a single PR, use `git rev-parse <pr head>^{tree}` instead of `git merge-tree`:
+First check that `release/x.y` holds exactly the reviewed backports, whatever merge method was used: its tree must match the heads of the backport PRs merged since `$LAST`, merged together. The two lines it prints must match:
 
 ```bash
-git merge-tree --write-tree <first pr head> <second pr head>
-git rev-parse origin/release/x.y^{tree}
+BACKPORT_PRS=$(gh pr list --repo roostorg/coop --state merged --base "release/$X_Y" --search "merged:>=$SINCE" --limit 200 --json number,mergedAt --jq 'sort_by(.mergedAt) | map(.number) | join(" ")')
+REVIEWED=""
+for pr in $BACKPORT_PRS; do
+  git fetch -q origin "pull/$pr/head"
+  head=$(git rev-parse FETCH_HEAD)
+  if [ -z "$REVIEWED" ]; then
+    REVIEWED=$head
+  else
+    REVIEWED=$(git commit-tree -p "$REVIEWED" -p "$head" -m reviewed "$(git merge-tree --write-tree "$REVIEWED" "$head")")
+  fi
+done
+git fetch -q origin
+echo "reviewed PRs: $(git rev-parse "$REVIEWED^{tree}")"
+echo "release/$X_Y: $(git rev-parse "origin/release/$X_Y^{tree}")"
 ```
 
 Then check that no other draft release uses the tag or title `x.y.z`; the draft release for `main` may name the next patch version:
@@ -192,7 +218,7 @@ gh release list --repo roostorg/coop --json tagName,name,isDraft
 If the draft for `main` holds `x.y.z`, rename it immediately before publishing, and run `gh release list` again just before you publish: each PR merged to `main` reruns Release Drafter, which sets the name back. Because Release Drafter for `main` ignores releases that target `release/x.y`, the draft for `main` can keep naming `x.y.z` after you publish it; set its version when publishing it, as in [Creating a release](releases.md#creating-a-release). Then create the release from the branch; the web UI's target defaults to `main`:
 
 ```bash
-gh release create x.y.z --target release/x.y --title "Coop x.y.z" --notes-file notes.md
+gh release create "$NEXT" --target "release/$X_Y" --title "Coop $NEXT" --notes-file notes.md
 ```
 
 `--notes-file` publishes only the file's text, so check that it ends with the **Full Changelog** compare link from the template.
@@ -201,7 +227,7 @@ If `gh release create` fails, for example with HTTP 500, check that it created n
 
 ```bash
 gh release list --repo roostorg/coop --limit 3 --json tagName,isDraft
-git ls-remote --tags origin x.y.z
+git ls-remote --tags origin "$NEXT"
 ```
 
 Publishing the release triggers the following at once, so the notes must be final before you publish:
@@ -239,13 +265,26 @@ List every upstream advisory fixed by a dependency update that has no Coop advis
 
 ## 4. Confirm artifacts published
 
-- [ ] The **Publish Docker Images** run for the tag succeeded. If it failed and rerunning it doesn't help, run the workflow from **Actions** on the tag `x.y.z` with `version` set to `x.y.z`, which publishes the same image tags but attaches no SBOMs to the release. Check that `ghcr.io/roostorg/coop-server:x.y.z`, `coop-worker:x.y.z`, `coop-client:x.y.z` and `coop-migrations:x.y.z` exist, e.g. `docker buildx imagetools inspect ghcr.io/roostorg/coop-server:x.y.z`. The run's tag list includes `latest` only if `x.y.z` is the highest stable release, and when it does, `x.y.z`, `x.y` and `latest` share one digest.
+- [ ] The **Publish Docker Images** run for the tag succeeded. If it failed and rerunning it doesn't help, run the workflow on the tag, which publishes the same image tags but attaches no SBOMs to the release:
+
+  ```bash
+  gh workflow run publish-docker.yaml --repo roostorg/coop --ref "$NEXT" -f version="$NEXT"
+  ```
+
+  Check that the four images exist:
+
+  ```bash
+  for image in coop-server coop-worker coop-client coop-migrations; do docker buildx imagetools inspect "ghcr.io/roostorg/$image:$NEXT" | head -3; done
+  ```
+
+  The run's tag list includes `latest` only if `x.y.z` is the highest stable release, and when it does, `x.y.z`, `x.y` and `latest` share one digest.
+
 - [ ] The release has a `<image>-x.y.z.cdx.json` SBOM asset for each image, as in [Vulnerability scanning](vulnerability-scanning.md#sboms).
 - [ ] The fix is inside `coop-server` and `coop-worker` at `x.y.z`, checked against the previous release `x.y.(z-1)` as a control, which should still show the old code or version. For a code fix, count the compiled files that still contain a string the fix removed (0 at `x.y.z`); for a dependency, read the installed version:
 
   ```bash
-  docker run --rm --entrypoint sh ghcr.io/roostorg/coop-server:x.y.z -c 'grep -rl "<removed string>" /app --include=*.js | grep -v node_modules | wc -l'
-  docker run --rm --entrypoint sh ghcr.io/roostorg/coop-server:x.y.z -c 'find /app -path "*/node_modules/<package>/package.json" -exec grep -H "\"version\"" {} +'
+  for version in "$NEXT" "$LAST"; do docker run --rm --entrypoint sh "ghcr.io/roostorg/coop-server:$version" -c 'grep -rl "<removed string>" /app --include=*.js | grep -v node_modules | wc -l'; done
+  for version in "$NEXT" "$LAST"; do docker run --rm --entrypoint sh "ghcr.io/roostorg/coop-server:$version" -c 'find /app -path "*/node_modules/<package>/package.json" -exec grep -H "\"version\"" {} +'; done
   ```
 
 - [ ] If a shipped dependency or base image was fixed, the new images no longer contain the vulnerable version, using the image scan or SBOM attached to the release where available.
