@@ -79,7 +79,7 @@ Run the commands below in one shell: later ones use the variables the first sets
 
 Every fix lands on `main` first and reaches `release/x.y` as a cherry-pick with `git cherry-pick -x`, through a PR. Run these from a clone with `origin` up to date (`git fetch origin`).
 
-The [Security backports](security-backports.md) workflow does items 2 and 5 for `security-update` PRs merged to `main`: it keeps one running draft backport PR per release with every clean cherry-pick, and opens a separate draft PR for a fix that changes several direct dependencies. It copies each source PR's `## Release notes` section, credited to that PR and its author; add the section to a merged Dependabot PR first, as in step 2, and rerun the workflow. In that separate PR, keep only the security update (item 3) before marking it ready. Do items 2 and 5 by hand for a fix it reports it can't backport, a rebase-merged PR with several commits (it picks only the last), a private-fork fix, and a fix without the `security-update` label, such as a release-workflow fix.
+The [Security backports](security-backports.md) workflow does items 2 and 5 for `security-update` PRs merged to `main`: it keeps one running draft backport PR per release with every clean cherry-pick, and opens a separate draft PR for a fix that changes several direct dependencies. It copies each source PR's `## Release notes` section, credited to that PR and its author; add the section to a merged Dependabot PR first, as in step 2, and rerun the workflow. In that separate PR, keep only the security update (item 3) before marking it ready. Do items 2 and 5 by hand for a fix it reports it can't backport, a rebase-merged PR with several commits (it cherry-picks only the last commit), a private-fork fix, and a fix without the `security-update` label, such as a release-workflow fix.
 
 1. **Create the release branch, if it doesn't exist.** Create it once per minor version, from its first release tag. Only the ruleset's bypass actors can push it:
 
@@ -117,7 +117,13 @@ The [Security backports](security-backports.md) workflow does items 2 and 5 for 
    gh pr create --base release/x.y
    ```
 
-   Fill in the PR template: name the PRs or commits it backports, and copy the lines of their `## Release notes` sections for the updates it backports into its own, including when the lockfile is regenerated. Add the section to a merged Dependabot PR first, as in step 2. For a `security-update` PR, use the `backport/<n>-to-release/x.y` branch name so that the workflow recognizes the backport, and end the section with the `original-credit` line from the workflow's comment on the source PR, or one in the same form, `<!-- original-credit: [#<n>](https://github.com/roostorg/coop/pull/<n>) by [@<author>](https://github.com/<author>) -->`; if a workflow run opens the PR for the pushed branch first, edit that one. Label it `security-update`, and `has-release-notes` if its section has notes.
+   Fill in the PR template: name the PRs or commits it backports, and copy the lines of their `## Release notes` sections for the updates it backports into its own, including when the lockfile is regenerated. Add the section to a merged Dependabot PR first, as in step 2. Label it `security-update`, and `has-release-notes` if its section has notes.
+
+   A hand backport of a `security-update` PR gets its own PR, never item 2's shared one. Push it as `backport/<n>-to-release/x.y`, so that the workflow recognizes it, and open the PR straight away; if a run opens the PR for the pushed branch first, edit that one. End its section with the `original-credit` line from the workflow's comment on the source PR, or write one in this form, with `[@<app>[bot]](https://github.com/apps/<app>)` in place of `[@<author>](https://github.com/<author>)` for a bot author such as Dependabot:
+
+   ```markdown
+   <!-- original-credit: [#<n>](https://github.com/roostorg/coop/pull/<n>) by [@<author>](https://github.com/<author>) -->
+   ```
 
 6. **Merge each backport PR with Rebase and merge, chosen by hand.** The workflow keeps adding fixes to its PR while it is open, so check its list again right before merging. Merge commits are disabled in this repository, and a squash merge uses the PR title with an empty body, which drops the `(cherry picked from commit …)` line that marks a commit as backported. Only the ruleset's bypass actors can merge, and GitHub doesn't stop them from squashing.
 
