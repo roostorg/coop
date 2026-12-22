@@ -4,13 +4,32 @@ A security release is a release that ships a fix for a vulnerability in Coop or 
 
 We do not currently backport changes to or release patches for versions other than the latest.
 
+The scope tiers, response targets and [notification table](#security-announceroosttools) below come from [RFC: Security vulnerability discovery and response process](https://github.com/roostorg/community/issues/119). They are proposals, not commitments, until that RFC is accepted.
+
+| Tier                        | What's in it                                                                                                                             | Response                                              |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| 1. Shipped runtime          | Packages and OS libraries in the `coop-server`, `coop-worker`, `coop-client` and `coop-migrations` images, and in `@roostorg/coop-types` | Fix, then a security release                          |
+| 2. Pinned dependencies      | Third-party images and versions pinned in `docker-compose.yaml` (e.g. Postgres, ClickHouse, Scylla, Redis)                               | Bump the pin to a fixed version and release           |
+| 3. Adopter-managed services | Services adopters run themselves, where Coop only documents supported versions                                                           | Raise the documented minimum version                  |
+| 4. Build and CI             | Dev dependencies, build tools, GitHub Actions                                                                                            | Fix in a normal release; review for supply-chain risk |
+
 ## Before you start
 
 New repository advisories in triage or draft are posted to the private security Discord channel by `security-advisory-notify.yml`, which checks every 15 minutes. Dependency and image findings come from [Vulnerability scanning](vulnerability-scanning.md).
 
-- [ ] Every vulnerability going into the release has been triaged privately: the reported one, and every upstream advisory fixed by a dependency update in the release (see [Finding a release's security fixes](#finding-a-releases-security-fixes)), including Dependabot alerts that closed when their fix merged. For each, record which released versions ship it.
-- [ ] Each vulnerability that gets a Coop advisory has a draft [security advisory](https://github.com/roostorg/coop/security/advisories/new), scored for how Coop uses the affected code rather than copied from the upstream score. The release notes list upstream advisories without a Coop advisory under **Other security updates**, without saying whether they affect Coop.
+- [ ] Every vulnerability going into the release has been triaged: the reported one, and every upstream advisory fixed by a dependency update in the release (see [Finding a release's security fixes](#finding-a-releases-security-fixes)), including Dependabot alerts that closed when their fix merged. For each, record which released versions ship it, whether it is reachable from Coop's code, whether it is exploitable in the documented default configuration, and whether it is [known exploited](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) or has a high EPSS score. Reproduce it against Coop where feasible.
+- [ ] Each tier 1 vulnerability that is exploitable in Coop, in Coop's own code or in a dependency, has a draft [security advisory](https://github.com/roostorg/coop/security/advisories/new), scored for how Coop uses the affected code rather than copied from the upstream score. Upstream advisories that are not exploitable in Coop get no Coop advisory; the release notes list them under **Other security updates**, without saying whether they affect Coop.
 - [ ] You know which path in step 1 applies.
+
+Proposed response targets:
+
+| Situation                                                | Triage          | Fix or mitigate                             |
+| -------------------------------------------------------- | --------------- | ------------------------------------------- |
+| Critical/high, tier 1 or 2, reachable or known exploited | 1 business day  | 72 hours                                    |
+| Critical/high, tier 1 or 2, reachability unclear         | 1 business day  | 7 days                                      |
+| Critical/high, tier 3                                    | 2 business days | Update the documented minimum within 7 days |
+| Moderate, or tier 4                                      | Weekly          | Next scheduled release                      |
+| Low, or not reachable                                    | Weekly          | Dismissed with a reason                     |
 
 Reachability and exploitability details stay in the draft advisory or the private triage queue until the fix is released. Never put them in a public issue, PR, commit message or release note.
 
@@ -108,9 +127,9 @@ If `main` has unreleased changes, agree with a maintainer which of the options b
 - Create the branch once per minor version, from its first release tag: `git switch -c release/x.y x.y.0`, then push it to `origin`. Only the ruleset's bypass actors can create it.
 - Fixes land on `main` first, then are cherry-picked to `release/x.y` with `git cherry-pick -x`, private-fork fixes included.
 - Clean `-x` cherry-picks of exact `main` commits were already reviewed on `main`, so they share one backport PR per release. Open a separate PR for each backport that does not map exactly to a `main` commit: one update split out of a Dependabot group, a lockfile regenerated with `pnpm update`, or a cherry-pick with conflicts resolved by hand.
-- If a security fix adds or bumps a dependency, the backport takes that change with the fix. It uses the same specifier and version as `main`, and counts among the packages being fixed in the lockfile steps below. Check its license and known CVEs as usual, and list the change under **Upgrade notes** if deployers need to know about it.
+- If a security fix adds or bumps a dependency, the backport takes that change as part of the fix, even when the dependency change is not itself a security update. It uses the same specifier and version as `main`, counts among the packages being fixed in the lockfile steps below, and approving the fix approves it without a separate dependency approval. Check its license and known CVEs as usual, and list the change under **Upgrade notes** if deployers need to know about it.
 - A ruleset on `release/*` requires a PR for every change, lists rebase as the only merge method, requires the server, client, codegen, integration and E2E checks to pass, and blocks force pushes and branch deletion. Only its bypass actors can create or update the branch, so one of them merges each backport PR. Bypass actors can bypass every rule, including the merge method, so GitHub does not stop them from squashing.
-- Open each backport PR with `gh pr create --base release/x.y --title "<type>(<scope>): <summary>" --body "Backporting PR #<n> to <x.y> security release branch"`; `gh` defaults to `main`, and without `--body` it prompts with the PR template. That one line is the whole description, with no template sections. `#<n>` is the `main` PR whose fix it backports, including when the lockfile is regenerated. A PR that bundles several uses `Backporting PRs #<n>, #<m> to <x.y> security release branch`, and a fix with no PR uses `Backporting <sha> to <x.y> security release branch`. Release Drafter runs only for PRs merged to `main`, so write the release's notes in a file in step 3.
+- Open each backport PR with `gh pr create --base release/x.y --title "<type>(<scope>): <summary>" --body "Backporting PR #<n> to <x.y> security release branch"`; `gh` defaults to `main`, and without `--body` it prompts with the PR template. That one line is the whole description, with no template sections; an agent may write it. `#<n>` is the `main` PR whose fix it backports, including when the lockfile is regenerated. A PR that bundles several uses `Backporting PRs #<n>, #<m> to <x.y> security release branch`, and a fix with no PR uses `Backporting <sha> to <x.y> security release branch`. Release Drafter runs only for PRs merged to `main`, so write the release's notes in a file in step 3.
 - Merge backport PRs with **Rebase and merge**, chosen by hand. Merge commits are disabled in this repository, and a squash merge uses the PR title with an empty body, which drops the `(cherry picked from commit …)` line that marks a commit as backported.
 - `release/x.y` keeps the `CHANGELOG.md` of its `x.y.0` tag. Its release notes go only in the GitHub release: don't add entries to its `CHANGELOG.md`, and don't forward-port any to `main`.
 - A release runs the workflow files at its tag, so fixes to the release workflows on `main`, such as `publish-docker.yaml`, must also be cherry-picked to `release/x.y` before tagging.
@@ -229,7 +248,7 @@ For a release with no Coop advisory, replace everything above **Other security u
 > **This is a security release.** It updates dependencies to versions that fix published upstream advisories, listed below. <Upgrade wording>. For security announcements, we encourage adopters to subscribe to the [security-announce@roost.tools mailing list](https://groups.google.com/a/roost.tools/g/security-announce).
 ```
 
-List every upstream advisory fixed by a dependency update that has no Coop advisory under **Other security updates**, without saying whether it affects Coop: reachability stays private (see [Before you start](#before-you-start)). A backport resolved by hand can change behavior beyond the fix; list any such change under **Upgrade notes**. Leave out sections that do not apply.
+List every upstream advisory fixed by a dependency update that has no Coop advisory under **Other security updates**, without saying whether it affects Coop: reachability stays private (see [Before you start](#before-you-start)). A backport resolved by hand can change behavior beyond the fix; list any such change under **Upgrade notes**. Leave out sections that do not apply. For upgrade wording, see [Upgrade wording](#upgrade-wording).
 
 ## 5. Confirm artifacts published
 
@@ -247,7 +266,7 @@ List every upstream advisory fixed by a dependency update that has no Coop advis
 
 ## 6. Publish the advisory
 
-Publish each Coop advisory after the release, so that its patched version exists.
+Publish each Coop advisory after the release, so that its patched version exists. Tier 1 vulnerabilities that are not exploitable get only a release note, not an advisory.
 
 ### Advisory template
 
@@ -263,21 +282,52 @@ Publish each Coop advisory after the release, so that its patched version exists
   - `### Workarounds`: mitigations for deployments that cannot upgrade yet, or "None".
   - `### References`: the upstream advisory and CVE, the release, and the fix.
 
+### CVEs
+
+- Request a CVE only for a vulnerability in Coop's own code. For an upstream dependency issue that already has a CVE, reference the upstream CVE instead of requesting a new one.
+- Requesting a CVE sends the advisory's content to GitHub for review, so request it from the draft advisory only once the draft passes the content checks in [Before publishing](#before-publishing), and before publishing it. GitHub usually reviews requests within 72 hours. Requesting does not make the advisory public, and GitHub publishes the CVE when the advisory is published. GitHub does not document requesting a CVE after publication, so request it while the advisory is a draft.
+- Don't hold the release, the advisory or the announcement for the CVE. If it is assigned after publication, edit the GitHub release notes to add it next to the advisory. The email links the advisory page, which shows the CVE, so it need not be resent.
+
 ### Before publishing
 
 - [ ] The description is rewritten in the template's form, including References; a reporter's draft is source material, not the published text.
 - [ ] Affected and patched versions match the release.
 - [ ] Severity and CVSS score are consistent with the Impact section, and the CWE is set.
 - [ ] Credits are listed and every credited person has accepted.
+- [ ] Then, for a vulnerability in Coop's own code, a CVE is requested from the draft (see [CVEs](#cves)).
 - [ ] The release notes link the advisory.
 
 ## 7. Notify
 
+### Hosted vendors early notice
+
+Vendors who host Coop so that their users cannot self-patch can receive early notice (see [Security releases](https://community.roost.tools/software-development-practices/security#security-releases)).
+
+- For an undisclosed vulnerability, tell them the release date and what to update before the release, under embargo.
+- For an upstream CVE that is already public, tell them as soon as impact on Coop is confirmed, without waiting for the release.
+
 ### security-announce@roost.tools
 
-Post to [security-announce@roost.tools](https://groups.google.com/a/roost.tools/g/security-announce) once the release and its advisories are published. The email lists only Coop advisories; other upstream advisories are listed only in the release notes. A sent email cannot be corrected, so keep it to the facts in the template below. Workarounds, impact details and upgrade caveats go in the release notes and the advisory, which can be edited.
+Post to [security-announce@roost.tools](https://groups.google.com/a/roost.tools/g/security-announce) once the release and its advisories are published. The advisory email lists only Coop advisories; other upstream advisories are listed only in the release notes, except tier 2 and 3 updates, which get the no-advisory email below. A sent email cannot be corrected, so keep it to the facts in the templates below. Workarounds, impact details and upgrade caveats go in the release notes and the advisory, which can be edited.
 
-### Email template
+| Situation               | Advisory | security-announce                                                                       | Release note |
+| ----------------------- | -------- | --------------------------------------------------------------------------------------- | ------------ |
+| Tier 1, exploitable     | Yes      | Yes                                                                                     | Yes          |
+| Tier 1, not exploitable | No       | No                                                                                      | Yes          |
+| Tier 2                  | No       | Yes: pull the new `docker-compose.yaml`, or update the image tag in your own deployment | Yes          |
+| Tier 3                  | No       | Yes: the new minimum version and upgrade guidance                                       | Yes          |
+| Tier 4                  | No       | No                                                                                      | If notable   |
+
+### Upgrade wording
+
+- An advisory rated High or Critical: "All deployments should upgrade."
+- Otherwise: "We recommend you upgrade."
+
+Don't qualify the wording by exposure (e.g. "if your API is public").
+
+### Email templates
+
+With one or more advisories:
 
 ```text
 Subject: Security advisory for Coop: User action required
@@ -293,17 +343,28 @@ Release notes: https://github.com/roostorg/coop/releases/tag/x.y.z
 
 Keep the email to these lines, with one bullet per advisory: no workarounds, impact or remediation details.
 
+No advisory (tier 2 or 3):
+
+```text
+Subject: Coop x.y.z: <component> security update
+
+Coop x.y.z updates <component> to <version>, which fixes <CVE-…>. <What adopters need to do, e.g. pull the new docker-compose.yaml, or the new minimum version>.
+
+Release notes: https://github.com/roostorg/coop/releases/tag/x.y.z
+```
+
 ## 8. Check the draft release for `main`
 
 On option B, the draft release for `main` keeps listing fixes that shipped in `x.y.z`, and Release Drafter restores entries removed by hand. Remove them when publishing the next release from `main`.
 
 ## Checklist
 
-- [ ] Every vulnerability in the release triaged privately; Coop advisories drafted
+- [ ] Every vulnerability in the release triaged privately; exploitable tier 1 ones have draft advisories
 - [ ] Release base agreed (`main` or `release/x.y`) before any private-fork merge
 - [ ] Fix merged (private fork or normal PR), with a regression test where possible; cherry-picks leave the lockfile unchanged under `pnpm install`
 - [ ] Release notes written, in each fix PR and for the release
 - [ ] Release `x.y.z` published from the agreed base
 - [ ] Images (and npm packages, if changed) confirmed published
 - [ ] Advisories published after the pre-publish checks
-- [ ] security-announce posted, if the release has a Coop advisory
+- [ ] Hosted vendors notified
+- [ ] security-announce posted, if required
