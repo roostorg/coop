@@ -248,6 +248,7 @@ export type GQLAddManualReviewJobCommentSuccessResponse = {
 
 export type GQLAddPoliciesResponse = {
   readonly __typename: 'AddPoliciesResponse';
+  readonly failureDetails: ReadonlyArray<GQLPolicyCreationFailure>;
   readonly failures: ReadonlyArray<Scalars['String']['output']>;
   readonly policies: ReadonlyArray<GQLPolicy>;
 };
@@ -325,6 +326,23 @@ export type GQLApiKey = {
   readonly isActive: Scalars['Boolean']['output'];
   readonly lastUsedAt?: Maybe<Scalars['String']['output']>;
   readonly name: Scalars['String']['output'];
+  readonly permissions: ReadonlyArray<Scalars['String']['output']>;
+};
+
+export type GQLApiKeyMutationError = GQLError & {
+  readonly __typename: 'ApiKeyMutationError';
+  readonly detail?: Maybe<Scalars['String']['output']>;
+  readonly pointer?: Maybe<Scalars['String']['output']>;
+  readonly requestId?: Maybe<Scalars['String']['output']>;
+  readonly status: Scalars['Int']['output'];
+  readonly title: Scalars['String']['output'];
+  readonly type: ReadonlyArray<Scalars['String']['output']>;
+};
+
+export type GQLApiKeyPermissionDefinition = {
+  readonly __typename: 'ApiKeyPermissionDefinition';
+  readonly description: Scalars['String']['output'];
+  readonly value: Scalars['String']['output'];
 };
 
 export const GQLAppealDecision = {
@@ -619,6 +637,8 @@ export type GQLContentRule = GQLRule & {
   readonly parentId?: Maybe<Scalars['ID']['output']>;
   readonly policies: ReadonlyArray<GQLPolicy>;
   readonly status: GQLRuleStatus;
+  /** The status the rule has when it isn't past its expiration time. */
+  readonly statusIfUnexpired: GQLRuleStatus;
   readonly tags?: Maybe<ReadonlyArray<Maybe<Scalars['String']['output']>>>;
   readonly updatedAt: Scalars['String']['output'];
 };
@@ -728,6 +748,21 @@ export type GQLCreateActionInput = {
   readonly itemTypeIds: ReadonlyArray<Scalars['ID']['input']>;
   readonly name: Scalars['String']['input'];
   readonly parameters?: InputMaybe<ReadonlyArray<GQLActionParameterInput>>;
+};
+
+export type GQLCreateApiKeyInput = {
+  readonly description?: InputMaybe<Scalars['String']['input']>;
+  readonly name: Scalars['String']['input'];
+  readonly permissions: ReadonlyArray<Scalars['String']['input']>;
+};
+
+export type GQLCreateApiKeyResponse =
+  GQLApiKeyMutationError | GQLCreateApiKeySuccessResponse;
+
+export type GQLCreateApiKeySuccessResponse = {
+  readonly __typename: 'CreateApiKeySuccessResponse';
+  readonly apiKey: Scalars['String']['output'];
+  readonly record: GQLApiKey;
 };
 
 export type GQLCreateBacktestInput = {
@@ -1010,6 +1045,14 @@ export type GQLDeleteAllJobsUnauthorizedError = GQLError & {
   readonly status: Scalars['Int']['output'];
   readonly title: Scalars['String']['output'];
   readonly type: ReadonlyArray<Scalars['String']['output']>;
+};
+
+export type GQLDeleteApiKeyResponse =
+  GQLApiKeyMutationError | GQLDeleteApiKeySuccessResponse;
+
+export type GQLDeleteApiKeySuccessResponse = {
+  readonly __typename: 'DeleteApiKeySuccessResponse';
+  readonly id: Scalars['ID']['output'];
 };
 
 export type GQLDeleteItemTypeResponse =
@@ -1461,11 +1504,14 @@ export type GQLIntegrationConfig = {
    * which have custom forms.
    */
   readonly configurationFields: ReadonlyArray<GQLIntegrationConfigField>;
+  /** Whether a credential with a value has been saved, without exposing it. */
+  readonly configured: Scalars['Boolean']['output'];
   readonly docsUrl: Scalars['String']['output'];
   readonly logoUrl?: Maybe<Scalars['String']['output']>;
   readonly logoWithBackgroundUrl?: Maybe<Scalars['String']['output']>;
   readonly modelCard: GQLModelCard;
   readonly modelCardLearnMoreUrl?: Maybe<Scalars['String']['output']>;
+  readonly modelCards: ReadonlyArray<GQLModelCard>;
   readonly name: Scalars['String']['output'];
   readonly requiresConfig: Scalars['Boolean']['output'];
   readonly title: Scalars['String']['output'];
@@ -1543,6 +1589,7 @@ export type GQLIntegrationMetadata = {
   readonly docsUrl: Scalars['String']['output'];
   readonly logoUrl?: Maybe<Scalars['String']['output']>;
   readonly logoWithBackgroundUrl?: Maybe<Scalars['String']['output']>;
+  readonly modelCards: ReadonlyArray<GQLModelCard>;
   readonly name: Scalars['String']['output'];
   readonly requiresConfig: Scalars['Boolean']['output'];
   readonly title: Scalars['String']['output'];
@@ -2663,6 +2710,7 @@ export type GQLMutation = {
   readonly bulkExecuteActions: GQLExecuteBulkActionResponse;
   readonly changePassword: GQLChangePasswordResponse;
   readonly createAction: GQLMutateActionResponse;
+  readonly createApiKey: GQLCreateApiKeyResponse;
   readonly createBacktest?: Maybe<GQLCreateBacktestResponse>;
   readonly createContentItemType: GQLMutateContentItemTypeResponse;
   readonly createContentRule: GQLCreateContentRuleResponse;
@@ -2678,6 +2726,7 @@ export type GQLMutation = {
   readonly createUserRule: GQLCreateUserRuleResponse;
   readonly deleteAction?: Maybe<Scalars['Boolean']['output']>;
   readonly deleteAllJobsFromQueue: GQLDeleteAllJobsFromQueueResponse;
+  readonly deleteApiKey: GQLDeleteApiKeyResponse;
   readonly deleteHashBank: Scalars['Boolean']['output'];
   readonly deleteInvite?: Maybe<Scalars['Boolean']['output']>;
   readonly deleteItemType: GQLDeleteItemTypeResponse;
@@ -2734,6 +2783,7 @@ export type GQLMutation = {
   readonly updateAccountInfo?: Maybe<Scalars['Boolean']['output']>;
   readonly updateAction: GQLMutateActionResponse;
   readonly updateAllowMultiplePoliciesPerAction: Scalars['Boolean']['output'];
+  readonly updateApiKey: GQLUpdateApiKeyResponse;
   readonly updateAppealSettings: GQLAppealSettings;
   readonly updateContentItemType: GQLMutateContentItemTypeResponse;
   readonly updateContentRule: GQLUpdateContentRuleResponse;
@@ -2800,6 +2850,10 @@ export type GQLMutationCreateActionArgs = {
   input: GQLCreateActionInput;
 };
 
+export type GQLMutationCreateApiKeyArgs = {
+  input: GQLCreateApiKeyInput;
+};
+
 export type GQLMutationCreateBacktestArgs = {
   input: GQLCreateBacktestInput;
 };
@@ -2858,6 +2912,10 @@ export type GQLMutationDeleteActionArgs = {
 
 export type GQLMutationDeleteAllJobsFromQueueArgs = {
   queueId: Scalars['ID']['input'];
+};
+
+export type GQLMutationDeleteApiKeyArgs = {
+  id: Scalars['ID']['input'];
 };
 
 export type GQLMutationDeleteHashBankArgs = {
@@ -3027,6 +3085,10 @@ export type GQLMutationUpdateActionArgs = {
 
 export type GQLMutationUpdateAllowMultiplePoliciesPerActionArgs = {
   enabled: Scalars['Boolean']['input'];
+};
+
+export type GQLMutationUpdateApiKeyArgs = {
+  input: GQLUpdateApiKeyInput;
 };
 
 export type GQLMutationUpdateAppealSettingsArgs = {
@@ -3425,16 +3487,19 @@ export type GQLNotificationType =
 export type GQLOpenAiIntegrationApiCredential = {
   readonly __typename: 'OpenAiIntegrationApiCredential';
   readonly apiKey: Scalars['String']['output'];
+  readonly csamClassifierApiKey?: Maybe<Scalars['String']['output']>;
 };
 
 export type GQLOpenAiIntegrationApiCredentialInput = {
   readonly apiKey: Scalars['String']['input'];
+  readonly csamClassifierApiKey?: InputMaybe<Scalars['String']['input']>;
 };
 
 export type GQLOrg = {
   readonly __typename: 'Org';
   readonly actions: ReadonlyArray<GQLAction>;
   readonly allowMultiplePoliciesPerAction: Scalars['Boolean']['output'];
+  /** @deprecated Use Query.apiKeys instead. */
   readonly apiKey: Scalars['String']['output'];
   readonly appealsRoutingRules: ReadonlyArray<GQLRoutingRule>;
   readonly banks?: Maybe<GQLMatchingBanks>;
@@ -3620,6 +3685,17 @@ export type GQLPolicyActionCount = {
   readonly policyId?: Maybe<Scalars['String']['output']>;
 };
 
+export type GQLPolicyCreationFailure = GQLError & {
+  readonly __typename: 'PolicyCreationFailure';
+  readonly detail?: Maybe<Scalars['String']['output']>;
+  readonly name: Scalars['String']['output'];
+  readonly pointer?: Maybe<Scalars['String']['output']>;
+  readonly requestId?: Maybe<Scalars['String']['output']>;
+  readonly status: Scalars['Int']['output'];
+  readonly title: Scalars['String']['output'];
+  readonly type: ReadonlyArray<Scalars['String']['output']>;
+};
+
 export type GQLPolicyNameExistsError = GQLError & {
   readonly __typename: 'PolicyNameExistsError';
   readonly detail?: Maybe<Scalars['String']['output']>;
@@ -3664,7 +3740,10 @@ export type GQLQuery = {
   readonly action?: Maybe<GQLAction>;
   readonly actionStatistics: ReadonlyArray<GQLActionData>;
   readonly allRuleInsights?: Maybe<GQLAllRuleInsights>;
+  /** @deprecated Use `apiKeys` instead. */
   readonly apiKey: Scalars['String']['output'];
+  readonly apiKeyPermissions: ReadonlyArray<GQLApiKeyPermissionDefinition>;
+  readonly apiKeys: ReadonlyArray<GQLApiKey>;
   readonly appealSettings?: Maybe<GQLAppealSettings>;
   readonly availableIntegrations: ReadonlyArray<GQLIntegrationMetadata>;
   readonly exchangeApiSchema?: Maybe<GQLExchangeApiSchema>;
@@ -4307,8 +4386,7 @@ export type GQLRotateApiKeyError = GQLError & {
 };
 
 export type GQLRotateApiKeyInput = {
-  readonly description?: InputMaybe<Scalars['String']['input']>;
-  readonly name: Scalars['String']['input'];
+  readonly id: Scalars['ID']['input'];
 };
 
 export type GQLRotateApiKeyResponse =
@@ -4383,6 +4461,8 @@ export type GQLRule = {
   readonly parentId?: Maybe<Scalars['ID']['output']>;
   readonly policies: ReadonlyArray<GQLPolicy>;
   readonly status: GQLRuleStatus;
+  /** The status the rule has when it isn't past its expiration time. */
+  readonly statusIfUnexpired: GQLRuleStatus;
   readonly tags?: Maybe<ReadonlyArray<Maybe<Scalars['String']['output']>>>;
   readonly updatedAt: Scalars['String']['output'];
 };
@@ -4731,8 +4811,11 @@ export const GQLSignalType = {
   Custom: 'CUSTOM',
   GeoContainedWithin: 'GEO_CONTAINED_WITHIN',
   GoogleContentSafetyApiImage: 'GOOGLE_CONTENT_SAFETY_API_IMAGE',
+  ImageClipMatch: 'IMAGE_CLIP_MATCH',
   ImageSimilarityDoesNotMatch: 'IMAGE_SIMILARITY_DOES_NOT_MATCH',
   ImageSimilarityMatch: 'IMAGE_SIMILARITY_MATCH',
+  OpenAiCsamGenaiImageModel: 'OPEN_AI_CSAM_GENAI_IMAGE_MODEL',
+  OpenAiCsamOverallImageModel: 'OPEN_AI_CSAM_OVERALL_IMAGE_MODEL',
   OpenAiGraphicViolenceImageModel: 'OPEN_AI_GRAPHIC_VIOLENCE_IMAGE_MODEL',
   OpenAiGraphicViolenceTextModel: 'OPEN_AI_GRAPHIC_VIOLENCE_TEXT_MODEL',
   OpenAiHateTextModel: 'OPEN_AI_HATE_TEXT_MODEL',
@@ -5033,6 +5116,21 @@ export type GQLUpdateActionInput = {
   readonly name?: InputMaybe<Scalars['String']['input']>;
   /** Replace the parameter list (`[]` clears it). Omit to leave unchanged. */
   readonly parameters?: InputMaybe<ReadonlyArray<GQLActionParameterInput>>;
+};
+
+export type GQLUpdateApiKeyInput = {
+  readonly description?: InputMaybe<Scalars['String']['input']>;
+  readonly id: Scalars['ID']['input'];
+  readonly name: Scalars['String']['input'];
+  readonly permissions?: InputMaybe<ReadonlyArray<Scalars['String']['input']>>;
+};
+
+export type GQLUpdateApiKeyResponse =
+  GQLApiKeyMutationError | GQLUpdateApiKeySuccessResponse;
+
+export type GQLUpdateApiKeySuccessResponse = {
+  readonly __typename: 'UpdateApiKeySuccessResponse';
+  readonly record: GQLApiKey;
 };
 
 export type GQLUpdateContentItemTypeInput = {
@@ -5445,6 +5543,8 @@ export type GQLUserRule = GQLRule & {
   readonly parentId?: Maybe<Scalars['ID']['output']>;
   readonly policies: ReadonlyArray<GQLPolicy>;
   readonly status: GQLRuleStatus;
+  /** The status the rule has when it isn't past its expiration time. */
+  readonly statusIfUnexpired: GQLRuleStatus;
   readonly tags?: Maybe<ReadonlyArray<Maybe<Scalars['String']['output']>>>;
   readonly updatedAt: Scalars['String']['output'];
 };
@@ -5559,11 +5659,88 @@ export const GQLZentropiModel = {
 
 export type GQLZentropiModel =
   (typeof GQLZentropiModel)[keyof typeof GQLZentropiModel];
+export type GQLApiKeysQueryVariables = Exact<{ [key: string]: never }>;
+
+export type GQLApiKeysQuery = {
+  readonly __typename: 'Query';
+  readonly apiKeyPermissions: ReadonlyArray<{
+    readonly __typename: 'ApiKeyPermissionDefinition';
+    readonly value: string;
+    readonly description: string;
+  }>;
+  readonly apiKeys: ReadonlyArray<{
+    readonly __typename: 'ApiKey';
+    readonly id: string;
+    readonly name: string;
+    readonly description?: string | null;
+    readonly permissions: ReadonlyArray<string>;
+    readonly createdAt: string;
+    readonly lastUsedAt?: string | null;
+  }>;
+};
+
+export type GQLCreateApiKeyMutationVariables = Exact<{
+  input: GQLCreateApiKeyInput;
+}>;
+
+export type GQLCreateApiKeyMutation = {
+  readonly __typename: 'Mutation';
+  readonly createApiKey:
+    | {
+        readonly __typename: 'ApiKeyMutationError';
+        readonly detail?: string | null;
+      }
+    | {
+        readonly __typename: 'CreateApiKeySuccessResponse';
+        readonly apiKey: string;
+        readonly record: { readonly __typename: 'ApiKey'; readonly id: string };
+      };
+};
+
+export type GQLUpdateApiKeyMutationVariables = Exact<{
+  input: GQLUpdateApiKeyInput;
+}>;
+
+export type GQLUpdateApiKeyMutation = {
+  readonly __typename: 'Mutation';
+  readonly updateApiKey:
+    | {
+        readonly __typename: 'ApiKeyMutationError';
+        readonly detail?: string | null;
+      }
+    | {
+        readonly __typename: 'UpdateApiKeySuccessResponse';
+        readonly record: {
+          readonly __typename: 'ApiKey';
+          readonly id: string;
+          readonly name: string;
+          readonly description?: string | null;
+          readonly permissions: ReadonlyArray<string>;
+        };
+      };
+};
+
+export type GQLDeleteApiKeyMutationVariables = Exact<{
+  id: Scalars['ID']['input'];
+}>;
+
+export type GQLDeleteApiKeyMutation = {
+  readonly __typename: 'Mutation';
+  readonly deleteApiKey:
+    | {
+        readonly __typename: 'ApiKeyMutationError';
+        readonly detail?: string | null;
+      }
+    | {
+        readonly __typename: 'DeleteApiKeySuccessResponse';
+        readonly id: string;
+      };
+};
+
 export type GQLApiAuthQueryVariables = Exact<{ [key: string]: never }>;
 
 export type GQLApiAuthQuery = {
   readonly __typename: 'Query';
-  readonly apiKey: string;
   readonly myOrg?: {
     readonly __typename: 'Org';
     readonly id: string;
@@ -5600,7 +5777,7 @@ export type GQLRotateApiKeyMutation = {
           readonly id: string;
           readonly name: string;
           readonly description?: string | null;
-          readonly isActive: boolean;
+          readonly permissions: ReadonlyArray<string>;
           readonly createdAt: string;
           readonly lastUsedAt?: string | null;
           readonly createdBy?: string | null;
@@ -6844,7 +7021,7 @@ export type GQLIntegrationConfigQuery = {
               readonly label: string;
             }> | null;
           }>;
-          readonly modelCard: {
+          readonly modelCards: ReadonlyArray<{
             readonly __typename: 'ModelCard';
             readonly modelName: string;
             readonly version: string;
@@ -6868,7 +7045,7 @@ export type GQLIntegrationConfigQuery = {
                 readonly value: string;
               }> | null;
             }> | null;
-          };
+          }>;
           readonly apiCredential:
             | {
                 readonly __typename: 'GoogleContentSafetyApiIntegrationApiCredential';
@@ -6877,6 +7054,7 @@ export type GQLIntegrationConfigQuery = {
             | {
                 readonly __typename: 'OpenAiIntegrationApiCredential';
                 readonly apiKey: string;
+                readonly csamClassifierApiKey?: string | null;
               }
             | {
                 readonly __typename: 'PluginIntegrationApiCredential';
@@ -6910,6 +7088,7 @@ export type GQLMyIntegrationsQuery = {
     readonly integrationConfigs: ReadonlyArray<{
       readonly __typename: 'IntegrationConfig';
       readonly name: string;
+      readonly configured: boolean;
     }>;
   } | null;
 };
@@ -6928,6 +7107,12 @@ export type GQLAvailableIntegrationsQuery = {
     readonly requiresConfig: boolean;
     readonly logoUrl?: string | null;
     readonly logoWithBackgroundUrl?: string | null;
+    readonly modelCards: ReadonlyArray<{
+      readonly __typename: 'ModelCard';
+      readonly modelName: string;
+      readonly version: string;
+      readonly releaseDate?: string | null;
+    }>;
   }>;
 };
 
@@ -7462,6 +7647,11 @@ export type GQLGetOrgDataQuery = {
           >;
         }
     >;
+  } | null;
+  readonly me?: {
+    readonly __typename: 'User';
+    readonly id: string;
+    readonly permissions: ReadonlyArray<GQLUserPermission>;
   } | null;
 };
 
@@ -19829,6 +20019,12 @@ export type GQLAddPoliciesMutation = {
       readonly userStrikeCount?: number | null;
       readonly applyUserStrikeCountConfigToChildren?: boolean | null;
     }>;
+    readonly failureDetails: ReadonlyArray<{
+      readonly __typename: 'PolicyCreationFailure';
+      readonly name: string;
+      readonly title: string;
+      readonly detail?: string | null;
+    }>;
   };
 };
 
@@ -19988,6 +20184,7 @@ type GQLRulesDashboardRuleFieldsFragmentContentRuleFragment = {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly status: GQLRuleStatus;
+  readonly statusIfUnexpired: GQLRuleStatus;
   readonly creator: {
     readonly __typename: 'User';
     readonly firstName: string;
@@ -20028,6 +20225,7 @@ type GQLRulesDashboardRuleFieldsFragmentUserRuleFragment = {
   readonly createdAt: string;
   readonly updatedAt: string;
   readonly status: GQLRuleStatus;
+  readonly statusIfUnexpired: GQLRuleStatus;
   readonly creator: {
     readonly __typename: 'User';
     readonly firstName: string;
@@ -20081,6 +20279,7 @@ export type GQLRulesQuery = {
           readonly createdAt: string;
           readonly updatedAt: string;
           readonly status: GQLRuleStatus;
+          readonly statusIfUnexpired: GQLRuleStatus;
           readonly itemTypes: ReadonlyArray<
             | {
                 readonly __typename: 'ContentItemType';
@@ -20298,6 +20497,7 @@ export type GQLRulesQuery = {
           readonly createdAt: string;
           readonly updatedAt: string;
           readonly status: GQLRuleStatus;
+          readonly statusIfUnexpired: GQLRuleStatus;
           readonly conditionSet: {
             readonly __typename: 'ConditionSet';
             readonly conjunction: GQLConditionConjunction;
@@ -20624,6 +20824,7 @@ export type GQLReportingRuleInfoQuery = {
   readonly __typename: 'Query';
   readonly reportingRule?: {
     readonly __typename: 'ReportingRule';
+    readonly id: string;
     readonly name: string;
   } | null;
 };
@@ -20840,32 +21041,19 @@ export type GQLReportingRulePassRateAnalyticsQueryVariables = Exact<{
 
 export type GQLReportingRulePassRateAnalyticsQuery = {
   readonly __typename: 'Query';
-  readonly rule?:
-    | {
-        readonly __typename: 'ContentRule';
-        readonly insights: {
-          readonly __typename: 'RuleInsights';
-          readonly passRateData?: ReadonlyArray<{
-            readonly __typename: 'RulePassRateData';
-            readonly date: string;
-            readonly totalMatches: number;
-            readonly totalRequests: number;
-          } | null> | null;
-        };
-      }
-    | {
-        readonly __typename: 'UserRule';
-        readonly insights: {
-          readonly __typename: 'RuleInsights';
-          readonly passRateData?: ReadonlyArray<{
-            readonly __typename: 'RulePassRateData';
-            readonly date: string;
-            readonly totalMatches: number;
-            readonly totalRequests: number;
-          } | null> | null;
-        };
-      }
-    | null;
+  readonly reportingRule?: {
+    readonly __typename: 'ReportingRule';
+    readonly id: string;
+    readonly insights: {
+      readonly __typename: 'ReportingRuleInsights';
+      readonly passRateData: ReadonlyArray<{
+        readonly __typename: 'ReportingRulePassRateData';
+        readonly date: string;
+        readonly totalMatches: number;
+        readonly totalRequests: number;
+      }>;
+    };
+  } | null;
 };
 
 export type GQLSampleReportingRuleExecutionResultFieldsFragment = {
@@ -20977,6 +21165,7 @@ export type GQLReportingRuleInsightsPriorVersionSamplesQuery = {
   readonly __typename: 'Query';
   readonly reportingRule?: {
     readonly __typename: 'ReportingRule';
+    readonly id: string;
     readonly name: string;
     readonly itemTypes: ReadonlyArray<
       | {
@@ -21047,6 +21236,182 @@ export type GQLReportingRuleInsightsPriorVersionSamplesQuery = {
       }>;
     };
   } | null;
+};
+
+export type GQLGetFullReportingResultForRuleQueryVariables = Exact<{
+  input: GQLGetFullResultForItemInput;
+}>;
+
+export type GQLGetFullReportingResultForRuleQuery = {
+  readonly __typename: 'Query';
+  readonly getFullReportingRuleResultForItem:
+    | { readonly __typename: 'NotFoundError'; readonly title: string }
+    | {
+        readonly __typename: 'ReportingRuleExecutionResult';
+        readonly result?: {
+          readonly __typename: 'ConditionSetWithResult';
+          readonly conjunction?: GQLConditionConjunction | null;
+          readonly conditions: ReadonlyArray<
+            | {
+                readonly __typename: 'ConditionSetWithResult';
+                readonly conjunction?: GQLConditionConjunction | null;
+                readonly conditions: ReadonlyArray<
+                  | { readonly __typename: 'ConditionSetWithResult' }
+                  | {
+                      readonly __typename: 'LeafConditionWithResult';
+                      readonly comparator?: GQLValueComparator | null;
+                      readonly threshold?: string | number | null;
+                      readonly input: {
+                        readonly __typename: 'ConditionInputField';
+                        readonly type: GQLConditionInputInputType;
+                        readonly name?: string | null;
+                        readonly contentTypeId?: string | null;
+                        readonly spec?: {
+                          readonly __typename: 'DerivedFieldSpec';
+                          readonly derivationType: GQLDerivedFieldDerivationType;
+                        } | null;
+                      };
+                      readonly signal?: {
+                        readonly __typename: 'Signal';
+                        readonly id: string;
+                        readonly type: string;
+                        readonly name: string;
+                        readonly subcategory?: string | null;
+                        readonly args?: {
+                          readonly __typename: 'AggregationSignalArgs';
+                        } | null;
+                      } | null;
+                      readonly matchingValues?: {
+                        readonly __typename: 'MatchingValues';
+                        readonly strings?: ReadonlyArray<string> | null;
+                        readonly textBankIds?: ReadonlyArray<string> | null;
+                        readonly locationBankIds?: ReadonlyArray<string> | null;
+                        readonly imageBankIds?: ReadonlyArray<string> | null;
+                        readonly locations?: ReadonlyArray<{
+                          readonly __typename: 'LocationArea';
+                          readonly id: string;
+                          readonly name?: string | null;
+                          readonly geometry: {
+                            readonly __typename: 'LocationGeometry';
+                            readonly radius: number;
+                            readonly center: {
+                              readonly __typename: 'LatLng';
+                              readonly lat: number;
+                              readonly lng: number;
+                            };
+                          };
+                          readonly bounds?: {
+                            readonly __typename: 'PlaceBounds';
+                            readonly northeastCorner: {
+                              readonly __typename: 'LatLng';
+                              readonly lat: number;
+                              readonly lng: number;
+                            };
+                            readonly southwestCorner: {
+                              readonly __typename: 'LatLng';
+                              readonly lat: number;
+                              readonly lng: number;
+                            };
+                          } | null;
+                          readonly googlePlaceInfo?: {
+                            readonly __typename: 'GooglePlaceLocationInfo';
+                            readonly id: string;
+                          } | null;
+                        }> | null;
+                      } | null;
+                      readonly result?: {
+                        readonly __typename: 'ConditionResult';
+                        readonly outcome: GQLConditionOutcome;
+                        readonly score?: string | null;
+                        readonly matchedValue?: string | null;
+                      } | null;
+                    }
+                >;
+                readonly result?: {
+                  readonly __typename: 'ConditionResult';
+                  readonly outcome: GQLConditionOutcome;
+                  readonly score?: string | null;
+                  readonly matchedValue?: string | null;
+                } | null;
+              }
+            | {
+                readonly __typename: 'LeafConditionWithResult';
+                readonly comparator?: GQLValueComparator | null;
+                readonly threshold?: string | number | null;
+                readonly input: {
+                  readonly __typename: 'ConditionInputField';
+                  readonly type: GQLConditionInputInputType;
+                  readonly name?: string | null;
+                  readonly contentTypeId?: string | null;
+                  readonly spec?: {
+                    readonly __typename: 'DerivedFieldSpec';
+                    readonly derivationType: GQLDerivedFieldDerivationType;
+                  } | null;
+                };
+                readonly signal?: {
+                  readonly __typename: 'Signal';
+                  readonly id: string;
+                  readonly type: string;
+                  readonly name: string;
+                  readonly subcategory?: string | null;
+                  readonly args?: {
+                    readonly __typename: 'AggregationSignalArgs';
+                  } | null;
+                } | null;
+                readonly matchingValues?: {
+                  readonly __typename: 'MatchingValues';
+                  readonly strings?: ReadonlyArray<string> | null;
+                  readonly textBankIds?: ReadonlyArray<string> | null;
+                  readonly locationBankIds?: ReadonlyArray<string> | null;
+                  readonly imageBankIds?: ReadonlyArray<string> | null;
+                  readonly locations?: ReadonlyArray<{
+                    readonly __typename: 'LocationArea';
+                    readonly id: string;
+                    readonly name?: string | null;
+                    readonly geometry: {
+                      readonly __typename: 'LocationGeometry';
+                      readonly radius: number;
+                      readonly center: {
+                        readonly __typename: 'LatLng';
+                        readonly lat: number;
+                        readonly lng: number;
+                      };
+                    };
+                    readonly bounds?: {
+                      readonly __typename: 'PlaceBounds';
+                      readonly northeastCorner: {
+                        readonly __typename: 'LatLng';
+                        readonly lat: number;
+                        readonly lng: number;
+                      };
+                      readonly southwestCorner: {
+                        readonly __typename: 'LatLng';
+                        readonly lat: number;
+                        readonly lng: number;
+                      };
+                    } | null;
+                    readonly googlePlaceInfo?: {
+                      readonly __typename: 'GooglePlaceLocationInfo';
+                      readonly id: string;
+                    } | null;
+                  }> | null;
+                } | null;
+                readonly result?: {
+                  readonly __typename: 'ConditionResult';
+                  readonly outcome: GQLConditionOutcome;
+                  readonly score?: string | null;
+                  readonly matchedValue?: string | null;
+                } | null;
+              }
+          >;
+          readonly result?: {
+            readonly __typename: 'ConditionResult';
+            readonly outcome: GQLConditionOutcome;
+            readonly score?: string | null;
+            readonly matchedValue?: string | null;
+          } | null;
+        } | null;
+      };
 };
 
 export type GQLRulePassRateAnalyticsQueryVariables = Exact<{
@@ -23421,6 +23786,7 @@ type GQLRuleFormRuleFieldsFragmentContentRuleFragment = {
   readonly name: string;
   readonly description?: string | null;
   readonly status: GQLRuleStatus;
+  readonly statusIfUnexpired: GQLRuleStatus;
   readonly tags?: ReadonlyArray<string | null> | null;
   readonly maxDailyActions?: number | null;
   readonly expirationTime?: string | null;
@@ -23712,6 +24078,7 @@ type GQLRuleFormRuleFieldsFragmentUserRuleFragment = {
   readonly name: string;
   readonly description?: string | null;
   readonly status: GQLRuleStatus;
+  readonly statusIfUnexpired: GQLRuleStatus;
   readonly tags?: ReadonlyArray<string | null> | null;
   readonly maxDailyActions?: number | null;
   readonly expirationTime?: string | null;
@@ -24014,6 +24381,7 @@ export type GQLRuleQuery = {
         readonly name: string;
         readonly description?: string | null;
         readonly status: GQLRuleStatus;
+        readonly statusIfUnexpired: GQLRuleStatus;
         readonly tags?: ReadonlyArray<string | null> | null;
         readonly maxDailyActions?: number | null;
         readonly expirationTime?: string | null;
@@ -24483,6 +24851,7 @@ export type GQLRuleQuery = {
         readonly name: string;
         readonly description?: string | null;
         readonly status: GQLRuleStatus;
+        readonly statusIfUnexpired: GQLRuleStatus;
         readonly tags?: ReadonlyArray<string | null> | null;
         readonly maxDailyActions?: number | null;
         readonly expirationTime?: string | null;
@@ -26494,6 +26863,7 @@ export const GQLRulesDashboardRuleFieldsFragmentFragmentDoc = gql`
     createdAt
     updatedAt
     status
+    statusIfUnexpired
     policies {
       name
     }
@@ -26830,6 +27200,7 @@ export const GQLRuleFormRuleFieldsFragmentFragmentDoc = gql`
     name
     description
     status
+    statusIfUnexpired
     policies {
       id
     }
@@ -26970,9 +27341,283 @@ export const GQLActionFragmentFragmentDoc = gql`
     }
   }
 `;
+export const GQLApiKeysDocument = gql`
+  query ApiKeys {
+    apiKeyPermissions {
+      value
+      description
+    }
+    apiKeys {
+      id
+      name
+      description
+      permissions
+      createdAt
+      lastUsedAt
+    }
+  }
+`;
+
+/**
+ * __useGQLApiKeysQuery__
+ *
+ * To run a query within a React component, call `useGQLApiKeysQuery` and pass it any options that fit your needs.
+ * When your component renders, `useGQLApiKeysQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useGQLApiKeysQuery({
+ *   variables: {
+ *   },
+ * });
+ */
+export function useGQLApiKeysQuery(
+  baseOptions?: Apollo.QueryHookOptions<
+    GQLApiKeysQuery,
+    GQLApiKeysQueryVariables
+  >,
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<GQLApiKeysQuery, GQLApiKeysQueryVariables>(
+    GQLApiKeysDocument,
+    options,
+  );
+}
+export function useGQLApiKeysLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    GQLApiKeysQuery,
+    GQLApiKeysQueryVariables
+  >,
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<GQLApiKeysQuery, GQLApiKeysQueryVariables>(
+    GQLApiKeysDocument,
+    options,
+  );
+}
+// @ts-ignore
+export function useGQLApiKeysSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    GQLApiKeysQuery,
+    GQLApiKeysQueryVariables
+  >,
+): Apollo.UseSuspenseQueryResult<GQLApiKeysQuery, GQLApiKeysQueryVariables>;
+export function useGQLApiKeysSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        GQLApiKeysQuery,
+        GQLApiKeysQueryVariables
+      >,
+): Apollo.UseSuspenseQueryResult<
+  GQLApiKeysQuery | undefined,
+  GQLApiKeysQueryVariables
+>;
+export function useGQLApiKeysSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        GQLApiKeysQuery,
+        GQLApiKeysQueryVariables
+      >,
+) {
+  const options =
+    baseOptions === Apollo.skipToken
+      ? baseOptions
+      : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<GQLApiKeysQuery, GQLApiKeysQueryVariables>(
+    GQLApiKeysDocument,
+    options,
+  );
+}
+export type GQLApiKeysQueryHookResult = ReturnType<typeof useGQLApiKeysQuery>;
+export type GQLApiKeysLazyQueryHookResult = ReturnType<
+  typeof useGQLApiKeysLazyQuery
+>;
+export type GQLApiKeysSuspenseQueryHookResult = ReturnType<
+  typeof useGQLApiKeysSuspenseQuery
+>;
+export type GQLApiKeysQueryResult = Apollo.QueryResult<
+  GQLApiKeysQuery,
+  GQLApiKeysQueryVariables
+>;
+export const GQLCreateApiKeyDocument = gql`
+  mutation CreateApiKey($input: CreateApiKeyInput!) {
+    createApiKey(input: $input) {
+      ... on CreateApiKeySuccessResponse {
+        apiKey
+        record {
+          id
+        }
+      }
+      ... on ApiKeyMutationError {
+        detail
+      }
+    }
+  }
+`;
+export type GQLCreateApiKeyMutationFn = Apollo.MutationFunction<
+  GQLCreateApiKeyMutation,
+  GQLCreateApiKeyMutationVariables
+>;
+
+/**
+ * __useGQLCreateApiKeyMutation__
+ *
+ * To run a mutation, you first call `useGQLCreateApiKeyMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useGQLCreateApiKeyMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [gqlCreateApiKeyMutation, { data, loading, error }] = useGQLCreateApiKeyMutation({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useGQLCreateApiKeyMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    GQLCreateApiKeyMutation,
+    GQLCreateApiKeyMutationVariables
+  >,
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    GQLCreateApiKeyMutation,
+    GQLCreateApiKeyMutationVariables
+  >(GQLCreateApiKeyDocument, options);
+}
+export type GQLCreateApiKeyMutationHookResult = ReturnType<
+  typeof useGQLCreateApiKeyMutation
+>;
+export type GQLCreateApiKeyMutationResult =
+  Apollo.MutationResult<GQLCreateApiKeyMutation>;
+export type GQLCreateApiKeyMutationOptions = Apollo.BaseMutationOptions<
+  GQLCreateApiKeyMutation,
+  GQLCreateApiKeyMutationVariables
+>;
+export const GQLUpdateApiKeyDocument = gql`
+  mutation UpdateApiKey($input: UpdateApiKeyInput!) {
+    updateApiKey(input: $input) {
+      ... on UpdateApiKeySuccessResponse {
+        record {
+          id
+          name
+          description
+          permissions
+        }
+      }
+      ... on ApiKeyMutationError {
+        detail
+      }
+    }
+  }
+`;
+export type GQLUpdateApiKeyMutationFn = Apollo.MutationFunction<
+  GQLUpdateApiKeyMutation,
+  GQLUpdateApiKeyMutationVariables
+>;
+
+/**
+ * __useGQLUpdateApiKeyMutation__
+ *
+ * To run a mutation, you first call `useGQLUpdateApiKeyMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useGQLUpdateApiKeyMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [gqlUpdateApiKeyMutation, { data, loading, error }] = useGQLUpdateApiKeyMutation({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useGQLUpdateApiKeyMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    GQLUpdateApiKeyMutation,
+    GQLUpdateApiKeyMutationVariables
+  >,
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    GQLUpdateApiKeyMutation,
+    GQLUpdateApiKeyMutationVariables
+  >(GQLUpdateApiKeyDocument, options);
+}
+export type GQLUpdateApiKeyMutationHookResult = ReturnType<
+  typeof useGQLUpdateApiKeyMutation
+>;
+export type GQLUpdateApiKeyMutationResult =
+  Apollo.MutationResult<GQLUpdateApiKeyMutation>;
+export type GQLUpdateApiKeyMutationOptions = Apollo.BaseMutationOptions<
+  GQLUpdateApiKeyMutation,
+  GQLUpdateApiKeyMutationVariables
+>;
+export const GQLDeleteApiKeyDocument = gql`
+  mutation DeleteApiKey($id: ID!) {
+    deleteApiKey(id: $id) {
+      ... on DeleteApiKeySuccessResponse {
+        id
+      }
+      ... on ApiKeyMutationError {
+        detail
+      }
+    }
+  }
+`;
+export type GQLDeleteApiKeyMutationFn = Apollo.MutationFunction<
+  GQLDeleteApiKeyMutation,
+  GQLDeleteApiKeyMutationVariables
+>;
+
+/**
+ * __useGQLDeleteApiKeyMutation__
+ *
+ * To run a mutation, you first call `useGQLDeleteApiKeyMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useGQLDeleteApiKeyMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [gqlDeleteApiKeyMutation, { data, loading, error }] = useGQLDeleteApiKeyMutation({
+ *   variables: {
+ *      id: // value for 'id'
+ *   },
+ * });
+ */
+export function useGQLDeleteApiKeyMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    GQLDeleteApiKeyMutation,
+    GQLDeleteApiKeyMutationVariables
+  >,
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    GQLDeleteApiKeyMutation,
+    GQLDeleteApiKeyMutationVariables
+  >(GQLDeleteApiKeyDocument, options);
+}
+export type GQLDeleteApiKeyMutationHookResult = ReturnType<
+  typeof useGQLDeleteApiKeyMutation
+>;
+export type GQLDeleteApiKeyMutationResult =
+  Apollo.MutationResult<GQLDeleteApiKeyMutation>;
+export type GQLDeleteApiKeyMutationOptions = Apollo.BaseMutationOptions<
+  GQLDeleteApiKeyMutation,
+  GQLDeleteApiKeyMutationVariables
+>;
 export const GQLApiAuthDocument = gql`
   query ApiAuth {
-    apiKey
     myOrg {
       id
       publicSigningKey
@@ -27078,7 +27723,7 @@ export const GQLRotateApiKeyDocument = gql`
           id
           name
           description
-          isActive
+          permissions
           createdAt
           lastUsedAt
           createdBy
@@ -30945,7 +31590,7 @@ export const GQLIntegrationConfigDocument = gql`
           }
           logoUrl
           logoWithBackgroundUrl
-          modelCard {
+          modelCards {
             modelName
             version
             releaseDate
@@ -30972,6 +31617,7 @@ export const GQLIntegrationConfigDocument = gql`
             }
             ... on OpenAiIntegrationApiCredential {
               apiKey
+              csamClassifierApiKey
             }
             ... on ZentropiIntegrationApiCredential {
               apiKey
@@ -31098,6 +31744,7 @@ export const GQLMyIntegrationsDocument = gql`
     myOrg {
       integrationConfigs {
         name
+        configured
       }
     }
   }
@@ -31202,6 +31849,11 @@ export const GQLAvailableIntegrationsDocument = gql`
       requiresConfig
       logoUrl
       logoWithBackgroundUrl
+      modelCards {
+        modelName
+        version
+        releaseDate
+      }
     }
   }
 `;
@@ -31432,6 +32084,10 @@ export const GQLGetOrgDataDocument = gql`
       }
       requiresPolicyForDecisionsInMrt
       allowMultiplePoliciesPerAction
+    }
+    me {
+      id
+      permissions
     }
   }
   ${GQLItemTypeFragmentFragmentDoc}
@@ -40517,6 +41173,11 @@ export const GQLAddPoliciesDocument = gql`
         ...PolicyFields
       }
       failures
+      failureDetails {
+        name
+        title
+        detail
+      }
     }
   }
   ${GQLPolicyFieldsFragmentDoc}
@@ -41554,6 +42215,7 @@ export type GQLActionStatisticsDataQueryResult = Apollo.QueryResult<
 export const GQLReportingRuleInfoDocument = gql`
   query ReportingRuleInfo($id: ID!) {
     reportingRule(id: $id) {
+      id
       name
     }
   }
@@ -41868,7 +42530,8 @@ export type GQLSpotTestRuleQueryResult = Apollo.QueryResult<
 >;
 export const GQLReportingRulePassRateAnalyticsDocument = gql`
   query ReportingRulePassRateAnalytics($id: ID!) {
-    rule(id: $id) {
+    reportingRule(id: $id) {
+      id
       insights {
         passRateData {
           date
@@ -42107,6 +42770,7 @@ export type GQLReportingRuleInsightsCurrentVersionSamplesQueryResult =
 export const GQLReportingRuleInsightsPriorVersionSamplesDocument = gql`
   query ReportingRuleInsightsPriorVersionSamples($id: ID!) {
     reportingRule(id: $id) {
+      id
       name
       itemTypes {
         ... on ItemTypeBase {
@@ -42230,6 +42894,119 @@ export type GQLReportingRuleInsightsPriorVersionSamplesQueryResult =
     GQLReportingRuleInsightsPriorVersionSamplesQuery,
     GQLReportingRuleInsightsPriorVersionSamplesQueryVariables
   >;
+export const GQLGetFullReportingResultForRuleDocument = gql`
+  query GetFullReportingResultForRule($input: GetFullResultForItemInput!) {
+    getFullReportingRuleResultForItem(input: $input) {
+      ... on ReportingRuleExecutionResult {
+        result {
+          ...SampleRuleExecutionResultConditionResultFields
+        }
+      }
+      ... on NotFoundError {
+        title
+      }
+    }
+  }
+  ${GQLSampleRuleExecutionResultConditionResultFieldsFragmentDoc}
+`;
+
+/**
+ * __useGQLGetFullReportingResultForRuleQuery__
+ *
+ * To run a query within a React component, call `useGQLGetFullReportingResultForRuleQuery` and pass it any options that fit your needs.
+ * When your component renders, `useGQLGetFullReportingResultForRuleQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useGQLGetFullReportingResultForRuleQuery({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useGQLGetFullReportingResultForRuleQuery(
+  baseOptions: Apollo.QueryHookOptions<
+    GQLGetFullReportingResultForRuleQuery,
+    GQLGetFullReportingResultForRuleQueryVariables
+  > &
+    (
+      | {
+          variables: GQLGetFullReportingResultForRuleQueryVariables;
+          skip?: boolean;
+        }
+      | { skip: boolean }
+    ),
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<
+    GQLGetFullReportingResultForRuleQuery,
+    GQLGetFullReportingResultForRuleQueryVariables
+  >(GQLGetFullReportingResultForRuleDocument, options);
+}
+export function useGQLGetFullReportingResultForRuleLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    GQLGetFullReportingResultForRuleQuery,
+    GQLGetFullReportingResultForRuleQueryVariables
+  >,
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<
+    GQLGetFullReportingResultForRuleQuery,
+    GQLGetFullReportingResultForRuleQueryVariables
+  >(GQLGetFullReportingResultForRuleDocument, options);
+}
+// @ts-ignore
+export function useGQLGetFullReportingResultForRuleSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    GQLGetFullReportingResultForRuleQuery,
+    GQLGetFullReportingResultForRuleQueryVariables
+  >,
+): Apollo.UseSuspenseQueryResult<
+  GQLGetFullReportingResultForRuleQuery,
+  GQLGetFullReportingResultForRuleQueryVariables
+>;
+export function useGQLGetFullReportingResultForRuleSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        GQLGetFullReportingResultForRuleQuery,
+        GQLGetFullReportingResultForRuleQueryVariables
+      >,
+): Apollo.UseSuspenseQueryResult<
+  GQLGetFullReportingResultForRuleQuery | undefined,
+  GQLGetFullReportingResultForRuleQueryVariables
+>;
+export function useGQLGetFullReportingResultForRuleSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        GQLGetFullReportingResultForRuleQuery,
+        GQLGetFullReportingResultForRuleQueryVariables
+      >,
+) {
+  const options =
+    baseOptions === Apollo.skipToken
+      ? baseOptions
+      : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    GQLGetFullReportingResultForRuleQuery,
+    GQLGetFullReportingResultForRuleQueryVariables
+  >(GQLGetFullReportingResultForRuleDocument, options);
+}
+export type GQLGetFullReportingResultForRuleQueryHookResult = ReturnType<
+  typeof useGQLGetFullReportingResultForRuleQuery
+>;
+export type GQLGetFullReportingResultForRuleLazyQueryHookResult = ReturnType<
+  typeof useGQLGetFullReportingResultForRuleLazyQuery
+>;
+export type GQLGetFullReportingResultForRuleSuspenseQueryHookResult =
+  ReturnType<typeof useGQLGetFullReportingResultForRuleSuspenseQuery>;
+export type GQLGetFullReportingResultForRuleQueryResult = Apollo.QueryResult<
+  GQLGetFullReportingResultForRuleQuery,
+  GQLGetFullReportingResultForRuleQueryVariables
+>;
 export const GQLRulePassRateAnalyticsDocument = gql`
   query RulePassRateAnalytics($id: ID!) {
     rule(id: $id) {
@@ -46546,6 +47323,7 @@ export type GQLSetOrgDefaultSafetySettingsMutationOptions =
   >;
 export const namedOperations = {
   Query: {
+    ApiKeys: 'ApiKeys',
     ApiAuth: 'ApiAuth',
     HashBanks: 'HashBanks',
     HashBankById: 'HashBankById',
@@ -46654,6 +47432,7 @@ export const namedOperations = {
       'ReportingRuleInsightsCurrentVersionSamples',
     ReportingRuleInsightsPriorVersionSamples:
       'ReportingRuleInsightsPriorVersionSamples',
+    GetFullReportingResultForRule: 'GetFullReportingResultForRule',
     RulePassRateAnalytics: 'RulePassRateAnalytics',
     RuleInsightsTableAllSignals: 'RuleInsightsTableAllSignals',
     RuleInsightsCurrentVersionSamples: 'RuleInsightsCurrentVersionSamples',
@@ -46679,6 +47458,9 @@ export const namedOperations = {
     OrgDefaultSafetySettings: 'OrgDefaultSafetySettings',
   },
   Mutation: {
+    CreateApiKey: 'CreateApiKey',
+    UpdateApiKey: 'UpdateApiKey',
+    DeleteApiKey: 'DeleteApiKey',
     RotateApiKey: 'RotateApiKey',
     RotateWebhookSigningKey: 'RotateWebhookSigningKey',
     CreateHashBank: 'CreateHashBank',

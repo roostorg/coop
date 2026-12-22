@@ -10,7 +10,13 @@ import {
   User as UserAlt3Filled,
   type LucideIcon,
 } from 'lucide-react';
-import React, { ReactElement, useEffect, useMemo, useState } from 'react';
+import React, {
+  ReactElement,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { Link, useLocation } from 'react-router';
 
 import DashboardMenuButton from '@/webpages/dashboard/components/DashboardMenuButton';
@@ -245,12 +251,44 @@ export default function Sidebar(props: SidebarProps) {
 
   const [isSettingsMenuExpanded, setIsSettingsMenuExpanded] =
     useState(isSettingsSelected);
+  // Re-sync the submenu to the active route on every navigation: expand on a
+  // settings page, collapse on anything else. `pathname` is in the deps (not
+  // just `isSettingsSelected`) so a submenu that was opened with the gear
+  // button — without ever entering a settings route — still collapses when the
+  // user navigates to another top-level page.
   useEffect(() => {
-    if (isSettingsSelected) {
-      setIsSettingsMenuExpanded(true);
-    }
-  }, [isSettingsSelected]);
+    setIsSettingsMenuExpanded(isSettingsSelected);
+  }, [isSettingsSelected, pathname]);
   const isSettingsMenuVisible = isSettingsMenuExpanded && !collapsed;
+
+  // While the submenu is open, collapse it on any click that isn't a settings
+  // sub-item link or the gear toggle itself — the dashboard content, the
+  // submenu's own padding, other sidebar items, etc. (Clicking a sub-item
+  // navigates to a settings route, which the effect above re-expands, so no
+  // flicker.)
+  const settingsSubItemsRef = useRef<HTMLDivElement>(null);
+  const settingsToggleRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!isSettingsMenuExpanded) {
+      return;
+    }
+    const handlePointerDown = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof Node)) {
+        return;
+      }
+      if (
+        settingsSubItemsRef.current?.contains(target) ||
+        settingsToggleRef.current?.contains(target)
+      ) {
+        return;
+      }
+      setIsSettingsMenuExpanded(false);
+    };
+    // pointerdown covers mouse, touch, and pen uniformly.
+    document.addEventListener('pointerdown', handlePointerDown);
+    return () => document.removeEventListener('pointerdown', handlePointerDown);
+  }, [isSettingsMenuExpanded]);
 
   const settingsMenu = (
     <div
@@ -266,7 +304,10 @@ export default function Sidebar(props: SidebarProps) {
         transition: 'max-height 0.5s ease-in-out',
       }}
     >
-      <div className="flex flex-col gap-[4px] m-[16px]">
+      <div
+        ref={settingsSubItemsRef}
+        className="flex flex-col gap-[4px] m-[16px]"
+      >
         {accessibleSettingsSubItems.map((item) => (
           <Link
             key={item.title}
@@ -294,9 +335,22 @@ export default function Sidebar(props: SidebarProps) {
       } text-[14px] leading-normal`}
     >
       <div className="flex flex-col p-[14px]">
-        <div className="flex items-center justify-between mb-[24px]">
+        <div className="-mx-[2px] mb-[24px] flex h-[40px] items-center gap-[12px]">
+          <button
+            type="button"
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            aria-expanded={!collapsed}
+            className="flex size-[40px] shrink-0 cursor-pointer items-center justify-center rounded border-none bg-transparent p-0 text-black hover:bg-primary/10"
+            onClick={() => setCollapsed((prev) => !prev)}
+          >
+            {collapsed ? (
+              <AngleDoubleRight size={16} aria-hidden="true" />
+            ) : (
+              <AngleDoubleLeft size={16} aria-hidden="true" />
+            )}
+          </button>
           {!collapsed && (
-            <Link to="/" className="mt-[4px] ml-[4px] text-start">
+            <Link to="/">
               <img
                 src={LogoAndWordmarkPurple}
                 alt="Logo"
@@ -305,22 +359,6 @@ export default function Sidebar(props: SidebarProps) {
               />
             </Link>
           )}
-          <div
-            className="flex p-[8px] rounded cursor-pointer hover:bg-primary/10 h-min"
-            onClick={() => setCollapsed((prev) => !prev)}
-          >
-            {collapsed ? (
-              <AngleDoubleRight
-                style={{ width: '16px', height: '16px' }}
-                className="text-black"
-              />
-            ) : (
-              <AngleDoubleLeft
-                style={{ width: '16px', height: '16px' }}
-                className="text-black"
-              />
-            )}
-          </div>
         </div>
         {menuItems.map((item, i) => (
           <React.Fragment key={i}>
@@ -343,6 +381,7 @@ export default function Sidebar(props: SidebarProps) {
               <Tooltip>
                 <TooltipTrigger asChild>
                   <div
+                    ref={settingsToggleRef}
                     role="button"
                     aria-label="Settings"
                     aria-expanded={isSettingsMenuVisible}

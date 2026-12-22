@@ -1,7 +1,7 @@
 import { type ScalarType, type TaggedScalar } from '@roostorg/coop-types';
-import _Ajv, { type JSONSchemaType } from 'ajv-draft-04';
 import _ from 'lodash';
 import { type ReadonlyDeep } from 'type-fest';
+import * as v from 'valibot';
 
 import { extractContentValueOrValues } from '../../condition_evaluator/leafCondition.js';
 import {
@@ -17,7 +17,7 @@ import {
   type CoopError,
 } from '../../utils/errors.js';
 import { everyAsync } from '../../utils/fp-helpers.js';
-import { assertUnreachable } from '../../utils/misc.js';
+import { assertUnreachable, getOwn } from '../../utils/misc.js';
 import { type NonEmptyArray } from '../../utils/typescript-types.js';
 import { type ItemSubmission } from '../itemProcessingService/makeItemSubmission.js';
 import {
@@ -33,8 +33,6 @@ import {
   type SignalOutputType,
   type SignalsService,
 } from '../signalsService/index.js';
-
-const Ajv = _Ajv as unknown as typeof _Ajv.default;
 
 const { sum } = _;
 
@@ -134,7 +132,7 @@ export async function getDerivedFieldInputTypes(
   derivationType: DerivedFieldType,
   orgId: string,
 ): Promise<readonly SignalInputType[]> {
-  const [recipeFirstStep] = derivedFieldRecipes[derivationType];
+  const [recipeFirstStep] = getOwn(derivedFieldRecipes, derivationType)!;
   // NB: this intentionally doesn't check the step's type, so that we'll get
   // type errors if we define new step types besides RUN_SIGNAL.
   const signal = await getSignal({ orgId, signalId: recipeFirstStep.args.id });
@@ -153,7 +151,7 @@ export async function getDerivedFieldOutputType(
   derivationType: DerivedFieldType,
   orgId: string,
 ): Promise<SignalOutputType> {
-  const recipeLastStep = derivedFieldRecipes[derivationType].at(-1)!;
+  const recipeLastStep = getOwn(derivedFieldRecipes, derivationType)!.at(-1)!;
   // NB: this intentionally doesn't check the step's type, so that we'll get type
   // errors if we define new step types besides RUN_SIGNAL.
   const signal = await getSignal({ orgId, signalId: recipeLastStep.args.id });
@@ -170,7 +168,7 @@ export async function getDerivedFieldIsEnabled(
   derivationType: DerivedFieldType,
   orgId: string,
 ) {
-  const runSignalSteps = derivedFieldRecipes[derivationType].filter(
+  const runSignalSteps = getOwn(derivedFieldRecipes, derivationType)!.filter(
     // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
     (it) => it.type === DerivedFieldOperationType.RUN_SIGNAL,
   );
@@ -205,57 +203,32 @@ export function serializeDerivedFieldSpec(spec: DerivedFieldSpec) {
   return b64UrlEncode(jsonStringifyUnstable(spec));
 }
 
-const derivedFieldSpecSchema: JSONSchemaType<DerivedFieldSpec> = {
-  type: 'object',
-  properties: {
-    source: {
-      type: 'object',
-      required: ['type'],
-      oneOf: [
-        {
-          properties: {
-            type: { type: 'string', const: 'FULL_ITEM' },
-          },
-          required: ['type'],
-          additionalProperties: false,
-        },
-        {
-          properties: {
-            type: { type: 'string', const: 'CONTENT_FIELD' },
-            name: { type: 'string' },
-            contentTypeId: { type: 'string' },
-          },
-          required: ['type', 'name', 'contentTypeId'],
-          additionalProperties: false,
-        },
-        {
-          properties: {
-            type: { type: 'string', const: 'CONTENT_COOP_INPUT' },
-            name: { type: 'string', enum: Object.values(CoopInput) },
-          },
-          required: ['type', 'name'],
-          additionalProperties: false,
-        },
-      ],
-    },
-    derivationType: { type: 'string', enum: derivedFieldTypes },
-  },
-  required: ['source', 'derivationType'],
-  additionalProperties: false,
-};
-
-const ajv = new Ajv();
-const validateDerivedFieldSpec = ajv.compile(derivedFieldSpecSchema);
+const derivedFieldSpecSchema = v.strictObject({
+  source: v.variant('type', [
+    v.strictObject({ type: v.literal('FULL_ITEM') }),
+    v.strictObject({
+      type: v.literal('CONTENT_FIELD'),
+      name: v.string(),
+      contentTypeId: v.string(),
+    }),
+    v.strictObject({
+      type: v.literal('CONTENT_COOP_INPUT'),
+      name: v.enum(CoopInput),
+    }),
+  ]),
+  derivationType: v.picklist(derivedFieldTypes),
+});
 
 export function parseDerivedFieldSpec(
   spec: B64UrlOf<JsonOf<DerivedFieldSpec>>,
 ): DerivedFieldSpec {
   const parsedResult = jsonParse(b64UrlDecode(spec));
-  if (validateDerivedFieldSpec(parsedResult)) {
-    return parsedResult;
+  const result = v.safeParse(derivedFieldSpecSchema, parsedResult);
+  if (result.success) {
+    return result.output;
   } else {
     throw new Error(`Invalid derived field spec`, {
-      cause: new AggregateError(validateDerivedFieldSpec.errors ?? []),
+      cause: new AggregateError(result.issues),
     });
   }
 }

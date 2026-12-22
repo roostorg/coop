@@ -11,7 +11,7 @@ These docs focus on providing more detailed information and reference. See the [
 
 - **Operating System**: macOS, Linux, or Windows with WSL2
 - **git** for cloning and contributing
-- **Node.js 24**, **nvm**, and **pnpm** (the version is pinned by `packageManager` in the root `package.json`)
+- **Node.js 26**, **nvm**, and **pnpm** (Linux users may also need the `libatomic`/`libatomic1` package; the pnpm version is pinned by `packageManager` in the root `package.json`)
 - **Docker** and **Docker Compose**
 - **4 GiB RAM** minimum for a bare instance, 8 GiB or more recommended for development
 
@@ -173,12 +173,11 @@ EMAIL_TRANSPORT=console
 ### With distributed tracing
 
 ```sh
+pnpm --filter nodejs-instrumentation run build
 cd server && pnpm run start:trace
 ```
 
-<!-- TODO: Expand on this https://github.com/roostorg/coop/issues/416 -->
-
-View traces at [localhost:16686](http://localhost:16686).
+View traces at [localhost:16686](http://localhost:16686). See [Observability](observability.md) for details.
 
 ### Access points
 

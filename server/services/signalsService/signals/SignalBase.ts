@@ -51,6 +51,11 @@ export interface ImageValue {
   hashes?: {
     pdq?: string;
   };
+  // CLIP embeddings, kept apart from `hashes` because everything in `hashes`
+  // is treated as an exact-match file hash and forwarded to NCMEC reports.
+  embeddings?: {
+    clip_float?: string;
+  };
   // Matched hash banks populated during rule execution
   matchedBanks?: string[];
 }
@@ -90,6 +95,8 @@ export type SignalInput<
   // TODO: figure out a better, generalized way to capture signals' required params.
   contextId?: string;
   contentType?: string;
+  // Name of the content field being scored; set only with `context`.
+  inputFieldName?: string;
   args?: ReadonlyDeep<
     Type extends SignalType ? SignalArgsByType[Type] : unknown
   >;

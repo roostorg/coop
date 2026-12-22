@@ -32,7 +32,7 @@ import {
   sanitizeError,
   type SerializableError,
 } from '../../utils/errors.js';
-import { safeGet, safePick, sleep } from '../../utils/misc.js';
+import { safeGet, safePick, sleep, withRetries } from '../../utils/misc.js';
 import { type RequestHandlerWithBodies } from '../../utils/route-helpers.js';
 import { instantiateOpaqueType } from '../../utils/typescript-types.js';
 import {
@@ -40,12 +40,15 @@ import {
   type EvaluateContentOutput,
 } from './ContentRoutes.js';
 
+const STORE_SUBMISSION_WAIT_MS = 1_000;
+
 export default function submitContent({
   ContentApiLogger,
   RuleEngine,
   Tracer,
   ModerationConfigService,
   Meter,
+  ItemInvestigationService,
 }: // @ts-ignore
 Dependencies): RequestHandlerWithBodies<
   EvaluateContentInputCamelCase,
@@ -193,6 +196,37 @@ Dependencies): RequestHandlerWithBodies<
       res.status(202).end();
     }
 
+    // Store the submission before running rules, as POST /items does, so later
+    // submissions in the same thread can load it as context.
+    const insertWithRetries = Tracer.traced(
+      {
+        resource: 'SubmitContent',
+        operation: 'ItemInvestigationService.insertItem',
+      },
+      withRetries(
+        {
+          maxRetries: 1,
+          initialTimeMsBetweenRetries: 50,
+          maxTimeMsBetweenRetries: 200,
+        },
+        ItemInvestigationService.insertItem.bind(ItemInvestigationService),
+      ),
+    );
+    // Wait at most one second, so a slow database cannot use up the reply time;
+    // rules still run when the write fails or is still in progress.
+    await Promise.race([
+      insertWithRetries({
+        requestId,
+        orgId,
+        itemSubmission: {
+          ...itemSubmissionOrError.itemSubmission,
+          submissionTime:
+            itemSubmissionOrError.itemSubmission.submissionTime ?? new Date(),
+        },
+      }).catch(() => undefined),
+      sleep(STORE_SUBMISSION_WAIT_MS),
+    ]);
+
     // Run rules
     try {
       const results = await RuleEngine.runEnabledRules(
@@ -292,7 +326,7 @@ Dependencies): RequestHandlerWithBodies<
           orgId,
           itemSubmission: itemSubmissionOrError.itemSubmission,
           failureReason: `Rules failed to run for content: ${String(
-            safeGet(e, ['message']),
+            e instanceof Error ? e.message : safeGet(e, ['message']),
           )}`,
         },
         skipWarehouseEventualWriteBatch,

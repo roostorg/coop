@@ -16,6 +16,8 @@ multi-ecosystem-groups:
   docker-images:
     schedule:
       interval: 'weekly'
+    commit-message:
+      prefix: 'chore(deps)'
     labels:
       - 'dependencies'
       - 'dependabot'
@@ -28,6 +30,7 @@ updates:
       - '/client'
       - '/db'
       - '/hma'
+      - '/hma/clip'
       - '/nodejs-instrumentation'
     patterns:
       - '*'
@@ -67,6 +70,9 @@ updates:
     directory: '/'
     schedule:
       interval: 'weekly'
+    commit-message:
+      prefix: 'chore'
+      include: 'scope'
     # Longer than pnpm-workspace.yaml's 3-day minimumReleaseAge (4320 minutes),
     # so a proposed version is always old enough for `pnpm install` to accept.
     # Cooldown applies to version updates only; security updates are proposed
@@ -85,6 +91,10 @@ updates:
         versions: ['>4.3.2 <5.0.0']
       - dependency-name: 'typescript'
         versions: ['>=5.0.0 <6.0.0']
+      # 5.5.2 caps @graphql-tools/utils below 12.0.2, which pulls a version
+      # with high-severity advisories into the server's runtime dependencies.
+      - dependency-name: '@apollo/server'
+        versions: ['5.5.2']
     groups:
       npm-prod-security:
         dependency-type: 'production'
@@ -142,6 +152,8 @@ updates:
     directory: '/'
     schedule:
       interval: 'weekly'
+    commit-message:
+      prefix: 'chore(deps)'
     cooldown:
       default-days: 7
     labels:

@@ -4,14 +4,18 @@ import supertest from 'supertest';
 import { vi } from 'vitest';
 
 import { type Dependencies } from '../../iocContainer/index.js';
+import { API_KEY_PERMISSIONS } from '../../services/apiKeyService/index.js';
 import {
   BUILT_IN_ACTIONS,
+  MAX_ACTOR_NOTE_LENGTH,
   type ItemSchema,
   type ItemType,
   type ItemTypeKind,
 } from '../../services/moderationConfigService/index.js';
 import createOrg from '../../test/fixtureHelpers/createOrg.js';
 import { makeTransactionalTestWithFixture } from '../../test/harness/transactionalTest.js';
+import { createBodySchemaValidator } from '../../utils/bodySchemaValidation.js';
+import actionRoutes from './ActionRoutes.js';
 import getActions, { type GetActionsOutput } from './getActions.js';
 
 const { sortBy } = _;
@@ -93,7 +97,81 @@ const testWithConfig = makeTransactionalTestWithFixture(async ({ deps }) => {
   };
 });
 
-describe('GET actions', () => {
+describe('Actions routes', () => {
+  testWithConfig(
+    'POST /actions rejects valid keys without actions:execute',
+    async ({ deps, request, orgId, user, builtIns }) => {
+      const payload = {
+        itemId: 'user',
+        itemTypeId: user.id,
+        actionId: builtIns[0].id,
+      };
+      for (const permissions of [
+        [],
+        API_KEY_PERMISSIONS.filter(
+          (permission) => permission.value !== 'actions:execute',
+        ).map((permission) => permission.value),
+      ]) {
+        const { apiKey } = await deps.ApiKeyService.createApiKey(
+          orgId,
+          'Restricted',
+          null,
+          null,
+          permissions,
+        );
+        await request
+          .post('/api/v1/actions')
+          .set('x-api-key', apiKey)
+          .send(payload)
+          .expect(403);
+      }
+      const { apiKey } = await deps.ApiKeyService.createApiKey(
+        orgId,
+        'Allowed',
+        null,
+        null,
+        ['actions:execute'],
+      );
+      await request
+        .post('/api/v1/actions')
+        .set('x-api-key', apiKey)
+        .send(payload)
+        .expect(202);
+    },
+  );
+
+  testWithConfig(
+    'GET /actions rejects valid keys without config:read',
+    async ({ deps, request, orgId }) => {
+      for (const permissions of [
+        [],
+        API_KEY_PERMISSIONS.filter(
+          (permission) => permission.value !== 'config:read',
+        ).map((permission) => permission.value),
+      ]) {
+        const { apiKey } = await deps.ApiKeyService.createApiKey(
+          orgId,
+          'Restricted',
+          null,
+          null,
+          permissions,
+        );
+        await request
+          .get('/api/v1/actions')
+          .set('x-api-key', apiKey)
+          .expect(403);
+      }
+      const { apiKey } = await deps.ApiKeyService.createApiKey(
+        orgId,
+        'Allowed',
+        null,
+        null,
+        ['config:read'],
+      );
+      await request.get('/api/v1/actions').set('x-api-key', apiKey).expect(200);
+    },
+  );
+
   testWithConfig(
     'GET actions returns metadata and assignments without webhook credentials',
     async ({
@@ -247,6 +325,67 @@ describe('GET actions', () => {
       expect(response.body).toEqual({ actions: [] });
     },
   );
+});
+
+describe('POST actions', () => {
+  test('validates object parameters and the note code-point limit', async () => {
+    const app = express();
+    app.use(express.json());
+    const schema = actionRoutes.routes.find(
+      ({ method, path }) => method === 'post' && path === '/',
+    )!.bodySchema!;
+    app.post(
+      '/api/v1/actions/',
+      createBodySchemaValidator(schema),
+      (_req, res) => res.sendStatus(204),
+    );
+    app.use(((error, _req, res, _next) => {
+      res.status(error.status ?? 500).json(error);
+    }) satisfies express.ErrorRequestHandler);
+    const body = { actionId: 'a', itemId: 'i', itemTypeId: 't' };
+
+    await supertest(app)
+      .post('/api/v1/actions/')
+      .send({ ...body, parameters: { nested: [null] } })
+      .expect(204);
+    for (const parameters of [[], null]) {
+      await supertest(app)
+        .post('/api/v1/actions/')
+        .send({ ...body, parameters })
+        .expect(400);
+    }
+
+    const mixedNote = `${'a'.repeat(MAX_ACTOR_NOTE_LENGTH - 2)}é😀`;
+    for (const note of ['', 'a'.repeat(MAX_ACTOR_NOTE_LENGTH), mixedNote]) {
+      await supertest(app)
+        .post('/api/v1/actions/')
+        .send({ ...body, note })
+        .expect(204);
+    }
+    for (const note of [
+      'a'.repeat(MAX_ACTOR_NOTE_LENGTH + 1),
+      `${mixedNote}😀`,
+    ]) {
+      const response = await supertest(app)
+        .post('/api/v1/actions/')
+        .send({ ...body, note })
+        .expect(400);
+      expect(response.body).toMatchObject({
+        pointer: '/note',
+        detail: `/note: must NOT have more than ${MAX_ACTOR_NOTE_LENGTH} characters`,
+      });
+    }
+    for (const note of [null, 1]) {
+      const response = await supertest(app)
+        .post('/api/v1/actions/')
+        .send({ ...body, note })
+        .expect(400);
+      expect(response.body).toMatchObject({
+        pointer: '/note',
+        detail: '/note: must be string',
+      });
+    }
+  });
 });
 
 describe('getActions read scheduling', () => {
