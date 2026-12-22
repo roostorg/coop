@@ -472,7 +472,8 @@ const opt = (n) => { const i = args.indexOf(n); return i === -1 ? undefined : ar
 const out = (v) => process.stdout.write(typeof v === 'string' ? v + '\\n' : JSON.stringify(v));
 const save = () => fs.writeFileSync(file, JSON.stringify(state));
 if (args[0] === 'pr' && args[1] === 'list') {
-  if (opt('--label')) return out(state.prs);
+  // Like gh, return at most --limit PRs (30 by default).
+  if (opt('--label')) return out(state.prs.slice(0, Number(opt('--limit') ?? 30)));
   const open = state.combinedPr && opt('--state') === 'open';
   return out(opt('--head') === state.combinedBranch && open ? [state.combinedPr] : []);
 }

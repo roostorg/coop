@@ -382,7 +382,7 @@ function prepare({ prFilter, retry }) {
   ]).sort((a, b) => a.mergedAt.localeCompare(b.mergedAt));
   if (prs.length >= PR_LIMIT) {
     console.log(
-      `::error::listing \`${LABEL}\` PRs merged since ${since} reached the search limit of ${PR_LIMIT}, so fixes would be left out; backport this release line by hand`,
+      `::error::listing \`${LABEL}\` PRs merged since ${since} reached the search limit of ${PR_LIMIT}, so fixes would be left out; backport by hand, as runs fail until the next minor release`,
     );
     process.exitCode = 1;
     writePlan();
