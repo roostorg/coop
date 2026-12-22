@@ -20,7 +20,19 @@ function renderPolicies() {
     },
     { name: 'Discount codes & offers', parentId: 'id-Commerce' },
     { name: 'Commerce' },
-    { name: 'Unrelated' },
+    {
+      name: 'Unrelated',
+      policyText: `
+        <div hidden><span>archived wording</span></div>
+        <p inert>archived wording</p>
+        <p style="display: none !important">archived wording</p>
+        <div style="visibility: hidden">
+          archived wording
+          <span style="visibility: visible">restored wording</span>
+        </div>
+      `,
+      enforcementGuidelines: '<span aria-hidden="true">visible wording</span>',
+    },
   ].map((policy) => ({
     __typename: 'Policy',
     id: `id-${policy.name}`,
@@ -64,6 +76,19 @@ it('finds visible text in policy definitions and enforcement guidelines', async 
   expect(screen.getByText('Advertising')).toBeVisible();
   expect(screen.getByText('Promotions')).toBeVisible();
   expect(screen.queryByText('Unrelated')).toBeNull();
+});
+
+it('skips hidden policy text and keeps visually exposed text searchable', async () => {
+  renderPolicies();
+  const search = await screen.findByRole('textbox');
+  await userEvent.type(search, 'archived wording');
+  expect(screen.queryByText('Unrelated')).toBeNull();
+
+  for (const text of ['restored wording', 'visible wording']) {
+    userEvent.clear(search);
+    await userEvent.type(search, text);
+    expect(screen.getByText('Unrelated')).toBeVisible();
+  }
 });
 
 it('puts a branch with a matching title before text-only matches and restores the tree when cleared', async () => {

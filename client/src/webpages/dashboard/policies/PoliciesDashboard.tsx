@@ -103,14 +103,41 @@ function policyPlainText(html?: string | null) {
 
   const template = document.createElement('template');
   template.innerHTML = html;
-  const content = template.content;
-  content.querySelectorAll('script, style').forEach((node) => node.remove());
-  content
-    .querySelectorAll(
+  const parts: string[] = [];
+
+  function collectText(node: ChildNode, parentVisible: boolean) {
+    if (node.nodeType !== Node.ELEMENT_NODE) {
+      if (parentVisible && node.nodeType === Node.TEXT_NODE) {
+        parts.push(node.textContent ?? '');
+      }
+      return;
+    }
+
+    const element = node as HTMLElement;
+    const style = element.style;
+    if (
+      element.matches('script, style, [hidden], [inert]') ||
+      style?.display === 'none' ||
+      style?.contentVisibility === 'hidden'
+    ) {
+      return;
+    }
+
+    // A child can restore visibility inside a visibility:hidden ancestor.
+    const visibility = style?.visibility;
+    const visible =
+      visibility === 'visible' ||
+      (parentVisible && visibility !== 'hidden' && visibility !== 'collapse');
+    const separatesWords = element.matches(
       'p, div, li, br, hr, pre, blockquote, h1, h2, h3, h4, h5, h6',
-    )
-    .forEach((node) => node.after(' '));
-  return content.textContent.replace(/\s+/g, ' ').trim();
+    );
+    if (separatesWords) parts.push(' ');
+    element.childNodes.forEach((child) => collectText(child, visible));
+    if (separatesWords) parts.push(' ');
+  }
+
+  template.content.childNodes.forEach((child) => collectText(child, true));
+  return parts.join('').replace(/\s+/g, ' ').trim();
 }
 
 export default function PoliciesDashboard() {
