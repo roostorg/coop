@@ -1064,8 +1064,9 @@ const typeDefs = /* GraphQL */ `
     getRecentDecisions(input: RecentDecisionsInput!): [ManualReviewDecision!]!
       @requiresPermissions(anyOf: [])
     getSkipsForRecentDecisions(input: RecentDecisionsInput!): [SkippedJob!]!
-      @requiresPermissions(anyOf: [])
-    getDecidedJob(id: ID!): ManualReviewJob @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [VIEW_MRT_DATA])
+    getDecidedJob(id: ID!): ManualReviewJob
+      @requiresPermissions(anyOf: [VIEW_MRT_DATA])
     # This has to be a string because job IDs don't conform to the ID type
     getDecidedJobFromJobId(id: String!): ManualReviewJobWithDecisions
       @requiresPermissions(anyOf: [])
