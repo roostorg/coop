@@ -1046,7 +1046,7 @@ const typeDefs = /* GraphQL */ `
 
   type Query {
     manualReviewQueue(id: ID!): ManualReviewQueue
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [VIEW_MRT, EDIT_MRT_QUEUES])
     getDecisionCounts(input: GetDecisionCountInput!): [DecisionCount!]!
       @requiresPermissions(anyOf: [VIEW_MRT_DATA])
     getDecisionsTable(
@@ -1093,7 +1093,8 @@ const typeDefs = /* GraphQL */ `
     ): SubmitDecisionResponse! @requiresPermissions(anyOf: [])
     createManualReviewQueue(
       input: CreateManualReviewQueueInput!
-    ): CreateManualReviewQueueResponse! @requiresPermissions(anyOf: [])
+    ): CreateManualReviewQueueResponse!
+      @requiresPermissions(anyOf: [EDIT_MRT_QUEUES])
     updateManualReviewQueue(
       input: UpdateManualReviewQueueInput!
     ): UpdateManualReviewQueueQueueResponse!
