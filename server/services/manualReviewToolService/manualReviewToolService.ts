@@ -1828,7 +1828,7 @@ export class ManualReviewToolService {
     });
     if (!shouldBeAutoActioned || !job) {
       if (job) {
-        await this.#logClaimBestEffort({
+        await this.#recordClaimBestEffort({
           orgId,
           queueId,
           userId,
@@ -1852,7 +1852,7 @@ export class ManualReviewToolService {
         })
         .catch(() => null);
       if (!freshItemInfo) {
-        await this.#logClaimBestEffort({
+        await this.#recordClaimBestEffort({
           orgId,
           queueId,
           userId,
@@ -1885,7 +1885,7 @@ export class ManualReviewToolService {
       // deleted, we should auto-close the job and move on to the next one.
       shouldBeAutoActioned = deletedFieldValue || isDeletedFieldRole;
       if (!shouldBeAutoActioned) {
-        await this.#logClaimBestEffort({
+        await this.#recordClaimBestEffort({
           orgId,
           queueId,
           userId,
@@ -1922,10 +1922,11 @@ export class ManualReviewToolService {
   }
 
   /**
-   * Claim rows are analytics-only (`assigned_at` is nullable; handle-time
-   * queries skip nulls). Match `job_creations` logging: never block dequeue.
+   * Points the reviewer's resume pointer at the job and logs the claim. Claim
+   * rows are analytics-only (`assigned_at` is nullable; handle-time queries
+   * skip nulls). Match `job_creations` logging: never block dequeue.
    */
-  async #logClaimBestEffort(opts: {
+  async #recordClaimBestEffort(opts: {
     orgId: string;
     queueId: string;
     userId: string;
@@ -1949,7 +1950,7 @@ export class ManualReviewToolService {
       this.tracer.addSpan(
         {
           resource: 'mrtService',
-          operation: 'logClaimBestEffort',
+          operation: 'recordClaimBestEffort',
         },
         (span) => {
           span.setAttribute('job.id', jobId);
