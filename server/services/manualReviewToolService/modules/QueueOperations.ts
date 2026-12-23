@@ -2114,16 +2114,17 @@ export default class QueueOperations {
       const job = await this.#getJob(jobId, queue);
 
       if (!job) {
-        // Job not found, nothing to release
-        return;
+        return false;
       }
 
       // Move the job to delayed state with timestamp = now (0 delay)
       // This releases the lock and makes the job immediately available
       // The token parameter ensures only the holder of the lock can release it
       await job.moveToDelayed(Date.now(), lockToken);
+      return true;
     } catch (error: unknown) {
       this.tracer.logActiveSpanFailedIfAny(error);
+      return false;
     }
   }
 
