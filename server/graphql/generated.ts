@@ -3584,6 +3584,7 @@ export type GQLOrg = {
    */
   readonly failedNcmecSubmissions: ReadonlyArray<GQLNcmecFailedSubmission>;
   readonly hasAppealsEnabled: Scalars['Boolean']['output'];
+  readonly hasHashBanksEnabled: Scalars['Boolean']['output'];
   readonly hasNCMECReportingEnabled: Scalars['Boolean']['output'];
   readonly hasPartialItemsEndpoint: Scalars['Boolean']['output'];
   readonly hasReportingRulesEnabled: Scalars['Boolean']['output'];
@@ -12948,6 +12949,11 @@ export type GQLOrgResolvers<
     ContextType
   >;
   hasAppealsEnabled?: Resolver<
+    GQLResolversTypes['Boolean'],
+    ParentType,
+    ContextType
+  >;
+  hasHashBanksEnabled?: Resolver<
     GQLResolversTypes['Boolean'],
     ParentType,
     ContextType

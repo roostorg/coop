@@ -279,6 +279,7 @@ function validateExchangeCredentials(
 }
 
 export class HmaService {
+  readonly isConfigured: boolean;
   private readonly hmaServiceUrl: string;
   private readonly hashBankService: HashBankService;
 
@@ -287,8 +288,9 @@ export class HmaService {
     kyselyPg: Dependencies['KyselyPg'],
     private readonly tracer: Dependencies['Tracer'],
   ) {
-    this.hmaServiceUrl =
-      process.env.HMA_SERVICE_URL ?? 'http://localhost:9876/';
+    const configuredUrl = process.env.HMA_SERVICE_URL?.trim();
+    this.isConfigured = Boolean(configuredUrl);
+    this.hmaServiceUrl = configuredUrl ?? 'http://localhost:9876/';
     this.hashBankService = new HashBankService(kyselyPg);
   }
 

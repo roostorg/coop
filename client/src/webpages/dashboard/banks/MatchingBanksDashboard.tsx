@@ -1,45 +1,47 @@
-import { GQLUserPermission, useGQLPermissionsQuery } from '@/graphql/generated';
+import {
+  GQLUserPermission,
+  useGQLDashboardOrgQuery,
+} from '@/graphql/generated';
 import { userHasPermissions } from '@/routing/permissions';
 import { Hash, Type, Globe as World2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { useSearchParams } from 'react-router';
 
 import CoopButton from '../components/CoopButton';
 import DashboardHeader from '../components/DashboardHeader';
 import TabBar from '../components/TabBar';
+import FullScreenLoading from '@/components/common/FullScreenLoading';
 
 import HashBanksDashboard from './hash/HashBanksDashboard';
 import LocationBanksDashboard from './location/LocationBanksDashboard';
 import TextBanksDashboard from './text/TextBanksDashboard';
 
-const MatchingBanksDashboardTabs = ['HASH', 'TEXT', 'LOCATION'] as const;
-type MatchingBanksDashboardTab = (typeof MatchingBanksDashboardTabs)[number];
+const bankTabs = [
+  { value: 'HASH', label: 'Hash Banks', icon: <Hash /> },
+  { value: 'TEXT', label: 'Text Banks', icon: <Type /> },
+  { value: 'LOCATION', label: 'Location Banks', icon: <World2 /> },
+] as const;
 
 export default function MatchingBanksDashboard() {
   const [searchParams] = useSearchParams();
-  const kindInSearchParams = searchParams.get('kind');
-  const [selectedTab, setSelectedTab] = useState<MatchingBanksDashboardTab>(
-    kindInSearchParams &&
-      MatchingBanksDashboardTabs.includes(
-        kindInSearchParams as MatchingBanksDashboardTab,
-      )
-      ? (kindInSearchParams as MatchingBanksDashboardTab)
-      : 'TEXT',
+  const [requestedTab, setRequestedTab] = useState(searchParams.get('kind'));
+  const { data, loading, error } = useGQLDashboardOrgQuery();
+  const canEditBanks = userHasPermissions(data?.me?.permissions, [
+    GQLUserPermission.MutateLiveRules,
+  ]);
+  const tabs = bankTabs.filter(
+    (tab) => tab.value !== 'HASH' || data?.myOrg?.hasHashBanksEnabled,
   );
-  const [canEditBanks, setCanEditBanks] = useState(true);
-  const { data } = useGQLPermissionsQuery();
+  const selectedTab =
+    tabs.find((tab) => tab.value === requestedTab)?.value ?? 'TEXT';
 
-  const permissions = data?.me?.permissions;
-  useMemo(
-    () =>
-      setCanEditBanks(
-        userHasPermissions(permissions ?? [], [
-          GQLUserPermission.MutateLiveRules,
-        ]),
-      ),
-    [permissions],
-  );
+  if (requestedTab === 'HASH' && loading) {
+    return <FullScreenLoading />;
+  }
+  if (requestedTab === 'HASH' && error) {
+    throw error;
+  }
 
   const createButton = (
     <CoopButton
@@ -74,25 +76,9 @@ export default function MatchingBanksDashboard() {
         rightComponent={createButton}
       />
       <TabBar
-        tabs={[
-          {
-            label: 'Hash Banks',
-            icon: <Hash />,
-            value: 'HASH',
-          },
-          {
-            label: 'Text Banks',
-            icon: <Type />,
-            value: 'TEXT',
-          },
-          {
-            label: 'Location Banks',
-            icon: <World2 />,
-            value: 'LOCATION',
-          },
-        ]}
+        tabs={tabs}
         initialSelectedTab={selectedTab}
-        onTabClick={(val) => setSelectedTab(val)}
+        onTabClick={setRequestedTab}
         currentSelectedTab={selectedTab}
       />
       {selectedTab === 'HASH' ? (
