@@ -18,7 +18,10 @@ const Query = resolvers.Query as Record<
   ResolverFn
 >;
 const Mutation = resolvers.Mutation as Record<
-  'dequeueManualReviewJob' | 'submitManualReviewDecision',
+  | 'dequeueManualReviewJob'
+  | 'submitManualReviewDecision'
+  | 'logSkip'
+  | 'releaseJobLock',
   ResolverFn
 >;
 const ManualReviewQueue = resolvers.ManualReviewQueue as Record<
@@ -106,6 +109,8 @@ function makeCtx(opts: {
         getTotalPendingJobCountForQueues,
         dequeueNextJob,
         submitDecision,
+        logSkip: vi.fn(),
+        releaseJobLock: vi.fn(),
         getAllJobsForQueue,
         getJobsForQueue,
         getExistingJobsForItem,
@@ -376,6 +381,63 @@ describe('MRT queue/job resolvers are membership-scoped', () => {
       ).rejects.toMatchObject({ extensions: { code: 'UNAUTHENTICATED' } });
       expect(getReviewableQueuesForUser).not.toHaveBeenCalled();
     });
+  });
+
+  describe('reviewer permissions', () => {
+    const job = { queueId: 'q-1', jobId: 'job-1', lockToken: 'lock-1' };
+    const decision = {
+      ...job,
+      reportedItemDecisionComponents: [{ ignore: { _: true } }],
+      relatedItemActions: [],
+      reportHistory: [],
+    };
+
+    it.each([
+      ['dequeueManualReviewJob', { queueId: job.queueId }, null],
+      [
+        'submitManualReviewDecision',
+        { input: decision },
+        expect.objectContaining({ success: true }),
+      ],
+      ['logSkip', { input: { queueId: job.queueId, jobId: job.jobId } }, true],
+      ['releaseJobLock', { input: job }, true],
+    ] as const)(
+      'requires a reviewer or queue editor permission for %s',
+      async (name, args, result) => {
+        const call = async (permission: UserPermission) => {
+          const { ctx } = makeCtx({
+            reviewableQueueIds: [job.queueId],
+            user: { id: 'user-1', orgId: 'org-1', permissions: [permission] },
+          });
+          return Mutation[name]({}, args, ctx);
+        };
+
+        await expect(call(UserPermission.VIEW_MRT_DATA)).rejects.toMatchObject({
+          extensions: { code: 'FORBIDDEN' },
+        });
+        await expect(call(UserPermission.VIEW_MRT)).resolves.toEqual(result);
+        await expect(call(UserPermission.EDIT_MRT_QUEUES)).resolves.toEqual(
+          result,
+        );
+      },
+    );
+
+    it.each([
+      ['logSkip', { queueId: job.queueId, jobId: job.jobId }],
+      ['releaseJobLock', job],
+    ] as const)(
+      'denies %s outside the reviewer’s queues',
+      async (name, input) => {
+        const { ctx } = makeCtx({ reviewableQueueIds: ['q-2'] });
+
+        await expect(Mutation[name]({}, { input }, ctx)).rejects.toMatchObject({
+          extensions: { code: 'FORBIDDEN' },
+        });
+        expect(
+          ctx.services.ManualReviewToolService[name],
+        ).not.toHaveBeenCalled();
+      },
+    );
   });
 
   describe('Mutation.dequeueManualReviewJob', () => {
