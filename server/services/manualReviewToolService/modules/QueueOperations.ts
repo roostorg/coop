@@ -1746,8 +1746,8 @@ export default class QueueOperations {
   /**
    * Makes the pointer last at least as long as a lock that was just extended.
    * Never replaces an existing pointer: the reviewer may have claimed another
-   * job while the extension was in flight. Prolonging that job's pointer is
-   * harmless, since its lock still decides whether it can be resumed.
+   * job while the extension was in flight. A reviewer who holds two jobs in
+   * one queue is therefore only offered the latest claim, even once it is done.
    */
   async #keepReviewHint(opts: QueueKey & { userId: string; jobId: JobId }) {
     const key = this.#resumeKey(opts);

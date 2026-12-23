@@ -162,6 +162,28 @@ describe('resuming a review', () => {
   );
 
   testWithQueue(
+    'restores a missing pointer when the lock is extended',
+    async ({ deps, mrtService, owner, enqueue, expirePointerSoon }) => {
+      await enqueue();
+      const claim = await mrtService.dequeueNextJob(owner);
+      if (!claim) throw new Error('expected a claim');
+      await deps.IORedis.del(await expirePointerSoon(owner.queueId));
+      expect(await mrtService.hasResumableJob(owner)).toBe(false);
+
+      await mrtService.resolveContentForReview({
+        queueId: owner.queueId,
+        reviewerId: owner.userId,
+        reviewerOrgId: owner.orgId,
+        lockToken: claim.lockToken,
+        isAppealsQueue: false,
+        job: claim.job,
+      });
+
+      expect(await mrtService.hasResumableJob(owner)).toBe(true);
+    },
+  );
+
+  testWithQueue(
     'resumes the latest claim when an older lock is extended',
     async ({ mrtService, queueOps, owner, enqueue }) => {
       const older = await enqueue();
