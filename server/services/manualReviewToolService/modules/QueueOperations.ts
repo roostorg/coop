@@ -1212,21 +1212,22 @@ export default class QueueOperations {
     isAppealsQueue: boolean;
   }) {
     const { orgId, queueId, jobId, lockToken, isAppealsQueue } = opts;
-    if (isAppealsQueue) {
-      const queue = await this.#getBullAppealQueue(orgId, queueId);
-      const job = await this.#getAppealJob(jobId, queue);
-      if (!job) return false;
-      return (
-        (await job.extendLock(lockToken, MANUAL_REVIEW_LOCK_DURATION_MS)) === 1
-      );
-    }
-
-    const queue = await this.#getBullQueue(orgId, queueId);
-    const job = await this.#getJob(jobId, queue);
+    const job = isAppealsQueue
+      ? await this.#getAppealJob(
+          jobId,
+          await this.#getBullAppealQueue(orgId, queueId),
+        )
+      : await this.#getJob(jobId, await this.#getBullQueue(orgId, queueId));
     if (!job) return false;
-    return (
-      (await job.extendLock(lockToken, MANUAL_REVIEW_LOCK_DURATION_MS)) === 1
-    );
+
+    const extended =
+      (await job.extendLock(lockToken, MANUAL_REVIEW_LOCK_DURATION_MS)) === 1;
+    if (extended) {
+      // The lock token is the reviewer's userId. The resume pointer has to
+      // last at least as long as the lock it points to.
+      await this.rememberReview({ orgId, queueId, userId: lockToken, jobId });
+    }
+    return extended;
   }
 
   async getAllJobsForQueue(opts: {
