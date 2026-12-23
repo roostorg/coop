@@ -71,7 +71,7 @@ const NO_ACCESS_CHANGES = {
   removeAccess: { userIds: [], roleIds: [] },
 };
 
-function renderExistingQueue() {
+function renderExistingQueue(reviewerIds = ['u']) {
   const onUpdate = vi.fn<(input: GQLUpdateManualReviewQueueInput) => object>(
     () => ({
       data: {
@@ -130,6 +130,12 @@ function renderExistingQueue() {
                         lastName: 'Moderator',
                         role: 'MODERATOR',
                       },
+                      {
+                        id: 'z',
+                        firstName: 'Zoe',
+                        lastName: 'Reviewer',
+                        role: 'MODERATOR',
+                      },
                     ],
                     actions: [],
                     usersWhoCanReviewEveryQueue: [{ id: 'admin' }],
@@ -150,7 +156,9 @@ function renderExistingQueue() {
                     id: 'q',
                     name: 'Reports',
                     description: null,
-                    explicitlyAssignedReviewers: [{ id: 'u' }],
+                    explicitlyAssignedReviewers: reviewerIds.map((id) => ({
+                      id,
+                    })),
                     assignedRoleIds: ['r'],
                     hiddenActionIds: [],
                     isAppealsQueue: false,
@@ -217,6 +225,27 @@ it('sends only the added role and reviewer when they are added', async () => {
       roleIds: ['r2'],
     }),
   );
+});
+
+it('lists assigned reviewers by name, and Backspace undoes the latest addition', async () => {
+  const selectedReviewers = () =>
+    [...document.querySelectorAll('.ant-select-selection-item')]
+      .map((it) => it.textContent)
+      .filter((it) =>
+        ['Another Moderator', 'Direct Reviewer', 'Zoe Reviewer'].includes(
+          it ?? '',
+        ),
+      );
+  renderExistingQueue(['z', 'u']);
+  await screen.findByText('Direct Reviewer');
+  expect(selectedReviewers()).toEqual(['Direct Reviewer', 'Zoe Reviewer']);
+
+  const selector = screen.getAllByRole('combobox')[0];
+  fireEvent.mouseDown(selector);
+  fireEvent.click(await screen.findByText('Another Moderator'));
+  expect(selectedReviewers()).toHaveLength(3);
+  fireEvent.keyDown(selector, { key: 'Backspace', which: 8, keyCode: 8 });
+  expect(selectedReviewers()).toEqual(['Direct Reviewer', 'Zoe Reviewer']);
 });
 
 it('sends only the removed grants, after confirmation', async () => {

@@ -349,8 +349,19 @@ export default function ManualReviewQueueForm() {
     if (!queue) {
       return;
     }
-    setModeratorsWithAccess(initialUsers);
-  }, [queue, initialUsers]);
+    // Sort only the initial list. Later additions must stay last, since
+    // Backspace removes the last one.
+    const nameById = new Map(
+      orgUsers.map((it) => [it.id, `${it.firstName} ${it.lastName}`]),
+    );
+    setModeratorsWithAccess(
+      [...initialUsers].sort(
+        (a, b) =>
+          (nameById.get(a) ?? '').localeCompare(nameById.get(b) ?? '') ||
+          a.localeCompare(b),
+      ),
+    );
+  }, [queue, initialUsers, orgUsers]);
 
   if (queueQueryError || error) {
     // eslint-disable-next-line @typescript-eslint/only-throw-error
