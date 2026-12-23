@@ -15,10 +15,10 @@ import {
   GQLUserPermission,
   namedOperations,
   useGQLCreateHashBankMutation,
+  useGQLDashboardOrgQuery,
   useGQLExchangeApiSchemaLazyQuery,
   useGQLExchangeApisQuery,
   useGQLHashBankByIdQuery,
-  useGQLHmaConfigurationQuery,
   useGQLPermissionsQuery,
   useGQLUpdateHashBankExchangeCredentialsMutation,
   useGQLUpdateHashBankMutation,
@@ -216,14 +216,14 @@ function DynamicSchemaFields({
 }
 
 export default function HashBankFormPage() {
-  const { data, loading, error } = useGQLHmaConfigurationQuery();
+  const { data, loading, error } = useGQLDashboardOrgQuery();
   if (loading) {
     return <FullScreenLoading />;
   }
   if (error) {
     throw error;
   }
-  return data?.isHmaConfigured ? (
+  return data?.myOrg?.hasHashBanksEnabled ? (
     <HashBankForm />
   ) : (
     <Navigate replace to="/dashboard/rules/banks" />

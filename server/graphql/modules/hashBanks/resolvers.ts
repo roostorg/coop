@@ -69,13 +69,6 @@ function toGraphQLError(e: unknown): unknown {
 }
 
 const Query: GQLQueryResolvers<Context> = {
-  isHmaConfigured(_, __, context) {
-    if (!context.getUser()?.orgId) {
-      throw unauthenticatedError('User required.');
-    }
-    return context.services.HMAHashBankService.isConfigured;
-  },
-
   async hashBanks(_: unknown, __: unknown, context: Context) {
     const user = context.getUser();
     if (!user?.orgId) {

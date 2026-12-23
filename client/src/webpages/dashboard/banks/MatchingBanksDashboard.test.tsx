@@ -1,7 +1,6 @@
 import {
+  GQLDashboardOrgDocument,
   GQLHashBanksDocument,
-  GQLHmaConfigurationDocument,
-  GQLPermissionsDocument,
   GQLTextBanksDocument,
   GQLUserPermission,
 } from '@/graphql/generated';
@@ -15,22 +14,34 @@ import MatchingBanksDashboard from './MatchingBanksDashboard';
 
 const banksPath = '/dashboard/rules/banks';
 
-function renderBanks(path: string, isHmaConfigured: boolean) {
-  const me = { permissions: [GQLUserPermission.MutateLiveRules] };
+function renderBanks(path: string, hasHashBanksEnabled: boolean) {
+  const me = {
+    __typename: 'User',
+    id: 'user-1',
+    email: 'reviewer@example.com',
+    permissions: [GQLUserPermission.MutateLiveRules],
+  };
+  const myOrg = {
+    __typename: 'Org',
+    id: 'org-1',
+    name: 'Test Org',
+    hasReportingRulesEnabled: false,
+    hasNCMECReportingEnabled: false,
+    hasAppealsEnabled: false,
+    hasHashBanksEnabled,
+  };
   render(
     <MockedProvider
       mocks={[
         {
-          request: { query: GQLHmaConfigurationDocument },
-          result: { data: { isHmaConfigured } },
-        },
-        {
-          request: { query: GQLPermissionsDocument },
-          result: { data: { me } },
+          request: { query: GQLDashboardOrgDocument },
+          result: { data: { myOrg, me } },
         },
         {
           request: { query: GQLTextBanksDocument },
-          result: { data: { myOrg: { banks: { textBanks: [] } }, me } },
+          result: {
+            data: { myOrg: { ...myOrg, banks: { textBanks: [] } }, me },
+          },
         },
         {
           request: { query: GQLHashBanksDocument },

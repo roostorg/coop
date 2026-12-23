@@ -31,6 +31,38 @@ function makeAction(
 }
 
 describe('Org resolvers', () => {
+  describe('hasHashBanksEnabled', () => {
+    const resolve = resolvers.Org.hasHashBanksEnabled as (
+      org: { id: string },
+      args: object,
+      ctx: unknown,
+    ) => boolean;
+
+    function readFlag(user: { orgId: string } | null, isConfigured: boolean) {
+      return resolve(
+        { id: 'org-1' },
+        {},
+        {
+          getUser: () => user,
+          services: { HMAHashBankService: { isConfigured } },
+        },
+      );
+    }
+
+    it.each([true, false])('returns %s for an org member', (configured) => {
+      expect(readFlag({ orgId: 'org-1' }, configured)).toBe(configured);
+    });
+
+    it.each([null, { orgId: 'org-2' }])(
+      'requires the caller to belong to the org',
+      (user) => {
+        expect(() => readFlag(user, true)).toThrow(
+          expect.objectContaining({ extensions: { code: 'UNAUTHENTICATED' } }),
+        );
+      },
+    );
+  });
+
   describe('resolveOrgActions', () => {
     function makeContext(opts: {
       orgId: string;

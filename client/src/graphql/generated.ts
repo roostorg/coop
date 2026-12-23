@@ -3513,6 +3513,7 @@ export type GQLOrg = {
    */
   readonly failedNcmecSubmissions: ReadonlyArray<GQLNcmecFailedSubmission>;
   readonly hasAppealsEnabled: Scalars['Boolean']['output'];
+  readonly hasHashBanksEnabled: Scalars['Boolean']['output'];
   readonly hasNCMECReportingEnabled: Scalars['Boolean']['output'];
   readonly hasPartialItemsEndpoint: Scalars['Boolean']['output'];
   readonly hasReportingRulesEnabled: Scalars['Boolean']['output'];
@@ -3773,7 +3774,6 @@ export type GQLQuery = {
   readonly hashBanks: ReadonlyArray<GQLHashBank>;
   readonly integrationConfig: GQLIntegrationConfigQueryResponse;
   readonly inviteUserToken: GQLInviteUserTokenResponse;
-  readonly isHmaConfigured: Scalars['Boolean']['output'];
   readonly isWarehouseAvailable: Scalars['Boolean']['output'];
   readonly itemActionHistory: ReadonlyArray<GQLItemAction>;
   readonly itemSubmissions: ReadonlyArray<GQLItemSubmissions>;
@@ -5808,13 +5808,6 @@ export type GQLRotateWebhookSigningKeyMutation = {
       };
 };
 
-export type GQLHmaConfigurationQueryVariables = Exact<{ [key: string]: never }>;
-
-export type GQLHmaConfigurationQuery = {
-  readonly __typename: 'Query';
-  readonly isHmaConfigured: boolean;
-};
-
 export type GQLHashBanksQueryVariables = Exact<{ [key: string]: never }>;
 
 export type GQLHashBanksQuery = {
@@ -6173,6 +6166,7 @@ export type GQLDashboardOrgQuery = {
     readonly hasReportingRulesEnabled: boolean;
     readonly hasNCMECReportingEnabled: boolean;
     readonly hasAppealsEnabled: boolean;
+    readonly hasHashBanksEnabled: boolean;
   } | null;
   readonly me?: {
     readonly __typename: 'User';
@@ -27851,102 +27845,6 @@ export type GQLRotateWebhookSigningKeyMutationOptions =
     GQLRotateWebhookSigningKeyMutation,
     GQLRotateWebhookSigningKeyMutationVariables
   >;
-export const GQLHmaConfigurationDocument = gql`
-  query HmaConfiguration {
-    isHmaConfigured
-  }
-`;
-
-/**
- * __useGQLHmaConfigurationQuery__
- *
- * To run a query within a React component, call `useGQLHmaConfigurationQuery` and pass it any options that fit your needs.
- * When your component renders, `useGQLHmaConfigurationQuery` returns an object from Apollo Client that contains loading, error, and data properties
- * you can use to render your UI.
- *
- * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
- *
- * @example
- * const { data, loading, error } = useGQLHmaConfigurationQuery({
- *   variables: {
- *   },
- * });
- */
-export function useGQLHmaConfigurationQuery(
-  baseOptions?: Apollo.QueryHookOptions<
-    GQLHmaConfigurationQuery,
-    GQLHmaConfigurationQueryVariables
-  >,
-) {
-  const options = { ...defaultOptions, ...baseOptions };
-  return Apollo.useQuery<
-    GQLHmaConfigurationQuery,
-    GQLHmaConfigurationQueryVariables
-  >(GQLHmaConfigurationDocument, options);
-}
-export function useGQLHmaConfigurationLazyQuery(
-  baseOptions?: Apollo.LazyQueryHookOptions<
-    GQLHmaConfigurationQuery,
-    GQLHmaConfigurationQueryVariables
-  >,
-) {
-  const options = { ...defaultOptions, ...baseOptions };
-  return Apollo.useLazyQuery<
-    GQLHmaConfigurationQuery,
-    GQLHmaConfigurationQueryVariables
-  >(GQLHmaConfigurationDocument, options);
-}
-// @ts-ignore
-export function useGQLHmaConfigurationSuspenseQuery(
-  baseOptions?: Apollo.SuspenseQueryHookOptions<
-    GQLHmaConfigurationQuery,
-    GQLHmaConfigurationQueryVariables
-  >,
-): Apollo.UseSuspenseQueryResult<
-  GQLHmaConfigurationQuery,
-  GQLHmaConfigurationQueryVariables
->;
-export function useGQLHmaConfigurationSuspenseQuery(
-  baseOptions?:
-    | Apollo.SkipToken
-    | Apollo.SuspenseQueryHookOptions<
-        GQLHmaConfigurationQuery,
-        GQLHmaConfigurationQueryVariables
-      >,
-): Apollo.UseSuspenseQueryResult<
-  GQLHmaConfigurationQuery | undefined,
-  GQLHmaConfigurationQueryVariables
->;
-export function useGQLHmaConfigurationSuspenseQuery(
-  baseOptions?:
-    | Apollo.SkipToken
-    | Apollo.SuspenseQueryHookOptions<
-        GQLHmaConfigurationQuery,
-        GQLHmaConfigurationQueryVariables
-      >,
-) {
-  const options =
-    baseOptions === Apollo.skipToken
-      ? baseOptions
-      : { ...defaultOptions, ...baseOptions };
-  return Apollo.useSuspenseQuery<
-    GQLHmaConfigurationQuery,
-    GQLHmaConfigurationQueryVariables
-  >(GQLHmaConfigurationDocument, options);
-}
-export type GQLHmaConfigurationQueryHookResult = ReturnType<
-  typeof useGQLHmaConfigurationQuery
->;
-export type GQLHmaConfigurationLazyQueryHookResult = ReturnType<
-  typeof useGQLHmaConfigurationLazyQuery
->;
-export type GQLHmaConfigurationSuspenseQueryHookResult = ReturnType<
-  typeof useGQLHmaConfigurationSuspenseQuery
->;
-export type GQLHmaConfigurationQueryResult = Apollo.QueryResult<
-  GQLHmaConfigurationQuery,
-  GQLHmaConfigurationQueryVariables
->;
 export const GQLHashBanksDocument = gql`
   query HashBanks {
     hashBanks {
@@ -29618,6 +29516,7 @@ export const GQLDashboardOrgDocument = gql`
       hasReportingRulesEnabled
       hasNCMECReportingEnabled
       hasAppealsEnabled
+      hasHashBanksEnabled
     }
     me {
       id
@@ -47429,7 +47328,6 @@ export const namedOperations = {
   Query: {
     ApiKeys: 'ApiKeys',
     ApiAuth: 'ApiAuth',
-    HmaConfiguration: 'HmaConfiguration',
     HashBanks: 'HashBanks',
     HashBankById: 'HashBankById',
     ExchangeApis: 'ExchangeApis',

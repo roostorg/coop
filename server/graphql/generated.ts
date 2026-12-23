@@ -3584,6 +3584,7 @@ export type GQLOrg = {
    */
   readonly failedNcmecSubmissions: ReadonlyArray<GQLNcmecFailedSubmission>;
   readonly hasAppealsEnabled: Scalars['Boolean']['output'];
+  readonly hasHashBanksEnabled: Scalars['Boolean']['output'];
   readonly hasNCMECReportingEnabled: Scalars['Boolean']['output'];
   readonly hasPartialItemsEndpoint: Scalars['Boolean']['output'];
   readonly hasReportingRulesEnabled: Scalars['Boolean']['output'];
@@ -3844,7 +3845,6 @@ export type GQLQuery = {
   readonly hashBanks: ReadonlyArray<GQLHashBank>;
   readonly integrationConfig: GQLIntegrationConfigQueryResponse;
   readonly inviteUserToken: GQLInviteUserTokenResponse;
-  readonly isHmaConfigured: Scalars['Boolean']['output'];
   readonly isWarehouseAvailable: Scalars['Boolean']['output'];
   readonly itemActionHistory: ReadonlyArray<GQLItemAction>;
   readonly itemSubmissions: ReadonlyArray<GQLItemSubmissions>;
@@ -12953,6 +12953,11 @@ export type GQLOrgResolvers<
     ParentType,
     ContextType
   >;
+  hasHashBanksEnabled?: Resolver<
+    GQLResolversTypes['Boolean'],
+    ParentType,
+    ContextType
+  >;
   hasNCMECReportingEnabled?: Resolver<
     GQLResolversTypes['Boolean'],
     ParentType,
@@ -13673,11 +13678,6 @@ export type GQLQueryResolvers<
     ParentType,
     ContextType,
     RequireFields<GQLQueryInviteUserTokenArgs, 'token'>
-  >;
-  isHmaConfigured?: Resolver<
-    GQLResolversTypes['Boolean'],
-    ParentType,
-    ContextType
   >;
   isWarehouseAvailable?: Resolver<
     GQLResolversTypes['Boolean'],

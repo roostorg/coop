@@ -1,7 +1,6 @@
 import {
   GQLUserPermission,
-  useGQLHmaConfigurationQuery,
-  useGQLPermissionsQuery,
+  useGQLDashboardOrgQuery,
 } from '@/graphql/generated';
 import { userHasPermissions } from '@/routing/permissions';
 import { Hash, Type, Globe as World2 } from 'lucide-react';
@@ -27,22 +26,21 @@ const bankTabs = [
 export default function MatchingBanksDashboard() {
   const [searchParams] = useSearchParams();
   const [requestedTab, setRequestedTab] = useState(searchParams.get('kind'));
-  const hma = useGQLHmaConfigurationQuery();
-  const { data } = useGQLPermissionsQuery();
+  const { data, loading, error } = useGQLDashboardOrgQuery();
   const canEditBanks = userHasPermissions(data?.me?.permissions, [
     GQLUserPermission.MutateLiveRules,
   ]);
   const tabs = bankTabs.filter(
-    (tab) => tab.value !== 'HASH' || hma.data?.isHmaConfigured,
+    (tab) => tab.value !== 'HASH' || data?.myOrg?.hasHashBanksEnabled,
   );
   const selectedTab =
     tabs.find((tab) => tab.value === requestedTab)?.value ?? 'TEXT';
 
-  if (requestedTab === 'HASH' && hma.loading) {
+  if (requestedTab === 'HASH' && loading) {
     return <FullScreenLoading />;
   }
-  if (requestedTab === 'HASH' && hma.error) {
-    throw hma.error;
+  if (requestedTab === 'HASH' && error) {
+    throw error;
   }
 
   const createButton = (

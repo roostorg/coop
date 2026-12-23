@@ -70,6 +70,7 @@ const typeDefs = /* GraphQL */ `
     report when ncmecMediaReviewRequirement is MINIMUM. Defaults to 1.
     """
     ncmecMinMediaToReview: Int!
+    hasHashBanksEnabled: Boolean!
     hasAppealsEnabled: Boolean!
     ncmecReports: [NCMECReport!]!
     """
@@ -501,6 +502,13 @@ const Org: GQLOrgResolvers = {
       throw unauthenticatedError('User required.');
     }
     return context.services.OrgSettingsService.hasReportingRulesEnabled(org.id);
+  },
+  hasHashBanksEnabled(org, _, context) {
+    const user = context.getUser();
+    if (!user || user.orgId !== org.id) {
+      throw unauthenticatedError('User required.');
+    }
+    return context.services.HMAHashBankService.isConfigured;
   },
   async hasAppealsEnabled(org, _, context) {
     const user = context.getUser();
