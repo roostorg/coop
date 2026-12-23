@@ -4117,6 +4117,11 @@ export type GQLQueryUserHistoryArgs = {
   itemIdentifier: GQLItemIdentifierInput;
 };
 
+export type GQLQueueAccessRemovalsInput = {
+  readonly roleIds: ReadonlyArray<Scalars['ID']['input']>;
+  readonly userIds: ReadonlyArray<Scalars['ID']['input']>;
+};
+
 export type GQLQueueDoesNotExistError = GQLError & {
   readonly __typename?: 'QueueDoesNotExistError';
   readonly detail?: Maybe<Scalars['String']['output']>;
@@ -5269,6 +5274,7 @@ export type GQLUpdateManualReviewQueueInput = {
   readonly id: Scalars['ID']['input'];
   readonly jobSortType?: InputMaybe<GQLJobSortType>;
   readonly name?: InputMaybe<Scalars['String']['input']>;
+  readonly removeAccess?: InputMaybe<GQLQueueAccessRemovalsInput>;
   readonly roleIds: ReadonlyArray<Scalars['ID']['input']>;
   readonly userIds: ReadonlyArray<Scalars['ID']['input']>;
 };
@@ -6791,6 +6797,7 @@ export type GQLResolversTypes = {
   PolicyViolationsCount: ResolverTypeWrapper<GQLPolicyViolationsCount>;
   PostActionsEnqueueSourceInfo: ResolverTypeWrapper<GQLPostActionsEnqueueSourceInfo>;
   Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
+  QueueAccessRemovalsInput: GQLQueueAccessRemovalsInput;
   QueueDoesNotExistError: ResolverTypeWrapper<GQLQueueDoesNotExistError>;
   RecentDecisionsFilterInput: GQLRecentDecisionsFilterInput;
   RecentDecisionsForUser: ResolverTypeWrapper<
@@ -7537,6 +7544,7 @@ export type GQLResolversParentTypes = {
   PolicyViolationsCount: GQLPolicyViolationsCount;
   PostActionsEnqueueSourceInfo: GQLPostActionsEnqueueSourceInfo;
   Query: Record<PropertyKey, never>;
+  QueueAccessRemovalsInput: GQLQueueAccessRemovalsInput;
   QueueDoesNotExistError: GQLQueueDoesNotExistError;
   RecentDecisionsFilterInput: GQLRecentDecisionsFilterInput;
   RecentDecisionsForUser: Omit<GQLRecentDecisionsForUser, 'recentDecisions'> & {

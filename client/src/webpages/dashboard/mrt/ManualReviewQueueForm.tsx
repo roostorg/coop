@@ -283,41 +283,24 @@ export default function ManualReviewQueueForm() {
   const queueQueryLoading = queueQueryParams.loading;
   const queueQueryError = queueQueryParams.error;
 
-  const sortedUsers = useMemo(() => {
-    const usersWithExplicitQueuePermission =
-      queueQueryParams.data?.manualReviewQueue?.explicitlyAssignedReviewers ??
-      [];
-
-    const userIdsWithPermission = usersWithExplicitQueuePermission.map(
-      (it) => it.id,
-    );
-
-    return orgUsers
-      .filter(
-        (it) =>
-          userIdsWithPermission.includes(it.id) ||
-          userIdsWhoCanReviewEveryQueue.includes(it.id),
-      )
-      .sort((a, b) => {
-        if (
-          userIdsWhoCanReviewEveryQueue.includes(a.id) &&
-          !userIdsWhoCanReviewEveryQueue.includes(b.id)
-        ) {
-          return 1;
-        } else if (
-          !userIdsWhoCanReviewEveryQueue.includes(a.id) &&
-          userIdsWhoCanReviewEveryQueue.includes(b.id)
-        ) {
-          return -1;
-        } else {
-          return a.firstName.localeCompare(b.firstName);
-        }
-      });
-  }, [
-    orgUsers,
-    queueQueryParams.data?.manualReviewQueue?.explicitlyAssignedReviewers,
-    userIdsWhoCanReviewEveryQueue,
-  ]);
+  // The directory can be incomplete and global reviewers don't need grants.
+  // Compare against the queue's explicit assignments, never a filtered list.
+  const initialUsers = useMemo(
+    () => queue?.explicitlyAssignedReviewers.map((user) => user.id) ?? [],
+    [queue],
+  );
+  const initialRoles = queue?.assignedRoleIds;
+  const accessChanges = useMemo(
+    () => ({
+      userIds: difference(moderatorsWithAccess, initialUsers),
+      roleIds: difference(rolesWithAccess, initialRoles ?? []),
+      removeAccess: {
+        userIds: difference(initialUsers, moderatorsWithAccess),
+        roleIds: difference(initialRoles ?? [], rolesWithAccess),
+      },
+    }),
+    [initialUsers, initialRoles, moderatorsWithAccess, rolesWithAccess],
+  );
 
   const accessValue = useMemo(
     () => [
@@ -366,8 +349,8 @@ export default function ManualReviewQueueForm() {
     if (!queue) {
       return;
     }
-    setModeratorsWithAccess(sortedUsers.map((it) => it.id));
-  }, [queue, sortedUsers]);
+    setModeratorsWithAccess(initialUsers);
+  }, [queue, initialUsers]);
 
   if (queueQueryError || error) {
     // eslint-disable-next-line @typescript-eslint/only-throw-error
@@ -424,8 +407,7 @@ export default function ManualReviewQueueForm() {
             // We're intentionally casting the empty string to null for the backend.
             // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
             description: queueDescription || null,
-            userIds: moderatorsWithAccess,
-            roleIds: rolesWithAccess,
+            ...accessChanges,
             actionIdsToHide: difference(
               hiddenActionIds,
               initiallyHiddenActionIds,
@@ -454,13 +436,33 @@ export default function ManualReviewQueueForm() {
       hiddenActionIds,
       id,
       initiallyHiddenActionIds,
-      moderatorsWithAccess,
+      accessChanges,
       queueDescription,
       queueName,
-      rolesWithAccess,
       updateManualReviewQueue,
     ],
   );
+
+  const saveChanges = async () => {
+    const { userIds, roleIds } = accessChanges.removeAccess;
+    if (!userIds.length && !roleIds.length) return onUpdateQueue();
+    const removals = [
+      userIds.length
+        ? `${userIds.length} direct reviewer${userIds.length === 1 ? '' : 's'}`
+        : null,
+      roleIds.length
+        ? `${roleIds.length} role${roleIds.length === 1 ? '' : 's'}`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(' and ');
+    setModalInfo({
+      title: 'Remove queue access?',
+      body: `Remove ${removals} from this queue? Reviewers may still have access through other roles or direct assignments.`,
+      buttonText: 'Remove and Save',
+      onClickDone: onUpdateQueue,
+    });
+  };
 
   const hideModal = useCallback(() => setModalInfo(undefined), []);
   const onClickModalFooter = useCallback(() => {
@@ -756,7 +758,11 @@ export default function ManualReviewQueueForm() {
         <CoopButton
           title={id == null ? 'Create Queue' : 'Save Changes'}
           loading={createMutationLoading || updateMutationLoading}
-          disabled={queueName == null || clearReportsConfigInvalid}
+          disabled={
+            queueName == null ||
+            clearReportsConfigInvalid ||
+            (!isCreateForm && !queue)
+          }
           disabledTooltipTitle={
             queueName == null
               ? 'Please provide a name for the queue.'
@@ -765,7 +771,7 @@ export default function ManualReviewQueueForm() {
                 : undefined
           }
           disabledTooltipPlacement="bottom"
-          onClick={id == null ? onCreateQueue : onUpdateQueue}
+          onClick={id == null ? onCreateQueue : saveChanges}
         />
       </div>
       <CoopModal

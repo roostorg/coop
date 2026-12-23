@@ -490,7 +490,14 @@ const typeDefs = /* GraphQL */ `
     clearReportsTriggerActionIds: [ID!]
   }
 
+  input QueueAccessRemovalsInput {
+    userIds: [ID!]!
+    roleIds: [ID!]!
+  }
+
   input UpdateManualReviewQueueInput {
+    # When provided, userIds and roleIds are additions, not replacements.
+    removeAccess: QueueAccessRemovalsInput
     id: ID!
     name: String
     description: String
@@ -2664,6 +2671,7 @@ const Mutation: GQLMutationResolvers = {
       id: queueId,
       name,
       description,
+      removeAccess,
       userIds,
       roleIds,
       actionIdsToHide,
@@ -2681,9 +2689,8 @@ const Mutation: GQLMutationResolvers = {
           orgId: user.orgId,
           description,
           name: name ?? undefined,
-          // Include the user who's creating the queue as having permission to see
-          // the queue
-          userIds: [...userIds, user.id],
+          removeAccess: removeAccess ?? undefined,
+          userIds: removeAccess == null ? [...userIds, user.id] : userIds,
           roleIds,
           actionIdsToHide,
           actionIdsToUnhide,

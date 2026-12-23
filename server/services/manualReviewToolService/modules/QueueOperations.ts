@@ -416,6 +416,7 @@ export default class QueueOperations {
   }
 
   async updateManualReviewQueue(input: {
+    removeAccess?: { userIds: readonly string[]; roleIds: readonly string[] };
     orgId: string;
     queueId: string;
     name?: string;
@@ -438,6 +439,7 @@ export default class QueueOperations {
       description,
       userIds,
       roleIds,
+      removeAccess,
       actionIdsToHide,
       actionIdsToUnhide,
       autoCloseJobs,
@@ -453,68 +455,68 @@ export default class QueueOperations {
     // rows belonging to another org.
     await assertUsersAndQueuesInOrg(this.pgQuery, {
       orgId,
-      userIds,
+      userIds: [...userIds, ...(removeAccess?.userIds ?? [])],
       queueIds: [queueId],
     });
-    await assertRolesInOrg(this.pgQuery, { orgId, roleIds });
+    await assertRolesInOrg(this.pgQuery, {
+      orgId,
+      roleIds: [...roleIds, ...(removeAccess?.roleIds ?? [])],
+    });
 
     return this.transactionWithRetry(async (transaction) => {
-      const [updatedQueue, _, __] = await Promise.all([
-        transaction
-          .updateTable('manual_review_tool.manual_review_queues')
-          .set(
-            removeUndefinedKeys({
-              name,
-              description: replaceEmptyStringWithNull(description),
-              auto_close_jobs: autoCloseJobs,
-              job_sort_type: jobSortType,
-              // null disables the feature and must survive removeUndefinedKeys.
-              clear_reports_disposition: clearReportsDisposition,
-              clear_reports_scope: clearReportsScope,
-            }),
-          )
-          .where('id', '=', queueId)
-          .where('org_id', '=', orgId)
-          .returning(PgQueueSelection)
-          .executeTakeFirstOrThrow(),
-        transaction
-          .insertInto('manual_review_tool.users_and_accessible_queues')
-          .values(
-            userIds.map((userId) => ({
-              queue_id: queueId,
-              user_id: userId,
-            })),
-          )
-          .onConflict((oc) => oc.doNothing())
-          .executeTakeFirstOrThrow(),
-        transaction
-          .deleteFrom('manual_review_tool.users_and_accessible_queues')
-          .where('queue_id', '=', queueId)
-          .where('user_id', 'not in', userIds)
-          .executeTakeFirstOrThrow(),
-      ]);
+      const updatedQueue = await transaction
+        .updateTable('manual_review_tool.manual_review_queues')
+        .set(
+          removeUndefinedKeys({
+            name,
+            description: replaceEmptyStringWithNull(description),
+            auto_close_jobs: autoCloseJobs,
+            job_sort_type: jobSortType,
+            // null disables the feature and must survive removeUndefinedKeys.
+            clear_reports_disposition: clearReportsDisposition,
+            clear_reports_scope: clearReportsScope,
+          }),
+        )
+        .where('id', '=', queueId)
+        .where('org_id', '=', orgId)
+        .returning(PgQueueSelection)
+        .executeTakeFirstOrThrow();
 
+      // A form may be stale or only show some reviewers. Delta clients
+      // change only explicit selections. Omitted removeAccess keeps the
+      // replacement contract for existing API clients.
+      if (userIds.length > 0) {
+        await transaction
+          .insertInto('manual_review_tool.users_and_accessible_queues')
+          .values(userIds.map((user_id) => ({ queue_id: queueId, user_id })))
+          .onConflict((oc) => oc.doNothing())
+          .execute();
+      }
       if (roleIds.length > 0) {
         await transaction
           .insertInto('manual_review_tool.roles_and_accessible_queues')
-          .values(
-            roleIds.map((roleId) => ({
-              queue_id: queueId,
-              role_id: roleId,
-            })),
-          )
+          .values(roleIds.map((role_id) => ({ queue_id: queueId, role_id })))
           .onConflict((oc) => oc.doNothing())
           .execute();
-        await transaction
-          .deleteFrom('manual_review_tool.roles_and_accessible_queues')
-          .where('queue_id', '=', queueId)
-          .where('role_id', 'not in', roleIds)
-          .execute();
+      }
+      const users = transaction
+        .deleteFrom('manual_review_tool.users_and_accessible_queues')
+        .where('queue_id', '=', queueId);
+      const roles = transaction
+        .deleteFrom('manual_review_tool.roles_and_accessible_queues')
+        .where('queue_id', '=', queueId);
+      if (removeAccess) {
+        if (removeAccess.userIds.length)
+          await users.where('user_id', 'in', removeAccess.userIds).execute();
+        if (removeAccess.roleIds.length)
+          await roles.where('role_id', 'in', removeAccess.roleIds).execute();
       } else {
-        await transaction
-          .deleteFrom('manual_review_tool.roles_and_accessible_queues')
-          .where('queue_id', '=', queueId)
-          .execute();
+        await (
+          userIds.length ? users.where('user_id', 'not in', userIds) : users
+        ).execute();
+        await (
+          roleIds.length ? roles.where('role_id', 'not in', roleIds) : roles
+        ).execute();
       }
 
       await this.updateHiddenActionsForQueue({
@@ -2731,6 +2733,7 @@ async function assertUsersInOrg(
   opts: { orgId: string; userIds: readonly string[] },
 ) {
   const { orgId, userIds } = opts;
+  if (userIds.length === 0) return;
   const inOrgUsers = await db
     .selectFrom('public.users')
     .select('id')
