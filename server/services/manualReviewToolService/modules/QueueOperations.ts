@@ -1801,6 +1801,8 @@ export default class QueueOperations {
         queueId,
         jobId: job.data.id,
         lockToken: userId,
+      }).catch((error: unknown) => {
+        this.tracer.logActiveSpanFailedIfAny(error);
       });
       return null;
     }
