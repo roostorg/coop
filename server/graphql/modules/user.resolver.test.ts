@@ -1,7 +1,10 @@
 import { vi } from 'vitest';
 
 import { UserPermission } from '../../services/userManagementService/index.js';
-import { resolvers } from './user.js';
+import { authorizedRootResolvers } from '../../test/authorizedRootResolvers.js';
+import { resolvers as userResolvers } from './user.js';
+
+const resolvers = authorizedRootResolvers(userResolvers);
 
 describe('user resolvers', () => {
   describe('Mutation.deleteUser', () => {
@@ -38,7 +41,7 @@ describe('user resolvers', () => {
       ]);
       await expect(
         Mutation.deleteUser({}, { id: 'victim-1' }, ctx),
-      ).rejects.toThrow('User does not have permission to delete users');
+      ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
       expect(deleteUser).not.toHaveBeenCalled();
     });
 
@@ -127,7 +130,7 @@ describe('user resolvers', () => {
       const { ctx, addFavoriteQueueForUser } = makeCtx({ user: null });
       await expect(
         Mutation.addFavoriteMRTQueue({}, { queueId: 'q-allowed' }, ctx),
-      ).rejects.toThrow('User required.');
+      ).rejects.toMatchObject({ extensions: { code: 'UNAUTHENTICATED' } });
       expect(addFavoriteQueueForUser).not.toHaveBeenCalled();
     });
 

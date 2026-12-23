@@ -90,24 +90,28 @@ export const typeDefs = /* GraphQL */ `
     | MatchingBankNameExistsError
 
   type Query {
-    hashBanks: [HashBank!]!
-    hashBank(name: String!): HashBank
-    hashBankById(id: ID!): HashBank
-    exchangeApis: [ExchangeApiInfo!]!
+    hashBanks: [HashBank!]! @requiresPermissions(anyOf: [])
+    hashBank(name: String!): HashBank @requiresPermissions(anyOf: [])
+    hashBankById(id: ID!): HashBank @requiresPermissions(anyOf: [])
+    exchangeApis: [ExchangeApiInfo!]! @requiresPermissions(anyOf: [])
     exchangeApiSchema(apiName: String!): ExchangeApiSchema
+      @requiresPermissions(anyOf: [])
   }
 
   type Mutation {
     createHashBank(input: CreateHashBankInput!): MutateHashBankResponse!
+      @requiresPermissions(anyOf: [])
     updateHashBank(input: UpdateHashBankInput!): MutateHashBankResponse!
+      @requiresPermissions(anyOf: [MUTATE_LIVE_RULES])
     deleteHashBank(id: ID!): Boolean!
+      @requiresPermissions(anyOf: [MUTATE_LIVE_RULES])
     updateExchangeCredentials(
       apiName: String!
       credentialsJson: String!
-    ): Boolean! @deprecated
+    ): Boolean! @deprecated @requiresPermissions(anyOf: [])
     updateHashBankExchangeCredentials(
       bankId: ID!
       credentialsJson: String!
-    ): ExchangeCredentialStatus!
+    ): ExchangeCredentialStatus! @requiresPermissions(anyOf: [MANAGE_ORG])
   }
 `;

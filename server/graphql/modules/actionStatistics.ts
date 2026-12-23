@@ -1,6 +1,6 @@
 import { getOwn } from '../../utils/misc.js';
 import { type GQLQueryResolvers } from '../generated.js';
-import { unauthenticatedError } from '../utils/errors.js';
+import { requireAuthenticatedUser } from '../utils/authorization.js';
 
 const typeDefs = /* GraphQL */ `
   type ActionData {
@@ -77,22 +77,19 @@ const typeDefs = /* GraphQL */ `
 
   type Query {
     actionStatistics(input: ActionStatisticsInput!): [ActionData!]!
+      @requiresPermissions(anyOf: [])
     topPolicyViolations(
       input: TopPolicyViolationsInput!
-    ): [PolicyViolationsCount!]!
+    ): [PolicyViolationsCount!]! @requiresPermissions(anyOf: [])
     recentUserStrikeActions(
       input: RecentUserStrikeActionsInput!
-    ): [RecentUserStrikeActions!]!
+    ): [RecentUserStrikeActions!]! @requiresPermissions(anyOf: [])
   }
 `;
 
 const Query: GQLQueryResolvers = {
   async actionStatistics(_, { input }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
+    const user = requireAuthenticatedUser(context);
     const a = {
       MANUAL_ACTION_RUN: 'manual-action-run',
       MRT_DECISION: 'mrt-decision',
@@ -123,11 +120,7 @@ const Query: GQLQueryResolvers = {
   },
 
   async topPolicyViolations(_, { input }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
+    const user = requireAuthenticatedUser(context);
     try {
       const policyViolations =
         await context.dataSources.ruleAPI.getPoliciesSortedByViolationCount({
@@ -153,10 +146,7 @@ const Query: GQLQueryResolvers = {
   },
 
   async recentUserStrikeActions(_, { input }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
+    const user = requireAuthenticatedUser(context);
     const recentUserStrikeActions =
       await context.services.UserStrikeService.getRecentUserStrikeActions({
         orgId: user.orgId,

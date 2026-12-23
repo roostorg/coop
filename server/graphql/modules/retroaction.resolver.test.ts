@@ -4,6 +4,7 @@ import {
   UserPermission,
   UserRole,
 } from '../../services/userManagementService/index.js';
+import { authorizedRootResolvers } from '../../test/authorizedRootResolvers.js';
 import { resolvers } from './retroaction.js';
 
 describe('retroaction resolvers', () => {
@@ -32,7 +33,7 @@ describe('retroaction resolvers', () => {
 
       await expect(
         (
-          resolvers.Mutation as {
+          authorizedRootResolvers(resolvers).Mutation as {
             runRetroaction: (...a: unknown[]) => Promise<unknown>;
           }
         ).runRetroaction(
@@ -46,7 +47,7 @@ describe('retroaction resolvers', () => {
           },
           ctx as never,
         ),
-      ).rejects.toThrow('User not authorized to run retroaction.');
+      ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
 
       expect(getRuleByIdAndOrg).not.toHaveBeenCalled();
       expect(runRetroaction).not.toHaveBeenCalled();

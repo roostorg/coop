@@ -22,8 +22,8 @@ import {
 import { type Context } from '../resolvers.js';
 import {
   hasPermission,
+  requireAuthenticatedUser,
   requireChildSafetyPermission,
-  requirePermission,
 } from '../utils/authorization.js';
 import {
   forbiddenError,
@@ -133,8 +133,8 @@ const typeDefs = /* GraphQL */ `
   }
 
   type Query {
-    org(id: ID!): Org
-    appealSettings: AppealSettings
+    org(id: ID!): Org @requiresPermissions(anyOf: [])
+    appealSettings: AppealSettings @requiresPermissions(anyOf: [])
   }
 
   type SetAllUserStrikeThresholdsSuccessResponse {
@@ -168,30 +168,46 @@ const typeDefs = /* GraphQL */ `
 
   type Mutation {
     updateAppealSettings(input: AppealSettingsInput!): AppealSettings!
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     setAllUserStrikeThresholds(
       input: SetAllUserStrikeThresholdsInput!
     ): SetAllUserStrikeThresholdsSuccessResponse!
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateUserStrikeTTL(
       input: UpdateUserStrikeTTLInput!
     ): UpdateUserStrikeTTLSuccessResponse!
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     setOrgDefaultSafetySettings(
       orgDefaultSafetySettings: ModeratorSafetySettingsInput!
     ): SetModeratorSafetySettingsSuccessResponse
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateSSOCredentials(input: UpdateSSOCredentialsInput!): Boolean!
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateOrgInfo(input: UpdateOrgInfoInput!): UpdateOrgInfoSuccessResponse!
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateHasAppealsEnabled(enabled: Boolean!): Boolean!
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateHasReportingRulesEnabled(enabled: Boolean!): Boolean!
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateAllowMultiplePoliciesPerAction(enabled: Boolean!): Boolean!
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateSamlEnabled(enabled: Boolean!): Boolean!
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateRequiresPolicyForDecisions(enabled: Boolean!): Boolean!
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateRequiresDecisionReason(enabled: Boolean!): Boolean!
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateRequiresDecisionReasonOnIgnore(enabled: Boolean!): Boolean!
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateHideSkipButtonForNonAdmins(enabled: Boolean!): Boolean!
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updatePreviewJobsViewEnabled(enabled: Boolean!): Boolean!
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updateIgnoreCallbackUrl(url: String): Boolean!
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     updatePartialItemsSettings(
       input: UpdatePartialItemsSettingsInput!
-    ): Boolean!
+    ): Boolean! @requiresPermissions(anyOf: [MANAGE_ORG])
   }
 `;
 
@@ -899,10 +915,7 @@ const MatchingBanks: GQLMatchingBanksResolvers = {
 
 const Mutation: GQLMutationResolvers = {
   async updateAppealSettings(_, { input }, context) {
-    const user = requirePermission(
-      context.getUser(),
-      UserPermission.MANAGE_ORG,
-    );
+    const user = requireAuthenticatedUser(context);
     const settings =
       await context.services.OrgSettingsService.updateAppealSettings({
         orgId: user.orgId,
@@ -914,15 +927,7 @@ const Mutation: GQLMutationResolvers = {
   },
 
   async setOrgDefaultSafetySettings(_, params, context) {
-    const user = context.getUser();
-    if (!user) {
-      throw unauthenticatedError('User required.');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError(
-        'User does not have permission to update org safety settings',
-      );
-    }
+    const user = requireAuthenticatedUser(context);
     await context.services.UserManagementService.upsertOrgDefaultUserInterfaceSettings(
       {
         orgId: user.orgId,
@@ -933,11 +938,7 @@ const Mutation: GQLMutationResolvers = {
   },
 
   async setAllUserStrikeThresholds(_, params, context) {
-    const user = requirePermission(
-      context.getUser(),
-      UserPermission.MANAGE_ORG,
-    );
-
+    const user = requireAuthenticatedUser(context);
     const thresholds = await validateUserStrikeThresholdActionParameters(
       context,
       user.orgId,
@@ -952,10 +953,7 @@ const Mutation: GQLMutationResolvers = {
   },
 
   async updateUserStrikeTTL(_, { input }, context) {
-    const user = requirePermission(
-      context.getUser(),
-      UserPermission.MANAGE_ORG,
-    );
+    const user = requireAuthenticatedUser(context);
     await context.services.OrgSettingsService.updateUserStrikeTTL({
       orgId: user.orgId,
       ttlDays: input.ttlDays,
@@ -963,17 +961,7 @@ const Mutation: GQLMutationResolvers = {
     return gqlSuccessResult({}, 'UpdateUserStrikeTTLSuccessResponse');
   },
   async updateSSOCredentials(_, { input }, context) {
-    const user = context.getUser();
-    if (!user) {
-      throw unauthenticatedError('User required.');
-    }
-
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError(
-        'User does not have permission to manage SSO settings',
-      );
-    }
-
+    const user = requireAuthenticatedUser(context);
     return context.services.OrgSettingsService.updateSamlSettings({
       orgId: user.orgId,
       ssoUrl: input.ssoUrl,
@@ -981,29 +969,13 @@ const Mutation: GQLMutationResolvers = {
     });
   },
   async updateOrgInfo(_, { input }, context) {
-    const user = context.getUser();
-    if (!user) {
-      throw unauthenticatedError('User required.');
-    }
-
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError('User does not have permission to manage org info');
-    }
-
+    const user = requireAuthenticatedUser(context);
     await context.dataSources.orgAPI.updateOrgInfo(user.orgId, input);
 
     return gqlSuccessResult({}, 'UpdateOrgInfoSuccessResponse');
   },
   async updateHasAppealsEnabled(_, { enabled }, context) {
-    const user = context.getUser();
-    if (!user) {
-      throw unauthenticatedError('User required.');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError(
-        'User does not have permission to update org settings',
-      );
-    }
+    const user = requireAuthenticatedUser(context);
     await context.services.OrgSettingsService.updateHasAppealsEnabled({
       orgId: user.orgId,
       enabled,
@@ -1011,15 +983,7 @@ const Mutation: GQLMutationResolvers = {
     return true;
   },
   async updateHasReportingRulesEnabled(_, { enabled }, context) {
-    const user = context.getUser();
-    if (!user) {
-      throw unauthenticatedError('User required.');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError(
-        'User does not have permission to update org settings',
-      );
-    }
+    const user = requireAuthenticatedUser(context);
     await context.services.OrgSettingsService.updateHasReportingRulesEnabled({
       orgId: user.orgId,
       enabled,
@@ -1027,15 +991,7 @@ const Mutation: GQLMutationResolvers = {
     return true;
   },
   async updateAllowMultiplePoliciesPerAction(_, { enabled }, context) {
-    const user = context.getUser();
-    if (!user) {
-      throw unauthenticatedError('User required.');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError(
-        'User does not have permission to update org settings',
-      );
-    }
+    const user = requireAuthenticatedUser(context);
     await context.services.OrgSettingsService.updateAllowMultiplePoliciesPerAction(
       {
         orgId: user.orgId,
@@ -1045,15 +1001,7 @@ const Mutation: GQLMutationResolvers = {
     return true;
   },
   async updateSamlEnabled(_, { enabled }, context) {
-    const user = context.getUser();
-    if (!user) {
-      throw unauthenticatedError('User required.');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError(
-        'User does not have permission to manage SSO settings',
-      );
-    }
+    const user = requireAuthenticatedUser(context);
     if (enabled) {
       const samlSettings =
         await context.services.OrgSettingsService.getSamlSettings(user.orgId);
@@ -1070,15 +1018,7 @@ const Mutation: GQLMutationResolvers = {
     return true;
   },
   async updateRequiresPolicyForDecisions(_, { enabled }, context) {
-    const user = context.getUser();
-    if (!user) {
-      throw unauthenticatedError('User required.');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError(
-        'User does not have permission to update org settings',
-      );
-    }
+    const user = requireAuthenticatedUser(context);
     await context.services.ManualReviewToolService.updateRequiresPolicyForDecisions(
       user.orgId,
       enabled,
@@ -1086,15 +1026,7 @@ const Mutation: GQLMutationResolvers = {
     return true;
   },
   async updateRequiresDecisionReason(_, { enabled }, context) {
-    const user = context.getUser();
-    if (!user) {
-      throw unauthenticatedError('User required.');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError(
-        'User does not have permission to update org settings',
-      );
-    }
+    const user = requireAuthenticatedUser(context);
     await context.services.ManualReviewToolService.updateRequiresDecisionReason(
       user.orgId,
       enabled,
@@ -1102,15 +1034,7 @@ const Mutation: GQLMutationResolvers = {
     return true;
   },
   async updateRequiresDecisionReasonOnIgnore(_, { enabled }, context) {
-    const user = context.getUser();
-    if (!user) {
-      throw unauthenticatedError('User required.');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError(
-        'User does not have permission to update org settings',
-      );
-    }
+    const user = requireAuthenticatedUser(context);
     await context.services.ManualReviewToolService.updateRequiresDecisionReasonOnIgnore(
       user.orgId,
       enabled,
@@ -1118,15 +1042,7 @@ const Mutation: GQLMutationResolvers = {
     return true;
   },
   async updateHideSkipButtonForNonAdmins(_, { enabled }, context) {
-    const user = context.getUser();
-    if (!user) {
-      throw unauthenticatedError('User required.');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError(
-        'User does not have permission to update org settings',
-      );
-    }
+    const user = requireAuthenticatedUser(context);
     await context.services.ManualReviewToolService.updateHideSkipButtonForNonAdmins(
       user.orgId,
       enabled,
@@ -1134,15 +1050,7 @@ const Mutation: GQLMutationResolvers = {
     return true;
   },
   async updatePreviewJobsViewEnabled(_, { enabled }, context) {
-    const user = context.getUser();
-    if (!user) {
-      throw unauthenticatedError('User required.');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError(
-        'User does not have permission to update org settings',
-      );
-    }
+    const user = requireAuthenticatedUser(context);
     await context.services.ManualReviewToolService.updatePreviewJobsViewEnabled(
       user.orgId,
       enabled,
@@ -1150,15 +1058,7 @@ const Mutation: GQLMutationResolvers = {
     return true;
   },
   async updateIgnoreCallbackUrl(_, { url }, context) {
-    const user = context.getUser();
-    if (!user) {
-      throw unauthenticatedError('User required.');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError(
-        'User does not have permission to update org settings',
-      );
-    }
+    const user = requireAuthenticatedUser(context);
     const ignoreCallbackUrl = url || null;
     if (ignoreCallbackUrl != null && !isValidUrl(ignoreCallbackUrl)) {
       throw userInputError('Ignore callback URL must be a valid http(s) URL');
@@ -1170,15 +1070,7 @@ const Mutation: GQLMutationResolvers = {
     return true;
   },
   async updatePartialItemsSettings(_, { input }, context) {
-    const user = context.getUser();
-    if (!user) {
-      throw unauthenticatedError('User required.');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError(
-        'User does not have permission to update org settings',
-      );
-    }
+    const user = requireAuthenticatedUser(context);
     const endpoint = input.partialItemsEndpoint || null;
     if (endpoint != null && !isValidUrl(endpoint)) {
       throw userInputError(
