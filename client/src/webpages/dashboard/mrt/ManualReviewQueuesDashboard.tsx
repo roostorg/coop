@@ -869,7 +869,7 @@ export default function ManualReviewQueuesDashboard() {
               </div>
             ),
             description: (
-              <div className="min-w-[min(320px,70vw)] break-words">
+              <div className="min-w-[min(320px,70vw)] [overflow-wrap:anywhere]">
                 {values.description}
               </div>
             ),
