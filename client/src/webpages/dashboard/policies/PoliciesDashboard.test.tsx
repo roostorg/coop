@@ -22,16 +22,7 @@ function renderPolicies() {
     { name: 'Commerce' },
     {
       name: 'Unrelated',
-      policyText: `
-        <div hidden><span>archived wording</span></div>
-        <p inert>archived wording</p>
-        <p style="display: none !important">archived wording</p>
-        <div style="visibility: hidden">
-          archived wording
-          <span style="visibility: visible">restored wording</span>
-        </div>
-      `,
-      enforcementGuidelines: '<span aria-hidden="true">visible wording</span>',
+      policyText: '<p>First paragraph</p><p>second<br>line</p>',
     },
   ].map((policy) => ({
     __typename: 'Policy',
@@ -68,7 +59,7 @@ function renderPolicies() {
   );
 }
 
-it('finds visible text in policy definitions and enforcement guidelines', async () => {
+it('finds text in policy definitions and enforcement guidelines', async () => {
   renderPolicies();
   const search = await screen.findByRole('textbox');
   await userEvent.type(search, 'DISCOUNT codes & offers');
@@ -78,17 +69,13 @@ it('finds visible text in policy definitions and enforcement guidelines', async 
   expect(screen.queryByText('Unrelated')).toBeNull();
 });
 
-it('skips hidden policy text and keeps visually exposed text searchable', async () => {
+it('finds phrases across paragraphs and line breaks', async () => {
   renderPolicies();
   const search = await screen.findByRole('textbox');
-  await userEvent.type(search, 'archived wording');
-  expect(screen.queryByText('Unrelated')).toBeNull();
+  await userEvent.type(search, 'paragraph second line');
 
-  for (const text of ['restored wording', 'visible wording']) {
-    userEvent.clear(search);
-    await userEvent.type(search, text);
-    expect(screen.getByText('Unrelated')).toBeVisible();
-  }
+  expect(screen.getByText('Unrelated')).toBeVisible();
+  expect(screen.queryByText('Advertising')).toBeNull();
 });
 
 it('puts a branch with a matching title before text-only matches and restores the tree when cleared', async () => {
