@@ -489,6 +489,26 @@ describe('NCMEC escalation eligibility', () => {
     expect(screen.queryByRole('button', { name: 'Return Job' })).toBeNull();
   });
 
+  it('blocks Return Job and repeat skips while a skip is in flight', async () => {
+    harness.queryData = makeContentQueryData({ hasCreator: false });
+    harness.logSkip.mockReturnValueOnce(new Promise(() => {}));
+    render(<ManualReviewJobReview />);
+    const skip = screen.getByRole('button', { name: /Skip/ });
+    await act(async () => {
+      fireEvent.click(skip);
+    });
+    expect(skip).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Return Job' })).toBeDisabled();
+  });
+
+  it("hides Return Job when the URL holds another reviewer's lock", () => {
+    harness.route = { ...harness.route, lockToken: 'reviewer-2' };
+    harness.queryData = makeContentQueryData({ hasCreator: false });
+    render(<ManualReviewJobReview />);
+    expect(screen.getByRole('button', { name: /Skip/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Return Job' })).toBeNull();
+  });
+
   it('disables NCMEC escalation when a Content item has no creator', async () => {
     harness.queryData = makeContentQueryData({ hasCreator: false });
     render(<ManualReviewJobReview />);

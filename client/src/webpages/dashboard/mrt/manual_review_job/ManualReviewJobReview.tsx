@@ -871,7 +871,7 @@ function ManualReviewJobReviewImpl(props: {
       });
       if (result.data?.releaseJobLock !== true) {
         toast.error(
-          'Could not return the job. Check your access and try again.',
+          'Could not return the job. Your claim may have expired, so it may already be back in the queue.',
         );
         return;
       }
@@ -923,6 +923,12 @@ function ManualReviewJobReviewImpl(props: {
     data.me?.permissions,
     [GQLUserPermission.ManageOrg],
   );
+
+  const canLeaveJob =
+    !org.hideSkipButtonForNonAdmins || userCanBypassSkipRestriction;
+  // Job URLs can be shared, so the lock in the route may be another reviewer's.
+  const canReturnJob =
+    canLeaveJob && lockToken != null && lockToken === data.me?.id;
 
   const filteredActions = org.actions.filter(
     ({ id }) => !queue?.hiddenActionIds?.includes(id),
@@ -1433,8 +1439,6 @@ function ManualReviewJobReviewImpl(props: {
     </Dropdown>
   );
 
-  const canLeaveJob =
-    !org.hideSkipButtonForNonAdmins || userCanBypassSkipRestriction;
   const skipToNextJobButton = canLeaveJob && (
     <Button
       className="bottom-0 w-1/3 !px-2 mb-2 overflow-hidden !border-slate-200 !hover:fill-[#40a9ff] !focus:fill-[#40a9ff]"
@@ -1769,7 +1773,7 @@ function ManualReviewJobReviewImpl(props: {
                   {skipToNextJobButton}
                   {drawer}
                 </div>
-                {canLeaveJob && queueId && lockToken ? (
+                {canReturnJob ? (
                   <Button
                     onClick={returnJob}
                     disabled={busy}
