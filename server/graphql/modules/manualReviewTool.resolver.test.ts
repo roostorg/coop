@@ -413,6 +413,17 @@ describe('MRT queue/job resolvers are membership-scoped', () => {
         queueId: 'q-2',
         userId: 'user-1',
       });
+      await Mutation.dequeueManualReviewJob(
+        {},
+        { queueId: 'q-2', resume: true },
+        ctx,
+      );
+      expect(dequeueNextJob).toHaveBeenLastCalledWith({
+        resume: true,
+        orgId: 'org-1',
+        queueId: 'q-2',
+        userId: 'user-1',
+      });
     });
 
     it('throws when there is no authenticated user', async () => {

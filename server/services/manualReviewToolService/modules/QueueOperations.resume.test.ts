@@ -136,6 +136,54 @@ describe('resuming a review', () => {
       expect(await deps.IORedis.pttl(pointer)).toBeGreaterThan(
         LOCK_DURATION_MS - 30_000,
       );
+      const resumed = await mrtService.dequeueNextJob({
+        orgId,
+        queueId,
+        userId,
+        resume: true,
+      });
+      expect(resumed?.job.id).toBe(appeal.id);
+    },
+  );
+
+  testWithQueue(
+    'keeps a job resumable after it is resumed',
+    async ({ deps, mrtService, owner, enqueue, expirePointerSoon }) => {
+      await enqueue();
+      await mrtService.dequeueNextJob(owner);
+      const pointer = await expirePointerSoon(owner.queueId);
+
+      await mrtService.dequeueNextJob({ ...owner, resume: true });
+
+      expect(await deps.IORedis.pttl(pointer)).toBeGreaterThan(
+        LOCK_DURATION_MS - 30_000,
+      );
+    },
+  );
+
+  testWithQueue(
+    'resumes the latest claim when an older lock is extended',
+    async ({ mrtService, queueOps, owner, enqueue }) => {
+      const older = await enqueue();
+      const latest = await enqueue();
+      await mrtService.dequeueNextJob(owner);
+      await mrtService.dequeueNextJob(owner);
+
+      expect(
+        await queueOps.extendJobLock({
+          orgId: owner.orgId,
+          queueId: owner.queueId,
+          jobId: older.id,
+          lockToken: owner.userId,
+          isAppealsQueue: false,
+        }),
+      ).toBe(true);
+
+      const resumed = await mrtService.dequeueNextJob({
+        ...owner,
+        resume: true,
+      });
+      expect(resumed?.job.id).toBe(latest.id);
     },
   );
 
@@ -200,6 +248,7 @@ describe('resuming a review', () => {
       expect(release).toHaveBeenCalledOnce();
       release.mockRestore();
 
+      expect(await mrtService.hasResumableJob(owner)).toBe(false);
       const claim = await mrtService.dequeueNextJob({ ...owner, resume: true });
       expect(claim?.job.id).toBe(next.id);
     },
@@ -228,6 +277,7 @@ describe('resuming a review', () => {
             decision_reason: null,
           })
           .execute();
+        expect(await mrtService.hasResumableJob(owner)).toBe(false);
         if (cleanupFails) {
           vi.spyOn(queueOps, 'removeJob').mockRejectedValueOnce(
             new Error('Failed to remove job'),

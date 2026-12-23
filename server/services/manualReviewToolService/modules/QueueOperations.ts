@@ -1223,9 +1223,8 @@ export default class QueueOperations {
     const extended =
       (await job.extendLock(lockToken, MANUAL_REVIEW_LOCK_DURATION_MS)) === 1;
     if (extended) {
-      // The lock token is the reviewer's userId. The resume pointer has to
-      // last at least as long as the lock it points to.
-      await this.rememberReview({ orgId, queueId, userId: lockToken, jobId });
+      // The lock token is the reviewer's userId.
+      await this.#keepReviewHint({ orgId, queueId, userId: lockToken, jobId });
     }
     return extended;
   }
@@ -1744,28 +1743,78 @@ export default class QueueOperations {
       });
   }
 
+  /**
+   * Makes the pointer last at least as long as a lock that was just extended.
+   * Never replaces an existing pointer: the reviewer may have claimed another
+   * job while the extension was in flight. Prolonging that job's pointer is
+   * harmless, since its lock still decides whether it can be resumed.
+   */
+  async #keepReviewHint(opts: QueueKey & { userId: string; jobId: JobId }) {
+    const key = this.#resumeKey(opts);
+    try {
+      if (
+        (await this.redis.pexpire(key, MANUAL_REVIEW_LOCK_DURATION_MS)) !== 1
+      ) {
+        await this.redis.set(
+          key,
+          opts.jobId,
+          'PX',
+          MANUAL_REVIEW_LOCK_DURATION_MS,
+          'NX',
+        );
+      }
+    } catch (error: unknown) {
+      this.tracer.logActiveSpanFailedIfAny(error);
+    }
+  }
+
   async #reviewHint(opts: QueueKey & { userId: string }) {
     const id = await this.redis.get(this.#resumeKey(opts));
     if (!id) return undefined;
     const queue = await this.bullQueues.get(opts);
-    // Only rememberReview writes this key. #getJob also checks the full
-    // external id so a replacement report for the same item cannot match.
+    // Only rememberReview and #keepReviewHint write this key. #getJob also
+    // checks the full external id so a replacement report for the same item
+    // cannot match.
     return this.#getJob(id as JobId, queue);
   }
 
   async hasResumableJob(opts: QueueKey & { userId: string }) {
     try {
       const job = await this.#reviewHint(opts);
+      if (!job) return false;
       // Dashboard polls must never renew abandoned locks.
+      const lockHolder = await this.redis.get(
+        `${job.queueQualifiedName}:${job.id}:lock`,
+      );
+      if (lockHolder !== opts.userId) return false;
+      // Both normally release the lock, but that step can fail.
+      const skips = await this.getActiveReviewerSkips({
+        ...opts,
+        reviewerId: opts.userId,
+      });
       return (
-        job != null &&
-        (await this.redis.get(`${job.queueQualifiedName}:${job.id}:lock`)) ===
-          opts.userId
+        !skips.has(job.data.id) &&
+        !(await this.#hasDecision(opts.orgId, job.data.id))
       );
     } catch (error: unknown) {
       this.tracer.logActiveSpanFailedIfAny(error);
       return false;
     }
+  }
+
+  /**
+   * A decision may commit just before a failed Bull removal. Checks the
+   * primary, since a replica may not have the decision yet.
+   */
+  async #hasDecision(orgId: string, jobId: JobId) {
+    const decision = await this.pgQuery
+      .selectFrom('manual_review_tool.manual_review_decisions')
+      .select('id')
+      .where('created_at', '>=', new Date('2023-10-01'))
+      .where('org_id', '=', orgId)
+      .where('id', '=', jobIdToGuid(jobId))
+      .executeTakeFirst();
+    return decision !== undefined;
   }
 
   async resumeReview(opts: QueueKey & { userId: string }) {
@@ -1787,16 +1836,7 @@ export default class QueueOperations {
       return null;
     }
     await this.rememberReview({ ...opts, jobId: job.data.id });
-    // A decision may commit just before a failed Bull removal. Check the
-    // primary here rather than returning a job from a lagging replica.
-    const decision = await this.pgQuery
-      .selectFrom('manual_review_tool.manual_review_decisions')
-      .select('id')
-      .where('created_at', '>=', new Date('2023-10-01'))
-      .where('org_id', '=', orgId)
-      .where('id', '=', jobIdToGuid(job.data.id))
-      .executeTakeFirst();
-    if (decision) {
+    if (await this.#hasDecision(orgId, job.data.id)) {
       await this.removeJob({
         orgId,
         queueId,
