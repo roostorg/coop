@@ -16,7 +16,6 @@ import {
   type ThreadItemType as ThreadItemTypeT,
   type UserItemType as UserItemTypeT,
 } from '../../services/moderationConfigService/index.js';
-import { UserPermission } from '../../services/userManagementService/index.js';
 import { filterNullOrUndefined } from '../../utils/collections.js';
 import { isCoopErrorOfType } from '../../utils/errors.js';
 import { assertUnreachable } from '../../utils/misc.js';
@@ -40,7 +39,7 @@ import {
 import { type Context } from '../resolvers.js';
 import { formatItemSubmissionForGQL } from '../types.js';
 import { beforeContentAccess } from '../utils/contentAccess.js';
-import { forbiddenError, unauthenticatedError } from '../utils/errors.js';
+import { unauthenticatedError } from '../utils/errors.js';
 import { gqlErrorResult, gqlSuccessResult } from '../utils/gqlResult.js';
 
 export type ItemTypeResolversParentType = ItemTypeT | ItemTypeSelector;
@@ -465,24 +464,24 @@ const typeDefs = /* GraphQL */ `
   type Mutation {
     createContentItemType(
       input: CreateContentItemTypeInput!
-    ): MutateContentItemTypeResponse! @requiresPermissions(anyOf: [])
+    ): MutateContentItemTypeResponse! @requiresPermissions(anyOf: [MANAGE_ORG])
     updateContentItemType(
       input: UpdateContentItemTypeInput!
-    ): MutateContentItemTypeResponse! @requiresPermissions(anyOf: [])
+    ): MutateContentItemTypeResponse! @requiresPermissions(anyOf: [MANAGE_ORG])
     createThreadItemType(
       input: CreateThreadItemTypeInput!
-    ): MutateThreadItemTypeResponse! @requiresPermissions(anyOf: [])
+    ): MutateThreadItemTypeResponse! @requiresPermissions(anyOf: [MANAGE_ORG])
     updateThreadItemType(
       input: UpdateThreadItemTypeInput!
-    ): MutateThreadItemTypeResponse! @requiresPermissions(anyOf: [])
+    ): MutateThreadItemTypeResponse! @requiresPermissions(anyOf: [MANAGE_ORG])
     createUserItemType(
       input: CreateUserItemTypeInput!
-    ): MutateUserItemTypeResponse! @requiresPermissions(anyOf: [])
+    ): MutateUserItemTypeResponse! @requiresPermissions(anyOf: [MANAGE_ORG])
     updateUserItemType(
       input: UpdateUserItemTypeInput!
-    ): MutateUserItemTypeResponse! @requiresPermissions(anyOf: [])
+    ): MutateUserItemTypeResponse! @requiresPermissions(anyOf: [MANAGE_ORG])
     deleteItemType(id: ID!): DeleteItemTypeResponse!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [MANAGE_ORG])
   }
 `;
 
@@ -854,12 +853,6 @@ async function runItemTypeMutation<T, E>(
   ) => Promise<T>,
   mapError: (error: unknown) => E,
 ): Promise<T | E> {
-  if (
-    !context.getUser()?.getPermissions().includes(UserPermission.MANAGE_ORG)
-  ) {
-    throw forbiddenError('User does not have permission to manage item types');
-  }
-
   try {
     const result = await context.services.transaction(async (trx) => {
       const config =

@@ -8,10 +8,12 @@ import {
   makeItemTypeNameAlreadyExistsError,
 } from '../../services/moderationConfigService/index.js';
 import { UserPermission } from '../../services/userManagementService/index.js';
+import { authorizedRootResolvers } from '../../test/authorizedRootResolvers.js';
 import { makeNotFoundError } from '../../utils/errors.js';
 import { type Context } from '../resolvers.js';
-import { resolvers } from './itemType.js';
+import { resolvers as itemTypeResolvers } from './itemType.js';
 
+const resolvers = authorizedRootResolvers(itemTypeResolvers);
 const orgId = 'org-id';
 const itemTypeId = 'item-type-id';
 const hiddenFields = ['email'];
@@ -134,7 +136,10 @@ it.each([
   const { context } = makeContext([UserPermission.VIEW_MRT]);
   await expect(
     callMutation(name, { id: itemTypeId, name: 'type name', fields }, context),
-  ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
+  ).rejects.toMatchObject({
+    message: expect.stringContaining('MANAGE_ORG'),
+    extensions: { code: 'FORBIDDEN' },
+  });
 });
 
 it('allows deletion with MANAGE_ORG', async () => {
