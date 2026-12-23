@@ -52,6 +52,15 @@ const typeDefs = /* GraphQL */ `
     itemTypes: [ItemType!]!
     actions: [Action!]!
     banks: MatchingBanks
+      @requiresPermissions(
+        anyOf: [
+          VIEW_RULES_DASHBOARD
+          MUTATE_NON_LIVE_RULES
+          MUTATE_LIVE_RULES
+          EDIT_MRT_QUEUES
+          MANAGE_ROUTING_RULES
+        ]
+      )
     policies: [Policy!]!
     mrtQueues: [ManualReviewQueue!]!
     apiKey: String! @deprecated(reason: "Use Query.apiKeys instead.")
