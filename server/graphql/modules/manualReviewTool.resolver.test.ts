@@ -388,10 +388,8 @@ describe('MRT queue/job resolvers are membership-scoped', () => {
       );
       expect(releaseJobLock).not.toHaveBeenCalled();
     });
-    it('respects ownership and skip restrictions', async () => {
-      const { ctx, releaseJobLock, getHideSkipButtonForNonAdmins } = makeCtx({
-        reviewableQueueIds: ['q-1'],
-      });
+    it("refuses another reviewer's lock", async () => {
+      const { ctx, releaseJobLock } = makeCtx({ reviewableQueueIds: ['q-1'] });
       await expect(
         Mutation.releaseJobLock(
           {},
@@ -399,12 +397,29 @@ describe('MRT queue/job resolvers are membership-scoped', () => {
           ctx,
         ),
       ).resolves.toBe(false);
-      getHideSkipButtonForNonAdmins.mockResolvedValue(true);
-      await expect(Mutation.releaseJobLock({}, { input }, ctx)).resolves.toBe(
-        false,
-      );
       expect(releaseJobLock).not.toHaveBeenCalled();
     });
+    it.each([
+      { role: 'non-admins', permissions: [], released: false },
+      {
+        role: 'admins',
+        permissions: [UserPermission.MANAGE_ORG],
+        released: true,
+      },
+    ])(
+      'returns $released for $role when skipping is restricted',
+      async ({ permissions, released }) => {
+        const { ctx, releaseJobLock, getHideSkipButtonForNonAdmins } = makeCtx({
+          reviewableQueueIds: ['q-1'],
+          user: { id: 'user-1', orgId: 'org-1', permissions },
+        });
+        getHideSkipButtonForNonAdmins.mockResolvedValue(true);
+        await expect(Mutation.releaseJobLock({}, { input }, ctx)).resolves.toBe(
+          released,
+        );
+        expect(releaseJobLock).toHaveBeenCalledTimes(released ? 1 : 0);
+      },
+    );
     it.each([true, false])(
       'reports the actual release result: %s',
       async (released) => {
