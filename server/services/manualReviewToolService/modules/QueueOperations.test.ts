@@ -985,6 +985,14 @@ describe('QueueOperations', () => {
       expect(await mrtService.getAssignedRoleIdsForQueue(key)).toEqual([
         roleId,
       ]);
+      await mrtService.updateManualReviewQueue({
+        ...settings,
+        userIds: [moderator.id],
+        roleIds: [roleId],
+        removeAccess: { userIds: [moderator.id], roleIds: [roleId] },
+      });
+      expect(await users()).toEqual([creator.id]);
+      expect(await mrtService.getAssignedRoleIdsForQueue(key)).toEqual([]);
     },
   );
 

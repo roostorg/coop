@@ -124,6 +124,12 @@ function renderExistingQueue() {
                         lastName: 'Reviewer',
                         role: 'MODERATOR',
                       },
+                      {
+                        id: 'u2',
+                        firstName: 'Another',
+                        lastName: 'Moderator',
+                        role: 'MODERATOR',
+                      },
                     ],
                     actions: [],
                     usersWhoCanReviewEveryQueue: [{ id: 'admin' }],
@@ -194,17 +200,22 @@ it('sends no access changes when only the description is edited', async () => {
   );
 });
 
-it('sends only the added role when a role is added', async () => {
+it('sends only the added role and reviewer when they are added', async () => {
   const onUpdate = renderExistingQueue();
   await screen.findByText('Direct Reviewer');
 
   fireEvent.mouseDown(screen.getAllByRole('combobox')[0]);
   fireEvent.click(await screen.findByText('Escalations'));
+  fireEvent.click(await screen.findByText('Another Moderator'));
   fireEvent.click(screen.getByText('Save Changes'));
 
   expect(await screen.findByText('Changes Saved')).toBeInTheDocument();
   expect(onUpdate).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ ...NO_ACCESS_CHANGES, roleIds: ['r2'] }),
+    expect.objectContaining({
+      ...NO_ACCESS_CHANGES,
+      userIds: ['u2'],
+      roleIds: ['r2'],
+    }),
   );
 });
 
@@ -224,8 +235,11 @@ it('sends only the removed grants, after confirmation', async () => {
   expect(
     await screen.findByText(/Remove 1 direct reviewer and 1 role/),
   ).toBeInTheDocument();
+  // Dismissing the confirmation saves nothing.
+  fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape', keyCode: 27 });
   expect(onUpdate).not.toHaveBeenCalled();
 
+  fireEvent.click(screen.getByText('Save Changes'));
   fireEvent.click(screen.getByText('Remove and Save'));
 
   expect(await screen.findByText('Changes Saved')).toBeInTheDocument();

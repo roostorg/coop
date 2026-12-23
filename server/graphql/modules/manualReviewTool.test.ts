@@ -163,7 +163,7 @@ describe('queue role assignment visibility', () => {
           },
         });
         if (expected === 'denied') {
-          expect(response.body.errors).toHaveLength(1);
+          expect(response.body.errors?.[0].extensions.code).toBe('FORBIDDEN');
         } else {
           expect(response.body.errors).toBeUndefined();
           expect(response.body.data.updateManualReviewQueue.__typename).toBe(
