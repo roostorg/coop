@@ -739,6 +739,53 @@ describe('QueueOperations', () => {
     },
   );
 
+  testWithTwoOrgs()(
+    'updateManualReviewQueue with removeAccess rejects users, roles, and queues from a different org',
+    async ({ attacker, victim, mrtService, deps }) => {
+      const victimRoleId = await getRoleId(
+        deps.KyselyPg,
+        victim.org.id,
+        UserRole.MODERATOR,
+      );
+      await seedQueueAssignments(deps.KyselyPg, {
+        queueId: victim.queue.id,
+        userIds: [victim.user.id],
+        roleIds: [victimRoleId],
+      });
+      const noChange = {
+        orgId: attacker.org.id,
+        queueId: attacker.queue.id,
+        userIds: [],
+        roleIds: [],
+        removeAccess: { userIds: [], roleIds: [] },
+        actionIdsToHide: [],
+        actionIdsToUnhide: [],
+      };
+
+      for (const change of [
+        { userIds: [victim.user.id] },
+        { roleIds: [victimRoleId] },
+        { removeAccess: { userIds: [victim.user.id], roleIds: [] } },
+        { removeAccess: { userIds: [], roleIds: [victimRoleId] } },
+        { queueId: victim.queue.id },
+      ]) {
+        await expect(
+          mrtService.updateManualReviewQueue({ ...noChange, ...change }),
+        ).rejects.toMatchObject({ name: 'AccessibleQueueNotInOrgError' });
+      }
+
+      const victimKey = { orgId: victim.org.id, queueId: victim.queue.id };
+      const viewers = await mrtService.getUsersWhoCanSeeQueue({
+        ...victimKey,
+        userId: victim.user.id,
+      });
+      expect(viewers.map((v) => v.userId)).toEqual([victim.user.id]);
+      expect(await mrtService.getAssignedRoleIdsForQueue(victimKey)).toEqual([
+        victimRoleId,
+      ]);
+    },
+  );
+
   // A queue creator holds EDIT_MRT_QUEUES; the reviewer is a plain Moderator
   // who is never added to the queue individually, so any access they get comes
   // solely from a role assignment.
@@ -926,6 +973,15 @@ describe('QueueOperations', () => {
         removeAccess: { userIds: [], roleIds: [] },
       });
       expect(await users()).toEqual([creator.id]);
+      expect(await mrtService.getAssignedRoleIdsForQueue(key)).toEqual([
+        roleId,
+      ]);
+      await mrtService.updateManualReviewQueue({
+        ...settings,
+        userIds: [moderator.id],
+        removeAccess: { userIds: [], roleIds: [] },
+      });
+      expect(await users()).toEqual([creator.id, moderator.id].sort());
       expect(await mrtService.getAssignedRoleIdsForQueue(key)).toEqual([
         roleId,
       ]);

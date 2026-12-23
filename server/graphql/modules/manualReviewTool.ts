@@ -490,18 +490,33 @@ const typeDefs = /* GraphQL */ `
     clearReportsTriggerActionIds: [ID!]
   }
 
+  "Direct reviewer and role grants to remove from a queue. Grants not listed are kept."
   input QueueAccessRemovalsInput {
     userIds: [ID!]!
     roleIds: [ID!]!
   }
 
   input UpdateManualReviewQueueInput {
-    # When provided, userIds and roleIds are additions, not replacements.
+    """
+    Grants to remove. When provided (even with empty lists), userIds and roleIds
+    are added to the queue's existing grants, and an ID that is both added and
+    removed ends up removed. When omitted or null, userIds and roleIds replace
+    all of the queue's existing grants.
+    """
     removeAccess: QueueAccessRemovalsInput
     id: ID!
     name: String
     description: String
+    """
+    Users to grant direct access. Added to the existing direct grants when
+    removeAccess is provided; otherwise replaces them, and the caller is also
+    granted access.
+    """
     userIds: [ID!]!
+    """
+    Roles to grant access. Added to the existing role grants when removeAccess
+    is provided; otherwise replaces them.
+    """
     roleIds: [ID!]!
     actionIdsToHide: [ID!]!
     actionIdsToUnhide: [ID!]!
@@ -2690,6 +2705,7 @@ const Mutation: GQLMutationResolvers = {
           description,
           name: name ?? undefined,
           removeAccess: removeAccess ?? undefined,
+          // Replacement callers keep the editor's own direct grant.
           userIds: removeAccess == null ? [...userIds, user.id] : userIds,
           roleIds,
           actionIdsToHide,

@@ -2,7 +2,9 @@ import { TooltipProvider } from '@/coop-ui/Tooltip';
 import {
   GQLManualReviewQueueDocument,
   GQLQueueFormDataDocument,
+  GQLUpdateManualReviewQueueDocument,
   GQLUserPermission,
+  type GQLUpdateManualReviewQueueInput,
 } from '@/graphql/generated';
 import { MockedProvider } from '@apollo/client/testing';
 import { fireEvent, render, screen } from '@testing-library/react';
@@ -63,7 +65,28 @@ it('prevents assigning roles with automatic queue access without disabling other
   expect(screen.getAllByText('Admin')).toHaveLength(2);
 });
 
-it('requires confirmation to remove a selected role from an existing queue', async () => {
+const NO_ACCESS_CHANGES = {
+  userIds: [],
+  roleIds: [],
+  removeAccess: { userIds: [], roleIds: [] },
+};
+
+function renderExistingQueue() {
+  const onUpdate = vi.fn<(input: GQLUpdateManualReviewQueueInput) => object>(
+    () => ({
+      data: {
+        updateManualReviewQueue: {
+          __typename: 'MutateManualReviewQueueSuccessResponse' as const,
+          data: {
+            __typename: 'ManualReviewQueue' as const,
+            id: 'q',
+            name: 'Reports',
+            description: null,
+          },
+        },
+      },
+    }),
+  );
   render(
     <HelmetProvider>
       <TooltipProvider>
@@ -79,13 +102,31 @@ it('requires confirmation to remove a selected role from an existing queue', asy
                       displayName: 'Reviewers',
                       permissions: [GQLUserPermission.ViewMrt],
                     },
+                    {
+                      id: 'r2',
+                      displayName: 'Escalations',
+                      permissions: [GQLUserPermission.ViewMrt],
+                    },
                   ],
                   myOrg: {
                     hasAppealsEnabled: false,
                     hasPartialItemsEndpoint: false,
-                    users: [],
+                    users: [
+                      {
+                        id: 'admin',
+                        firstName: 'Global',
+                        lastName: 'Admin',
+                        role: 'ADMIN',
+                      },
+                      {
+                        id: 'u',
+                        firstName: 'Direct',
+                        lastName: 'Reviewer',
+                        role: 'MODERATOR',
+                      },
+                    ],
                     actions: [],
-                    usersWhoCanReviewEveryQueue: [],
+                    usersWhoCanReviewEveryQueue: [{ id: 'admin' }],
                   },
                 },
               },
@@ -95,6 +136,7 @@ it('requires confirmation to remove a selected role from an existing queue', asy
                 query: GQLManualReviewQueueDocument,
                 variables: { id: 'q' },
               },
+              maxUsageCount: Number.POSITIVE_INFINITY,
               result: {
                 data: {
                   manualReviewQueue: {
@@ -102,7 +144,7 @@ it('requires confirmation to remove a selected role from an existing queue', asy
                     id: 'q',
                     name: 'Reports',
                     description: null,
-                    explicitlyAssignedReviewers: [],
+                    explicitlyAssignedReviewers: [{ id: 'u' }],
                     assignedRoleIds: ['r'],
                     hiddenActionIds: [],
                     isAppealsQueue: false,
@@ -115,6 +157,13 @@ it('requires confirmation to remove a selected role from an existing queue', asy
                 },
               },
             },
+            {
+              request: { query: GQLUpdateManualReviewQueueDocument },
+              // Apollo Client 3 has no other way to match any variables.
+              // eslint-disable-next-line @typescript-eslint/no-deprecated
+              variableMatcher: () => true,
+              result: ({ input }) => onUpdate(input),
+            },
           ]}
         >
           <MemoryRouter initialEntries={['/q']}>
@@ -126,10 +175,64 @@ it('requires confirmation to remove a selected role from an existing queue', asy
       </TooltipProvider>
     </HelmetProvider>,
   );
-  await screen.findByText('Reviewers');
-  const selector = screen.getAllByRole('combobox')[0];
-  fireEvent.keyDown(selector, { key: 'Backspace', which: 8, keyCode: 8 });
+  return onUpdate;
+}
+
+it('sends no access changes when only the description is edited', async () => {
+  const onUpdate = renderExistingQueue();
+  await screen.findByText('Direct Reviewer');
+
+  // The name and description inputs have no accessible labels.
+  fireEvent.change(screen.getAllByRole('textbox')[1], {
+    target: { value: 'Updated' },
+  });
   fireEvent.click(screen.getByText('Save Changes'));
-  expect(await screen.findByText('Remove queue access?')).toBeInTheDocument();
-  expect(screen.getByText('Remove and Save')).toBeInTheDocument();
+
+  expect(await screen.findByText('Changes Saved')).toBeInTheDocument();
+  expect(onUpdate).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ ...NO_ACCESS_CHANGES, description: 'Updated' }),
+  );
+});
+
+it('sends only the added role when a role is added', async () => {
+  const onUpdate = renderExistingQueue();
+  await screen.findByText('Direct Reviewer');
+
+  fireEvent.mouseDown(screen.getAllByRole('combobox')[0]);
+  fireEvent.click(await screen.findByText('Escalations'));
+  fireEvent.click(screen.getByText('Save Changes'));
+
+  expect(await screen.findByText('Changes Saved')).toBeInTheDocument();
+  expect(onUpdate).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({ ...NO_ACCESS_CHANGES, roleIds: ['r2'] }),
+  );
+});
+
+it('sends only the removed grants, after confirmation', async () => {
+  const onUpdate = renderExistingQueue();
+  await screen.findByText('Direct Reviewer');
+
+  // Selected tags are ordered roles first, so this removes the reviewer, then
+  // the role.
+  const selector = screen.getAllByRole('combobox')[0];
+  for (let i = 0; i < 2; i++) {
+    fireEvent.keyDown(selector, { key: 'Backspace', which: 8, keyCode: 8 });
+    fireEvent.keyUp(selector, { key: 'Backspace', which: 8, keyCode: 8 });
+  }
+  fireEvent.click(screen.getByText('Save Changes'));
+
+  expect(
+    await screen.findByText(/Remove 1 direct reviewer and 1 role/),
+  ).toBeInTheDocument();
+  expect(onUpdate).not.toHaveBeenCalled();
+
+  fireEvent.click(screen.getByText('Remove and Save'));
+
+  expect(await screen.findByText('Changes Saved')).toBeInTheDocument();
+  expect(onUpdate).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      ...NO_ACCESS_CHANGES,
+      removeAccess: { userIds: ['u'], roleIds: ['r'] },
+    }),
+  );
 });

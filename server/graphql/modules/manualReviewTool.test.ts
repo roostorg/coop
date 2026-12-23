@@ -52,7 +52,7 @@ describe('queue role assignment visibility', () => {
         permissions: [UserPermission.EDIT_MRT_QUEUES],
       },
     });
-    return { org, queue, assignedRole };
+    return { org, creator, queue, assignedRole };
   });
 
   testWithQueue(
@@ -100,4 +100,92 @@ describe('queue role assignment visibility', () => {
       }
     },
   );
+
+  for (const { name, role, removeAccess, expected } of [
+    {
+      name: 'removeAccess keeps existing grants and does not add the editor',
+      role: UserRole.MODERATOR_MANAGER,
+      removeAccess: { userIds: [], roleIds: [] },
+      expected: 'unchanged',
+    },
+    {
+      name: 'omitting removeAccess replaces existing grants and adds the editor',
+      role: UserRole.MODERATOR_MANAGER,
+      removeAccess: undefined,
+      expected: 'replaced',
+    },
+    {
+      name: 'a null removeAccess replaces existing grants and adds the editor',
+      role: UserRole.MODERATOR_MANAGER,
+      removeAccess: null,
+      expected: 'replaced',
+    },
+    {
+      name: 'a user who cannot edit queues cannot change grants',
+      role: UserRole.MODERATOR,
+      removeAccess: { userIds: [], roleIds: [] },
+      expected: 'denied',
+    },
+  ] as const) {
+    testWithQueue(
+      `updateManualReviewQueue: ${name}`,
+      async ({ deps, request, org, creator, queue, assignedRole }) => {
+        const password = 'Queue-access-test-password-123!';
+        const { user: editor } = await createUser(deps.KyselyPg, org.id, {
+          role,
+          approvedByAdmin: true,
+          loginMethods: ['password'],
+          password,
+        });
+        const login = await request.post('/api/v1/graphql').send({
+          query: `mutation Login($input: LoginInput!) {
+            login(input: $input) { __typename }
+          }`,
+          variables: { input: { email: editor.email, password } },
+        });
+        expect(login.body.data?.login.__typename).toBe('LoginSuccessResponse');
+
+        const response = await request.post('/api/v1/graphql').send({
+          query: `mutation UpdateQueue($input: UpdateManualReviewQueueInput!) {
+            updateManualReviewQueue(input: $input) { __typename }
+          }`,
+          variables: {
+            input: {
+              id: queue.id,
+              description: 'Updated',
+              userIds: [],
+              roleIds: [],
+              removeAccess,
+              actionIdsToHide: [],
+              actionIdsToUnhide: [],
+              autoCloseJobs: false,
+            },
+          },
+        });
+        if (expected === 'denied') {
+          expect(response.body.errors).toHaveLength(1);
+        } else {
+          expect(response.body.errors).toBeUndefined();
+          expect(response.body.data.updateManualReviewQueue.__typename).toBe(
+            'MutateManualReviewQueueSuccessResponse',
+          );
+        }
+
+        const key = { orgId: org.id, queueId: queue.id };
+        const users = await deps.ManualReviewToolService.getUsersWhoCanSeeQueue(
+          {
+            ...key,
+            userId: creator.id,
+          },
+        );
+        const roleIds =
+          await deps.ManualReviewToolService.getAssignedRoleIdsForQueue(key);
+        const replaced = expected === 'replaced';
+        expect(users.map((it) => it.userId)).toEqual([
+          replaced ? editor.id : creator.id,
+        ]);
+        expect(roleIds).toEqual(replaced ? [] : [assignedRole.id]);
+      },
+    );
+  }
 });

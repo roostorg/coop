@@ -4116,6 +4116,7 @@ export type GQLQueryUserHistoryArgs = {
   itemIdentifier: GQLItemIdentifierInput;
 };
 
+/** Direct reviewer and role grants to remove from a queue. Grants not listed are kept. */
 export type GQLQueueAccessRemovalsInput = {
   readonly roleIds: ReadonlyArray<Scalars['ID']['input']>;
   readonly userIds: ReadonlyArray<Scalars['ID']['input']>;
@@ -5273,8 +5274,23 @@ export type GQLUpdateManualReviewQueueInput = {
   readonly id: Scalars['ID']['input'];
   readonly jobSortType?: InputMaybe<GQLJobSortType>;
   readonly name?: InputMaybe<Scalars['String']['input']>;
+  /**
+   * Grants to remove. When provided (even with empty lists), userIds and roleIds
+   * are added to the queue's existing grants, and an ID that is both added and
+   * removed ends up removed. When omitted or null, userIds and roleIds replace
+   * all of the queue's existing grants.
+   */
   readonly removeAccess?: InputMaybe<GQLQueueAccessRemovalsInput>;
+  /**
+   * Roles to grant access. Added to the existing role grants when removeAccess
+   * is provided; otherwise replaces them.
+   */
   readonly roleIds: ReadonlyArray<Scalars['ID']['input']>;
+  /**
+   * Users to grant direct access. Added to the existing direct grants when
+   * removeAccess is provided; otherwise replaces them, and the caller is also
+   * granted access.
+   */
   readonly userIds: ReadonlyArray<Scalars['ID']['input']>;
 };
 

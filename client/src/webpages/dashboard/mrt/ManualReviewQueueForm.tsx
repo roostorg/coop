@@ -283,8 +283,8 @@ export default function ManualReviewQueueForm() {
   const queueQueryLoading = queueQueryParams.loading;
   const queueQueryError = queueQueryParams.error;
 
-  // The directory can be incomplete and global reviewers don't need grants.
-  // Compare against the queue's explicit assignments, never a filtered list.
+  // Only the queue's explicit assignments: global reviewers can see every queue
+  // without a grant, so including them would save them as direct grants.
   const initialUsers = useMemo(
     () => queue?.explicitlyAssignedReviewers.map((user) => user.id) ?? [],
     [queue],
