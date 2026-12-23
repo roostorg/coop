@@ -2127,6 +2127,15 @@ export default class QueueOperations {
     }
   }
 
+  /** The caller must already have verified queue existence and access. */
+  async getInReviewJobCountForExistingQueue(opts: {
+    orgId: string;
+    queueId: string;
+  }) {
+    const queue = await this.bullQueues.get(opts);
+    return queue.getActiveCount();
+  }
+
   async getPendingJobCount(opts: { orgId: string; queueId: string }) {
     const { orgId, queueId } = opts;
     const queue = await this.#getBullQueue(orgId, queueId);

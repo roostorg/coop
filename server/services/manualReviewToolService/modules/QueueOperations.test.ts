@@ -371,6 +371,23 @@ describe('QueueOperations', () => {
     },
   );
 
+  testWithQueueAndActions()(
+    'claiming a job moves it from pending to in review',
+    async ({ org, queue, user, mrtService }) => {
+      const key = { orgId: org.id, queueId: queue.id };
+      await mrtService['queueOps']['addJob']({
+        ...key,
+        enqueueSourceInfo: { kind: 'REPORT' },
+        jobPayload: makeDummyMrtJobPayload(),
+      });
+      expect(await mrtService.getPendingJobCount(key)).toBe(1);
+      expect(await mrtService.getInReviewJobCountForExistingQueue(key)).toBe(0);
+      await mrtService.dequeueNextJob({ ...key, userId: user.id });
+      expect(await mrtService.getPendingJobCount(key)).toBe(0);
+      expect(await mrtService.getInReviewJobCountForExistingQueue(key)).toBe(1);
+    },
+  );
+
   // Regression: this used to read the queue with getJobs([state], 0, 0),
   // which defaults to descending order and returns the *newest* job — the
   // dashboard's "Oldest Task Age" column showed the newest task's age.

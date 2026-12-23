@@ -2438,6 +2438,8 @@ export type GQLManualReviewQueue = {
   readonly explicitlyAssignedReviewers: ReadonlyArray<GQLUser>;
   readonly hiddenActionIds: ReadonlyArray<Scalars['ID']['output']>;
   readonly id: Scalars['ID']['output'];
+  /** Active jobs held by reviewers, excluded from pendingJobCount. */
+  readonly inReviewJobCount: Scalars['Int']['output'];
   readonly isAppealsQueue: Scalars['Boolean']['output'];
   readonly isDefaultQueue: Scalars['Boolean']['output'];
   readonly jobSortType: GQLJobSortType;
@@ -11350,6 +11352,7 @@ export type GQLManualReviewQueuesQuery = {
       readonly name: string;
       readonly description?: string | null;
       readonly pendingJobCount: number;
+      readonly inReviewJobCount: number;
       readonly oldestJobCreatedAt?: Date | string | null;
       readonly isDefaultQueue: boolean;
       readonly isAppealsQueue: boolean;
@@ -34972,6 +34975,7 @@ export const GQLManualReviewQueuesDocument = gql`
         name
         description
         pendingJobCount
+        inReviewJobCount
         oldestJobCreatedAt
         isDefaultQueue
         isAppealsQueue

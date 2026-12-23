@@ -21,6 +21,7 @@ const Mutation = resolvers.Mutation as Record<
 const ManualReviewQueue = resolvers.ManualReviewQueue as Record<
   | 'jobs'
   | 'pendingJobCount'
+  | 'inReviewJobCount'
   | 'oldestJobCreatedAt'
   | 'explicitlyAssignedReviewers'
   | 'assignedRoleIds'
@@ -67,6 +68,7 @@ function makeCtx(opts: {
   const getAllJobsForQueue = vi.fn(async () => []);
   const getJobsForQueue = vi.fn(async () => []);
   const getExistingJobsForItem = vi.fn(async () => []);
+  const getInReviewJobCountForExistingQueue = vi.fn(async () => 2);
   const getPendingJobCount = vi.fn(async () => 3);
   const getOldestJobCreatedAt = vi.fn(async () => new Date(0));
   const getUsersWhoCanSeeQueue = vi.fn(
@@ -107,6 +109,7 @@ function makeCtx(opts: {
         getJobsForQueue,
         getExistingJobsForItem,
         getPendingJobCount,
+        getInReviewJobCountForExistingQueue,
         getOldestJobCreatedAt,
         getUsersWhoCanSeeQueue,
         getHiddenActionsForQueue,
@@ -134,6 +137,7 @@ function makeCtx(opts: {
     getJobsForQueue,
     getExistingJobsForItem,
     getPendingJobCount,
+    getInReviewJobCountForExistingQueue,
     getOldestJobCreatedAt,
     getUsersWhoCanSeeQueue,
     getHiddenActionsForQueue,
@@ -592,6 +596,32 @@ describe('MRT queue/job resolvers are membership-scoped', () => {
       ).rejects.toThrow('User does not have access to this queue');
       expect(getAllJobsForQueue).not.toHaveBeenCalled();
       expect(getReviewableQueuesForUser).not.toHaveBeenCalled();
+    });
+
+    it('only reads active counts for reviewable queues in the caller’s org', async () => {
+      const { ctx, getInReviewJobCountForExistingQueue } = makeCtx({
+        reviewableQueueIds: ['q-1'],
+      });
+      for (const queue of [
+        { orgId: 'org-1', id: 'q-revoked' },
+        { orgId: 'org-2', id: 'q-1' },
+      ]) {
+        await expect(
+          ManualReviewQueue.inReviewJobCount(queue, {}, ctx),
+        ).rejects.toThrow('User does not have access to this queue');
+      }
+      expect(getInReviewJobCountForExistingQueue).not.toHaveBeenCalled();
+      await expect(
+        ManualReviewQueue.inReviewJobCount(
+          { orgId: 'org-1', id: 'q-1' },
+          {},
+          ctx,
+        ),
+      ).resolves.toBe(2);
+      expect(getInReviewJobCountForExistingQueue).toHaveBeenCalledWith({
+        orgId: 'org-1',
+        queueId: 'q-1',
+      });
     });
 
     it('pendingJobCount refuses a queue the caller cannot review', async () => {

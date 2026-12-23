@@ -111,6 +111,8 @@ const typeDefs = /* GraphQL */ `
     isDefaultQueue: Boolean!
     jobs(ids: [ID!], limit: Int, lockToken: String): [ManualReviewJob!]!
     pendingJobCount: Int!
+    "Active jobs held by reviewers, excluded from pendingJobCount."
+    inReviewJobCount: Int!
     oldestJobCreatedAt: DateTime
     explicitlyAssignedReviewers: [User!]!
     "Roles whose members can review this queue, in addition to explicitly assigned reviewers."
@@ -1867,6 +1869,15 @@ const ManualReviewQueue: GQLManualReviewQueueResolvers = {
       orgId,
       queueId,
     });
+  },
+  async inReviewJobCount(queue, _, context) {
+    await assertQueueIsReviewable(queue, context);
+    return context.services.ManualReviewToolService.getInReviewJobCountForExistingQueue(
+      {
+        orgId: queue.orgId,
+        queueId: queue.id,
+      },
+    );
   },
   async oldestJobCreatedAt(queue, _, context) {
     await assertQueueIsReviewable(queue, context);

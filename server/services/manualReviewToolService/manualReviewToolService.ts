@@ -1659,6 +1659,14 @@ export class ManualReviewToolService {
     return this.queueOps.getAllJobsForQueue(opts);
   }
 
+  /** The caller must already have verified queue existence and access. */
+  async getInReviewJobCountForExistingQueue(opts: {
+    orgId: string;
+    queueId: string;
+  }) {
+    return this.queueOps.getInReviewJobCountForExistingQueue(opts);
+  }
+
   async getPendingJobCount(opts: { orgId: string; queueId: string }) {
     return this.queueOps.getPendingJobCount(opts);
   }

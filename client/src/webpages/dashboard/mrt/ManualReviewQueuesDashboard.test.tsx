@@ -11,6 +11,7 @@ let reviewableQueues: {
   name: string;
   description: string | null;
   pendingJobCount: number;
+  inReviewJobCount: number;
   oldestJobCreatedAt: string | null;
   isDefaultQueue: boolean;
   isAppealsQueue: boolean;
@@ -47,6 +48,7 @@ function appealsQueue(pendingJobCount: number) {
     name: 'Appeals Queue',
     description: null,
     pendingJobCount,
+    inReviewJobCount: 0,
     oldestJobCreatedAt: null,
     isDefaultQueue: false,
     isAppealsQueue: true,
@@ -61,6 +63,26 @@ function reportsQueue(pendingJobCount: number) {
     isAppealsQueue: false,
   };
 }
+
+it('shows active jobs without making them available to another reviewer', () => {
+  reviewableQueues = [{ ...reportsQueue(0), inReviewJobCount: 3 }];
+  renderDashboard();
+  expect(screen.getByText('0 pending')).toHaveTextContent(
+    '0 pending · 3 in review',
+  );
+  expect(
+    screen.getByRole('button', { name: 'Start Reviewing' }),
+  ).toBeDisabled();
+});
+
+it('keeps pending jobs available when no jobs are in review', () => {
+  reviewableQueues = [reportsQueue(2)];
+  renderDashboard();
+  expect(screen.getByText('2 pending')).toHaveTextContent(
+    '2 pending · 0 in review',
+  );
+  expect(screen.getByRole('button', { name: 'Start Reviewing' })).toBeEnabled();
+});
 
 function renderDashboard() {
   render(
