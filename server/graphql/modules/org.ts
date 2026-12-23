@@ -98,7 +98,8 @@ const typeDefs = /* GraphQL */ `
     usersWhoCanReviewEveryQueue: [User!]!
     defaultInterfacePreferences: UserInterfacePreferences!
     userStrikeThresholds: [UserStrikeThreshold!]!
-    userStrikeTTL: Int!
+      @requiresPermissions(anyOf: [MANAGE_ORG])
+    userStrikeTTL: Int! @requiresPermissions(anyOf: [MANAGE_ORG])
     samlEnabled: Boolean!
     ssoUrl: String
     ssoCert: String
