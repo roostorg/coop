@@ -2436,6 +2436,7 @@ export type GQLManualReviewQueue = {
   readonly clearReportsTriggerActionIds: ReadonlyArray<Scalars['ID']['output']>;
   readonly description?: Maybe<Scalars['String']['output']>;
   readonly explicitlyAssignedReviewers: ReadonlyArray<GQLUser>;
+  /** Whether the current user holds an active job in this queue that they can resume. */
   readonly hasResumableJob: Scalars['Boolean']['output'];
   readonly hiddenActionIds: ReadonlyArray<Scalars['ID']['output']>;
   readonly id: Scalars['ID']['output'];

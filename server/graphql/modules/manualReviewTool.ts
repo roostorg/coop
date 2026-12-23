@@ -113,6 +113,7 @@ const typeDefs = /* GraphQL */ `
     pendingJobCount: Int!
     "Active jobs held by reviewers, excluded from pendingJobCount."
     inReviewJobCount: Int!
+    "Whether the current user holds an active job in this queue that they can resume."
     hasResumableJob: Boolean!
     oldestJobCreatedAt: DateTime
     explicitlyAssignedReviewers: [User!]!
