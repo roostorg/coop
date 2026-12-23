@@ -252,6 +252,8 @@ export default function NCMECReviewUser(
         isActionable: true;
         submitDecision: (input: GQLDecisionSubmission) => Promise<void>;
         skipToNextJob: () => Promise<void>;
+        returnJob: (() => Promise<void>) | undefined;
+        busy: boolean;
         ncmecDecisions: undefined;
       }
   ),
@@ -376,6 +378,7 @@ export default function NCMECReviewUser(
   const [deselectAndIgnoreModalVisible, setDeselectAndIgnoreModalVisible] =
     useState(false);
   const [moveToQueueMenuVisible, setMoveToQueueMenuVisible] = useState(false);
+  const [returnModalVisible, setReturnModalVisible] = useState(false);
   const [unblurAllMediaInConfirmation, setUnblurAllMediaInConfirmation] =
     useState(false);
   const [shouldBlurAll, setBlurAll] = useState(true);
@@ -899,6 +902,7 @@ export default function NCMECReviewUser(
           e.repeat ||
           sendReportModalVisible ||
           deselectAndIgnoreModalVisible ||
+          returnModalVisible ||
           isLabelSelectorInInspectedMediaVisible ||
           isTypingInEditableElement(e.target)
         ) {
@@ -975,10 +979,15 @@ export default function NCMECReviewUser(
               moveToQueueMenuVisible={moveToQueueMenuVisible}
               setMoveToQueueMenuVisible={setMoveToQueueMenuVisible}
               skipToNextJob={props.skipToNextJob}
+              returnJob={props.returnJob}
+              busy={props.busy}
+              returnModalVisible={returnModalVisible}
+              setReturnModalVisible={setReturnModalVisible}
               disableKeyboardShortcuts={
                 moveToQueueMenuVisible ||
                 sendReportModalVisible ||
                 deselectAndIgnoreModalVisible ||
+                returnModalVisible ||
                 isLabelSelectorInInspectedMediaVisible
               }
             />
@@ -1057,7 +1066,8 @@ export default function NCMECReviewUser(
               // no sense).
               moveToQueueMenuVisible ||
               sendReportModalVisible ||
-              deselectAndIgnoreModalVisible
+              deselectAndIgnoreModalVisible ||
+              returnModalVisible
             }
             shouldBlurAll={shouldBlurAll}
             onMediaError={onMediaError}

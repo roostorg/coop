@@ -1003,6 +1003,8 @@ function ManualReviewJobReviewImpl(props: {
               });
             }}
             skipToNextJob={skipToNextJob}
+            returnJob={canReturnJob ? returnJob : undefined}
+            busy={busy}
             ncmecDecisions={undefined}
           />
           {modal}

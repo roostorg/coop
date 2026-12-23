@@ -26,6 +26,7 @@ type Harness = {
   navigate: ReturnType<typeof vi.fn>;
   dequeue: ReturnType<typeof vi.fn>;
   release: ReturnType<typeof vi.fn>;
+  releasing: boolean;
   logSkip: ReturnType<typeof vi.fn>;
   toastError: ReturnType<typeof vi.fn>;
   toastInfo: ReturnType<typeof vi.fn>;
@@ -43,6 +44,7 @@ const harness = vi.hoisted<Harness>(() => ({
   navigate: vi.fn(),
   dequeue: vi.fn(),
   release: vi.fn(),
+  releasing: false,
   logSkip: vi.fn(),
   toastError: vi.fn(),
   toastInfo: vi.fn(),
@@ -99,17 +101,27 @@ vi.mock('@/graphql/generated', async (importOriginal) => ({
     return [harness.submit, { loading: false }];
   },
   useGQLLogSkipMutation: () => [harness.logSkip],
-  useGQLReleaseJobLockMutation: () => [harness.release, { loading: false }],
+  useGQLReleaseJobLockMutation: () => [
+    harness.release,
+    { loading: harness.releasing },
+  ],
 }));
 
 vi.mock('./v2/useEnqueueActionGate', () => ({
   useEnqueueActionGate: () => ({}),
 }));
 vi.mock('./v2/ncmec/NCMECReviewUser', () => ({
-  default: ({ skipToNextJob }: { skipToNextJob: () => Promise<void> }) => (
+  default: ({
+    skipToNextJob,
+    returnJob,
+  }: {
+    skipToNextJob: () => Promise<void>;
+    returnJob?: () => Promise<void>;
+  }) => (
     <div>
       Active review
       <button onClick={skipToNextJob}>Skip</button>
+      {returnJob && <button onClick={returnJob}>Return Job</button>}
     </div>
   ),
 }));
@@ -147,6 +159,7 @@ vi.mock('../../components/CoopModal', () => ({
 beforeEach(() => {
   vi.clearAllMocks();
   harness.route = { queueId: 'queue-1', jobId: 'a', lockToken: 'reviewer-1' };
+  harness.releasing = false;
   harness.dequeueData = undefined;
   harness.dequeueError = undefined;
   harness.queryData = makeNcmecQueryData();
@@ -499,6 +512,34 @@ describe('NCMEC escalation eligibility', () => {
     });
     expect(skip).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Return Job' })).toBeDisabled();
+  });
+
+  it('returns an NCMEC job', async () => {
+    harness.release.mockResolvedValueOnce({ data: { releaseJobLock: true } });
+    render(<ManualReviewJobReview />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Return Job' }));
+    });
+    expect(harness.release).toHaveBeenCalledOnce();
+    expect(harness.navigate).toHaveBeenCalledWith(
+      '/dashboard/manual_review/queues',
+      { replace: true },
+    );
+    expect(harness.submit).not.toHaveBeenCalled();
+  });
+
+  it("withholds NCMEC return when the URL holds another reviewer's lock", () => {
+    harness.route = { ...harness.route, lockToken: 'reviewer-2' };
+    render(<ManualReviewJobReview />);
+    expect(screen.queryByRole('button', { name: 'Return Job' })).toBeNull();
+  });
+
+  it('blocks Skip and repeat returns while a return is in flight', () => {
+    harness.queryData = makeContentQueryData({ hasCreator: false });
+    harness.releasing = true;
+    render(<ManualReviewJobReview />);
+    expect(screen.getByRole('button', { name: /Skip/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Return Job/ })).toBeDisabled();
   });
 
   it("hides Return Job when the URL holds another reviewer's lock", () => {
