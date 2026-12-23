@@ -571,7 +571,7 @@ export default function ManualReviewQueueForm() {
                 description: userIsAdmin
                   ? `This user is ${titleCaseEnumStringWithArticle(
                       user.role!,
-                    )} and can therefore see every queue, so you can't remove them from individual queues`
+                    )} and can therefore see every queue, so they don't need to be assigned to individual queues`
                   : undefined,
                 key: user.id,
                 index,
