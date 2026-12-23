@@ -70,6 +70,8 @@ Policies are the set of rules and guidelines that a platform uses to govern the 
 
 ![Policy Dashboard showing 4 policies: Fraud, Nudity, Scams, Spam. There's a button to create new policies as well as options to add sub-policies for each existing policy and edit or delete them](../images/policies.png)
 
+Search the Policies page by name, definition, or enforcement guideline. Branches with matching policy names appear first, with sub-policies grouped under their parents.
+
 Policies added in Coop's UI are visible to reviewers directly in the [Job view](review-console.md#job-view) of the Review Console.
 
 ## User management
