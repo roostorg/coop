@@ -1,3 +1,4 @@
+import { ScalarTypes } from '@roostorg/coop-types';
 import { type ReadonlyDeep } from 'type-fest';
 
 import { type Dependencies } from '../../../iocContainer/index.js';
@@ -33,8 +34,21 @@ export function makeCachedFetchers(
   // entry, which seems conservative, that's only a meager ~2mb per cache.
 
   return {
-    googleContentSafetyFetcher: toCachedFetcher(
-      getGoogleContentSafetyScores.bind(null, fetchHTTP, tracer),
+    googleContentSafetyImageFetcher: toCachedFetcher(
+      getGoogleContentSafetyScores.bind(
+        null,
+        fetchHTTP,
+        tracer,
+        ScalarTypes['IMAGE'],
+      ),
+    ),
+    googleContentSafetyVideoFetcher: toCachedFetcher(
+      getGoogleContentSafetyScores.bind(
+        null,
+        fetchHTTP,
+        tracer,
+        ScalarTypes['VIDEO'],
+      ),
     ),
     openAiCsamClassifierFetcher: toCachedFetcher(
       getOpenAiCsamClassifierScores.bind(null, fetchHTTP, tracer),

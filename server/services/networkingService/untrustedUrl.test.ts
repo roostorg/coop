@@ -7,7 +7,7 @@ import { makeTestWithFixture } from '../../test/utils.js';
 import SafeTracer from '../../utils/SafeTracer.js';
 import { fieldTypeHandlers } from '../itemProcessingService/fieldTypeHandlers.js';
 import { uploadDownloadedMedia } from '../ncmecService/ncmecReporting.js';
-import { fetchImage } from '../signalsService/signals/third_party_signals/google/content_safety/fetchUtils.js';
+import { fetchMedia } from '../signalsService/signals/third_party_signals/google/content_safety/fetchUtils.js';
 import { getOpenAiTranscription } from '../signalsService/signals/third_party_signals/open_ai/whisper/OpenAiWhisperTranscriptionSignal.js';
 import { fetchHTTP, type FetchHTTP } from './index.js';
 import { isBlockedMediaAddress } from './untrustedUrl.js';
@@ -151,7 +151,7 @@ describe('untrusted media destinations', () => {
       const image = fieldTypeHandlers.IMAGE.coerce(url, []);
       if (!image || image instanceof Error)
         throw new Error('Expected a media URL');
-      await expect(fetchImage(fetch, image.url, 100)).rejects.toMatchObject(
+      await expect(fetchMedia(fetch, image.url, 100)).rejects.toMatchObject(
         blockedError,
       );
       await expect(

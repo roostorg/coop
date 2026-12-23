@@ -21,6 +21,7 @@ import TextMatchingContainsTextSignal from '../signals/text_matching/TextMatchin
 import TextMatchingNotContainsRegexSignal from '../signals/text_matching/TextMatchingNotContainsRegexSignal.js';
 import TextMatchingNotContainsTextSignal from '../signals/text_matching/TextMatchingNotContainsTextSignal.js';
 import GoogleContentSafetyImageSignal from '../signals/third_party_signals/google/content_safety/GoogleContentSafetyImageSignal.js';
+import GoogleContentSafetyVideoSignal from '../signals/third_party_signals/google/content_safety/GoogleContentSafetyVideoSignal.js';
 import OpenAiCsamGenAiImageSignal from '../signals/third_party_signals/open_ai/csam_classifier/OpenAiCsamGenAiImageSignal.js';
 import OpenAiCsamOverallImageSignal from '../signals/third_party_signals/open_ai/csam_classifier/OpenAiCsamOverallImageSignal.js';
 import OpenAiGraphicViolenceImageSignal from '../signals/third_party_signals/open_ai/moderation/OpenAiGraphicViolenceImageSignal.js';
@@ -59,7 +60,8 @@ export function instantiateBuiltInSignals(
   hmaService: HmaService,
 ) {
   const {
-    googleContentSafetyFetcher: getGoogleContentSafetyScores,
+    googleContentSafetyImageFetcher: getCachedGoogleContentImageSafetyScores,
+    googleContentSafetyVideoFetcher: getCachedGoogleContentVideoSafetyScores,
     openAiCsamClassifierFetcher: getOpenAiCsamClassifierScores,
     openAiModerationFetcher: getOpenAiScores,
     openAiWhisperTranscriptionFetcher: getOpenAiTranscription,
@@ -87,7 +89,12 @@ export function instantiateBuiltInSignals(
     [SignalType.GOOGLE_CONTENT_SAFETY_API_IMAGE]:
       new GoogleContentSafetyImageSignal(
         credentialGetters.GOOGLE_CONTENT_SAFETY_API,
-        getGoogleContentSafetyScores,
+        getCachedGoogleContentImageSafetyScores,
+      ),
+    [SignalType.GOOGLE_CONTENT_SAFETY_API_VIDEO]:
+      new GoogleContentSafetyVideoSignal(
+        credentialGetters.GOOGLE_CONTENT_SAFETY_API,
+        getCachedGoogleContentVideoSafetyScores,
       ),
     [SignalType.OPEN_AI_CSAM_GENAI_IMAGE_MODEL]: new OpenAiCsamGenAiImageSignal(
       credentialGetters.OPEN_AI,

@@ -3,13 +3,13 @@ import { type ReadonlyDeep } from 'type-fest';
 
 import { jsonStringify } from '../../../../../../utils/encoding.js';
 import { makeSignalPermanentError } from '../../../../../../utils/errors.js';
-import { safeGet } from '../../../../../../utils/misc.js';
+import { getOwn, safeGet } from '../../../../../../utils/misc.js';
 import type SafeTracer from '../../../../../../utils/SafeTracer.js';
-import { type Bind2 } from '../../../../../../utils/typescript-types.js';
+import { type Bind3 } from '../../../../../../utils/typescript-types.js';
 import { type FetchHTTP } from '../../../../../networkingService/index.js';
 import { type GetCredentials } from '../../../../../signalAuthService/signalAuthService.js';
 import { type SignalInput } from '../../../SignalBase.js';
-import { fetchImage, fetchWithTimeout } from './fetchUtils.js';
+import { fetchMedia, fetchWithTimeout } from './fetchUtils.js';
 
 export const GOOGLE_CONTENT_SAFETY_PRIORITIES = [
   'VERY_LOW',
@@ -22,11 +22,37 @@ export const GOOGLE_CONTENT_SAFETY_PRIORITIES = [
 export type GoogleContentSafetyPriority =
   (typeof GOOGLE_CONTENT_SAFETY_PRIORITIES)[number];
 
+type GoogleContentSafetyMediaType = ScalarTypes['IMAGE'] | ScalarTypes['VIDEO'];
+
+const MEDIA_SETTINGS = {
+  IMAGE: {
+    baseUrl: 'https://contentsafety.googleapis.com/v1beta1/images:classify',
+    requestBodyKey: 'images',
+    downloadTimeoutMs: 10_000,
+    uiName: 'image',
+  },
+  VIDEO: {
+    baseUrl: 'https://contentsafety.googleapis.com/v1beta1/videos:classify',
+    requestBodyKey: 'videos',
+    downloadTimeoutMs: 60_000,
+    uiName: 'video',
+  },
+} as const satisfies Record<
+  GoogleContentSafetyMediaType,
+  {
+    baseUrl: string;
+    requestBodyKey: string;
+    downloadTimeoutMs: number;
+    uiName: string;
+  }
+>;
+
 export interface GoogleContentSafetyOptions {
   apiKey: string;
   /** Timeout for requests to the API in milliseconds. */
   timeoutMs?: number;
   fetchHTTP: FetchHTTP;
+  googleContentSafetyMediaType: GoogleContentSafetyMediaType;
 }
 
 export interface ClassificationResult {
@@ -38,8 +64,7 @@ export class GoogleContentSafetyClient {
   private readonly apiKey: string;
   private readonly timeoutMs: number;
   private readonly fetchHTTP: FetchHTTP;
-  private readonly baseUrl =
-    'https://contentsafety.googleapis.com/v1beta1/images:classify';
+  private readonly googleContentSafetyMediaType: GoogleContentSafetyMediaType;
 
   constructor(options: GoogleContentSafetyOptions) {
     if (!options.apiKey) {
@@ -48,37 +73,28 @@ export class GoogleContentSafetyClient {
     this.apiKey = options.apiKey;
     this.timeoutMs = options.timeoutMs ?? 10_000;
     this.fetchHTTP = options.fetchHTTP;
+    this.googleContentSafetyMediaType = options.googleContentSafetyMediaType;
   }
 
   /**
-   * Classifies a single raw image (Buffer or Uint8Array).
+   * Uses the Google Content Safety API to classify a list of images or video files.
    *
-   * Prefer `classifyImages` when classifying multiple images.
    */
-  public async classifyImage(
-    image: Buffer | Uint8Array,
-  ): Promise<GoogleContentSafetyPriority | undefined> {
-    const priorities = await this.classifyImages([image]);
-    return priorities[0];
-  }
-
-  /**
-   * Classifies a list of raw images (Buffer or Uint8Array).
-   *
-   * This method is preferred over calling `classifyImage` multiple times, as it
-   * batches the images into a single API request.
-   */
-  public async classifyImages(
-    images: (Buffer | Uint8Array)[],
+  public async classify(
+    materials: (Buffer | Uint8Array)[],
   ): Promise<ReadonlyDeep<GoogleContentSafetyPriority[]>> {
-    const url = `${this.baseUrl}?key=${this.apiKey}`;
+    const mediaSettings = getOwn(
+      MEDIA_SETTINGS,
+      this.googleContentSafetyMediaType,
+    )!;
+    const url = `${mediaSettings.baseUrl}?key=${this.apiKey}`;
 
     const reqBody = {
-      images: images.map((image) => {
-        if (Buffer.isBuffer(image)) {
-          return image.toString('base64');
+      [mediaSettings.requestBodyKey]: materials.map((material) => {
+        if (Buffer.isBuffer(material)) {
+          return material.toString('base64');
         }
-        return Buffer.from(image).toString('base64');
+        return Buffer.from(material).toString('base64');
       }),
     };
 
@@ -122,9 +138,9 @@ export class GoogleContentSafetyClient {
   }
 }
 
-export async function runGoogleContentSafetyImageImpl(
+export async function runGoogleContentSafetyImpl(
   getGoogleContentSafetyCredentials: GetCredentials<'GOOGLE_CONTENT_SAFETY_API'>,
-  input: SignalInput<ScalarTypes['IMAGE']>,
+  input: SignalInput<ScalarTypes['IMAGE']> | SignalInput<ScalarTypes['VIDEO']>,
   getGoogleContentSafetyScores: FetchGoogleContentSafetyScores,
 ) {
   const { value, orgId } = input;
@@ -135,7 +151,7 @@ export async function runGoogleContentSafetyImageImpl(
   }
 
   const response = await getGoogleContentSafetyScores({
-    imageUrl: value.value.url,
+    mediaUrl: value.value.url,
     apiKey: credential.apiKey,
   });
 
@@ -155,25 +171,31 @@ export async function runGoogleContentSafetyImageImpl(
   };
 }
 
-export type FetchGoogleContentSafetyScores = Bind2<
+export type FetchGoogleContentSafetyScores = Bind3<
   typeof getGoogleContentSafetyScores,
   FetchHTTP,
-  SafeTracer
+  SafeTracer,
+  ScalarTypes['IMAGE']
 >;
 
-const IMAGE_FETCH_TIMEOUT_MS = 10_000;
 const CONTENT_SAFETY_API_TIMEOUT_MS = 10_000;
 
 export async function getGoogleContentSafetyScores(
   fetchHTTP: FetchHTTP,
   tracer: SafeTracer,
-  req: { apiKey: string; imageUrl: string },
+  googleContentSafetyMediaType: GoogleContentSafetyMediaType,
+  req: { apiKey: string; mediaUrl: string },
 ): Promise<ReadonlyDeep<GoogleContentSafetyPriority[]>> {
-  const { apiKey, imageUrl } = req;
+  const { apiKey, mediaUrl } = req;
+  const mediaSettings = getOwn(MEDIA_SETTINGS, googleContentSafetyMediaType)!;
 
-  let imageBuffer: Buffer;
+  let mediaBuffer: Buffer;
   try {
-    imageBuffer = await fetchImage(fetchHTTP, imageUrl, IMAGE_FETCH_TIMEOUT_MS);
+    mediaBuffer = await fetchMedia(
+      fetchHTTP,
+      mediaUrl,
+      mediaSettings.downloadTimeoutMs,
+    );
   } catch (e) {
     if (safeGet(e, ['name']) === 'ResponseExceededMaxSizeError') {
       throw makeSignalPermanentError('Response too large', {
@@ -185,7 +207,7 @@ export async function getGoogleContentSafetyScores(
       activeSpan.recordException(e as Error);
     }
     throw new Error(
-      `Failed to fetch image for Google Content Safety API: ${String(e)}`,
+      `Failed to fetch ${mediaSettings.uiName} for Google Content Safety API: ${String(e)}`,
     );
   }
 
@@ -194,8 +216,12 @@ export async function getGoogleContentSafetyScores(
       apiKey,
       fetchHTTP,
       timeoutMs: CONTENT_SAFETY_API_TIMEOUT_MS,
+      googleContentSafetyMediaType,
     });
-    const priority = await client.classifyImage(imageBuffer);
+    // Signals run one media item at a time, so each request will have a single item.
+    // If we decide to batch in the future, we would send multiple items here.
+    const priority = (await client.classify([mediaBuffer]))[0];
+
     if (priority === undefined) {
       throw new Error('Empty Google Content Safety API results');
     }
