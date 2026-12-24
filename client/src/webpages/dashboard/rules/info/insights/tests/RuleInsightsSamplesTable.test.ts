@@ -1,4 +1,4 @@
-import { flattenRuleExecutionSampleForCSV } from '../RuleInsightsSamplesTable';
+import { flattenRuleExecutionSampleForCSV } from '../ruleSamplesCsv';
 
 describe('RuleInsightsSamplesTable tests', () => {
   describe('CSV tests', () => {

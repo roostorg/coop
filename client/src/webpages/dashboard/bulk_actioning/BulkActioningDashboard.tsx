@@ -1,3 +1,4 @@
+import { parseCsvValues } from '@/utils/csv';
 import { gql } from '@apollo/client';
 import { Input, Select } from 'antd';
 import orderBy from 'lodash/orderBy';
@@ -27,7 +28,6 @@ import {
 } from '../../../graphql/generated';
 import { stripTypename } from '../../../graphql/inputHelpers';
 import { userHasPermissions } from '../../../routing/permissions';
-import { parseCsvValues } from '../../../utils/csv';
 import { splitByWhitespaceAndCommas } from '../../../utils/string';
 
 const { TextArea } = Input;

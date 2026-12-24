@@ -6,6 +6,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/coop-ui/Select';
+import { downloadCsv } from '@/utils/csv';
 import { truncateAndFormatLargeNumber } from '@/utils/number';
 import type { TimeDivisionOptions } from '@/webpages/dashboard/overview/Overview';
 import { format } from 'date-fns';
@@ -19,7 +20,6 @@ import union from 'lodash/union';
 import without from 'lodash/without';
 import { Download, MousePointerClick as TapFilled } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CSVLink } from 'react-csv';
 import {
   CartesianGrid,
   ComposedChart,
@@ -528,15 +528,18 @@ export default function RuleDashboardInsightsChart(props: {
                 emptyFilterState={getEmptyFilterState(lookback)}
               />
               <div className="flex items-end h-full pb-3">
-                <CSVLink
-                  id="CSVLink"
-                  data={finalChartData}
-                  filename={`${title} (${timeWindow.start.toLocaleString()} - ${timeWindow.end.toLocaleString()})`}
-                  enclosingCharacter={`"`}
-                  target="_blank"
+                <button
+                  type="button"
+                  aria-label="Download CSV"
+                  onClick={() =>
+                    downloadCsv(
+                      `${title} (${timeWindow.start.toLocaleString()} - ${timeWindow.end.toLocaleString()})`,
+                      finalChartData,
+                    )
+                  }
                 >
                   <Download className="w-4 h-4 text-primary hover:text-primary/70" />
-                </CSVLink>
+                </button>
               </div>
             </div>
           )}

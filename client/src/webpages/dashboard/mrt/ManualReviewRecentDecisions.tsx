@@ -7,6 +7,7 @@ import {
 } from '@/coop-ui/Select';
 import { HOST_URL } from '@/lib/config';
 import { filterNullOrUndefined } from '@/utils/collections';
+import { downloadCsv } from '@/utils/csv';
 import { gql } from '@apollo/client';
 import { Button, Checkbox, Input, Tooltip } from 'antd';
 import {
@@ -59,7 +60,6 @@ import ManualReviewRecentDecisionsFilter, {
   RecentDecisionsFilterInput,
 } from './ManualReviewRecentDecisionsFilter';
 import ManualReviewRecentDecisionSummary from './ManualReviewRecentDecisionSummary';
-import { escapeCsvField } from './moderationActivityCsv';
 
 gql`
   ${ITEM_TYPE_FRAGMENT}
@@ -1070,12 +1070,7 @@ export default function ManualReviewRecentDecisions() {
       onClick={async () => {
         setDownloadingSkips(true);
         try {
-          const collected: {
-            reviewer: string;
-            queue: string;
-            time: string;
-            link: string;
-          }[] = [];
+          const rows: Record<string, string>[] = [];
           // `SkipOperations.getSkippedJobsForRecentDecisions` (server-side)
           // ignores `page` entirely today and always returns the full
           // matching set in one call, so a page-index loop alone would never
@@ -1106,36 +1101,22 @@ export default function ManualReviewRecentDecisions() {
             if (newSkips.length === 0) {
               break;
             }
-            collected.push(
-              ...newSkips.map((skip) => ({
-                reviewer: getReviewerName(skip.userId),
-                queue: getQueueName(skip.queueId),
-                time: parseDatetimeToReadableStringInUTC(new Date(skip.ts)),
-                link: `${HOST_URL}/dashboard/manual_review/recent?jobId=${skip.jobId}`,
-              })),
-            );
+            for (const skip of newSkips) {
+              rows.push({
+                Reviewer: getReviewerName(skip.userId),
+                Queue: getQueueName(skip.queueId),
+                'Decision Time': parseDatetimeToReadableStringInUTC(
+                  new Date(skip.ts),
+                ),
+                Link: `${HOST_URL}/dashboard/manual_review/recent?jobId=${skip.jobId}`,
+              });
+            }
           }
 
-          const headers = ['Reviewer', 'Queue', 'Decision Time', 'Link'];
-          const csvContent = [
-            headers,
-            ...collected.map((row) => [
-              row.reviewer,
-              row.queue,
-              row.time,
-              row.link,
-            ]),
-          ]
-            .map((row) => row.map(escapeCsvField).join(','))
-            .join('\n');
-
-          const blob = new Blob([csvContent], { type: 'text/csv' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = 'skips.csv';
-          a.click();
-          URL.revokeObjectURL(url);
+          downloadCsv('skips.csv', rows, {
+            columns: ['Reviewer', 'Queue', 'Decision Time', 'Link'],
+            bom: false,
+          });
         } finally {
           setDownloadingSkips(false);
         }
