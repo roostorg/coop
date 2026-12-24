@@ -9,7 +9,14 @@ export const HASH_BANKS_QUERY = gql`
       hma_name
       enabled_ratio
       org_id
+      is_private
     }
+  }
+`;
+
+export const HASH_BANK_PRIVACY_ENABLED_QUERY = gql`
+  query HashBankPrivacyEnabled {
+    hashBankPrivacyEnabled
   }
 `;
 
@@ -22,6 +29,7 @@ export const HASH_BANK_BY_ID_QUERY = gql`
       hma_name
       enabled_ratio
       org_id
+      is_private
       exchange {
         api
         enabled
@@ -85,6 +93,7 @@ export const CREATE_HASH_BANK_MUTATION = gql`
           hma_name
           enabled_ratio
           org_id
+          is_private
         }
         warning
       }

@@ -19,6 +19,12 @@ export const typeDefs = /* GraphQL */ `
     hma_name: String!
     enabled_ratio: Float!
     org_id: String!
+    """
+    CLIP embeddings for this bank, and those compared with it, are computed only
+    after faces, tattoos and text are blacked out; PDQ hashes are computed from
+    the original images. Chosen when the bank is created.
+    """
+    is_private: Boolean!
     exchange: ExchangeInfo
   }
 
@@ -62,6 +68,10 @@ export const typeDefs = /* GraphQL */ `
     description: String
     enabled_ratio: Float!
     exchange: ExchangeConfigInput
+    """
+    Needs HMA_PRIVACY_ENABLED, and cannot be combined with exchange.
+    """
+    is_private: Boolean
   }
 
   input UpdateHashBankInput {
@@ -95,6 +105,10 @@ export const typeDefs = /* GraphQL */ `
     hashBankById(id: ID!): HashBank
     exchangeApis: [ExchangeApiInfo!]!
     exchangeApiSchema(apiName: String!): ExchangeApiSchema
+    """
+    Whether this deployment can create private hash banks (HMA_PRIVACY_ENABLED).
+    """
+    hashBankPrivacyEnabled: Boolean!
   }
 
   type Mutation {

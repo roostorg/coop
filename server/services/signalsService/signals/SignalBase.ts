@@ -56,6 +56,11 @@ export interface ImageValue {
   embeddings?: {
     clip_float?: string;
   };
+  // The CLIP embedding, computed after HMA blacked out the image's faces,
+  // tattoos and text; only this is compared with private banks.
+  privateEmbeddings?: {
+    clip_float?: string;
+  };
   // Matched hash banks populated during rule execution
   matchedBanks?: string[];
 }
