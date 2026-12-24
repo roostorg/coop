@@ -124,3 +124,41 @@ declare const meta: unique symbol;
 export type JsonOf<T> = Opaque<string, 'JSON'> & { readonly [meta]: T };
 export type B64Of<T> = Opaque<string, 'B64'> & { readonly [meta]: T };
 export type B64UrlOf<T> = Opaque<string, 'B64Url'> & { readonly [meta]: T };
+
+// Postgres rejects two characters in jsonb: a lone UTF-16 surrogate (e.g. half
+// of an emoji left by a code-unit truncation) and NUL. Both become U+FFFD.
+function sanitizeStringForJsonb(it: string) {
+  return it.toWellFormed().replaceAll('\u0000', '\uFFFD');
+}
+
+/**
+ * Returns a copy of `it` in which every string (including object keys) that
+ * Postgres would reject in a json/jsonb value has its offending characters
+ * replaced with U+FFFD. Plain objects and arrays are walked recursively; any
+ * other value (numbers, Dates, class instances, ...) is returned as-is.
+ *
+ * Use this on values that embed user-submitted content before writing them
+ * to a json/jsonb column, since a single bad character otherwise fails the
+ * whole insert.
+ */
+export function sanitizeForJsonb<T>(it: T): T {
+  if (typeof it === 'string') {
+    return sanitizeStringForJsonb(it) as T;
+  }
+  if (Array.isArray(it)) {
+    return it.map((item: unknown) => sanitizeForJsonb(item)) as T;
+  }
+  if (it !== null && typeof it === 'object') {
+    const proto = Object.getPrototypeOf(it) as unknown;
+    if (proto !== Object.prototype && proto !== null) {
+      return it;
+    }
+    return Object.fromEntries(
+      Object.entries(it).map(([key, value]) => [
+        sanitizeStringForJsonb(key),
+        sanitizeForJsonb(value),
+      ]),
+    ) as T;
+  }
+  return it;
+}
