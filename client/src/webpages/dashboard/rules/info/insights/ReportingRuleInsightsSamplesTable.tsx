@@ -1,11 +1,9 @@
 import { gql } from '@apollo/client';
 import { Select } from 'antd';
 import capitalize from 'lodash/capitalize';
-import omit from 'lodash/omit';
 import uniq from 'lodash/uniq';
 import { Database, Download, Link as LucideLink } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { CSVLink } from 'react-csv';
 import { Link } from 'react-router';
 
 import ComponentLoading from '../../../../../components/common/ComponentLoading';
@@ -40,9 +38,9 @@ import {
   getStringFromContent,
   LEAF_CONDITION_WITH_RESULT_FRAGMENT,
   LookbackVersion,
-  makCSVDataFromRuleSamples,
 } from './RuleInsightsSamplesTable';
 import RuleInsightsSamplesVideoModal from './RuleInsightsSamplesVideoModal';
+import { downloadRuleSamplesCsv } from './ruleSamplesCsv';
 import RuleInsightsSampleDetailView from './sample_details/RuleInsightsSampleDetailView';
 
 const { Option } = Select;
@@ -524,28 +522,22 @@ export default function ReportingRuleInsightsSamplesTable(props: {
         <div className="flex items-center justify-center">
           {ruleVersionDropdown}
           {samples?.length ? (
-            <CSVLink
-              id="CSVLink"
-              style={{ marginLeft: '16px' }}
-              data={makCSVDataFromRuleSamples(
-                dataValues?.map((value) => ({
-                  ...omit(value, ['itemTypeId']),
-                  content: value.itemData,
-                })) ?? [],
-              )}
-              filename={(() => {
-                const date = new Date().toJSON();
-                return `${data?.reportingRule?.name}_${date.slice(
-                  0,
-                  10,
-                )}_${date.slice(11, 19)}`;
-              })()}
-              enclosingCharacter={`"`}
-              target="_blank"
+            <button
+              type="button"
+              className="ml-4 flex items-center text-[#1890ff]"
+              onClick={() =>
+                downloadRuleSamplesCsv(
+                  data?.reportingRule?.name,
+                  dataValues.map((value) => ({
+                    ...value,
+                    content: value.itemData,
+                  })),
+                )
+              }
             >
-              <Download className="w-4 h-4 text-[#1890ff] pr-2" />
+              <Download className="w-4 h-4 mr-2" />
               Download CSV
-            </CSVLink>
+            </button>
           ) : null}
         </div>
       </div>

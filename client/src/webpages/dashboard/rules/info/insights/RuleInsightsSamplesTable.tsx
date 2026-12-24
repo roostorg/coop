@@ -2,11 +2,9 @@ import { gql } from '@apollo/client';
 import type { ItemIdentifier } from '@roostorg/coop-types';
 import { Select } from 'antd';
 import capitalize from 'lodash/capitalize';
-import omit from 'lodash/omit';
 import uniq from 'lodash/uniq';
 import { Database, Download, Link as LucideLink } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { CSVLink } from 'react-csv';
 import { Link } from 'react-router';
 
 import ComponentLoading from '../../../../../components/common/ComponentLoading';
@@ -36,6 +34,7 @@ import { parseDatetimeToReadableStringInCurrentTimeZone } from '../../../../../u
 import RuleInsightsEmptyCard from './RuleInsightsEmptyCard';
 import { RuleInsightsSamplesPlayVideoButton } from './RuleInsightsSamplesPlayVideoButton';
 import RuleInsightsSamplesVideoModal from './RuleInsightsSamplesVideoModal';
+import { downloadRuleSamplesCsv } from './ruleSamplesCsv';
 import RuleInsightsSampleDetailView from './sample_details/RuleInsightsSampleDetailView';
 
 const { Option } = Select;
@@ -678,27 +677,16 @@ export default function RuleInsightsSamplesTable(props: { ruleId: string }) {
         <div className="flex items-center justify-center">
           {ruleVersionDropdown}
           {samples?.length ? (
-            <CSVLink
-              id="CSVLink"
-              style={{ marginLeft: '16px' }}
-              data={makCSVDataFromRuleSamples(
-                // Removing 'result' makes the type much easier to work with,
-                // and the user doesn't need to see 'itemTypeId'
-                dataValues?.map((value) => omit(value, ['itemTypeId'])) ?? [],
-              )}
-              filename={(() => {
-                const date = new Date().toJSON();
-                return `${data?.rule?.name}_${date.slice(0, 10)}_${date.slice(
-                  11,
-                  19,
-                )}`;
-              })()}
-              enclosingCharacter={`"`}
-              target="_blank"
+            <button
+              type="button"
+              className="ml-4 flex items-center text-[#1890ff]"
+              onClick={() =>
+                downloadRuleSamplesCsv(data?.rule?.name, dataValues ?? [])
+              }
             >
-              <Download className="w-4 h-4 text-[#1890ff] pr-2" />
+              <Download className="w-4 h-4 mr-2" />
               Download CSV
-            </CSVLink>
+            </button>
           ) : null}
         </div>
       </div>
@@ -785,23 +773,6 @@ export function getStringFromContent(
   }
 }
 
-export function makCSVDataFromRuleSamples(
-  samples: {
-    id: string;
-    itemTypeName: string;
-    userId?: string | null;
-    content: string;
-    time: string;
-    status: 'BACKGROUND' | 'LIVE';
-  }[],
-) {
-  // Transform the content JSON into an interpretable, flattened shape
-  return samples.map((sample) => ({
-    ...flattenRuleExecutionSampleForCSV(null, JSON.parse(sample.content)),
-    ...omit(sample, 'content'),
-  }));
-}
-
 export function getSignalName(
   signal: SignalWithResult,
   allSignals: {
@@ -813,68 +784,4 @@ export function getSignalName(
         allSignals[`${signal.integration}:${signal.subcategory}`]
       }`
     : signal.signalName;
-}
-
-/**
- * We need to pass a flattened version of each execution sample into
- * the CSV file so that each cell contains a primitive, rather than
- * an object.
- *
- * For example, if the user sends us video content, then the 'content'
- * field in the sample will be something like:
- * {
- *    caption: 'abc',
- *    video: {
- *      url: 'https://someurl.com',
- *      other: {
- *        a: 1
- *      }
- *    }
- * }
- *
- * So if we just did JSON.parse(content) and then spread the result into
- * separate columns, we'd get a correct 'caption' column, but the 'video'
- * column would just display [object Object] because the CSV file generator
- * wouldn't know how to stringify the { url: 'https://someurl.com' } JSON.
- *
- * To solve this, we flatten the JSON to something like:
- * {
- *    caption: 'abc',
- *    'video:url': 'https://someurl.com',
- *    'video:other:a': 1
- * }
- *
- * where each key is a concatenation of the path to the property so that
- * the shape is flat, but the column name is very clear.
- *
- * Note: we need to do this recursively to eventually support arbitrarily
- * deeply-nested content type schemas in the future.
- */
-export function flattenRuleExecutionSampleForCSV(
-  topLevelKey: string | null,
-  json: object | null | undefined,
-) {
-  let result: { [key: string]: string } = {};
-  if (json == null || Array.isArray(json)) {
-    if (topLevelKey != null) {
-      result[topLevelKey] = json == null ? '' : JSON.stringify(json);
-    }
-    return result;
-  }
-  Object.entries(json).forEach(([key, value]) => {
-    const fullKey = topLevelKey ? `${topLevelKey}:${key}` : key;
-    if (value != null && typeof value === 'object' && !Array.isArray(value)) {
-      result = {
-        ...omit(result, key),
-        ...flattenRuleExecutionSampleForCSV(fullKey, value),
-      };
-    } else if (Array.isArray(value)) {
-      result[fullKey] = JSON.stringify(value);
-    } else if (value == null) {
-      result[fullKey] = '';
-    } else {
-      result[fullKey] = value;
-    }
-  });
-  return result;
 }
