@@ -119,7 +119,9 @@ export type CoopRequestQuery<T extends HandleResponseBody> = {
     }
   | {
       body: SignableBody;
-      signWith: (data: ArrayBuffer) => Promise<{ signature: ArrayBuffer }>;
+      signWith: (
+        data: ArrayBuffer,
+      ) => Promise<{ signature: ArrayBuffer; signatureV2: Buffer }>;
     }
 ) &
   (
@@ -212,47 +214,22 @@ export async function fetchHTTP<T extends HandleResponseBody>(
         signal: callerSignal,
       } = query;
 
-      const signature = await (async () => {
-        if (!('signWith' in query) || query.signWith === undefined) {
-          return undefined;
-        }
-
+      const signatureHeaders: Record<string, string> = {};
+      if (query.signWith) {
         if (!body) {
           throw new Error('Cannot sign an HTTP request with no body');
         }
 
-        // Cast to only those body types that are allowed when `signWith` is
-        // given; we know we have `signWith` from the check above.
-        const castBody = body as (CoopRequestQuery<HandleResponseBody> & {
-          signWith: (...args: unknown[]) => never;
-        })['body'];
-
-        try {
-          // If the body isn't already an ArrayBuffer, we need to encode the body
-          // as an ArrayBuffer, so we first coerce it to a string from a `string |
-          // URLSearchParams` type, and then encode it with TextEncoder
-          const bodyBuffer =
-            castBody instanceof ArrayBuffer
-              ? castBody
-              : new TextEncoder().encode(
-                  // `satisfies` ensures that new body types, on which we can't
-                  // necessarily just call toString, won't get accidentally
-                  // handled incorrectly
-                  (castBody satisfies string | URLSearchParams).toString(),
-                ).buffer;
-
-          const { signature } = await query.signWith(bodyBuffer);
-          return b64EncodeArrayBuffer(signature);
-        } catch (e) {
-          // Swallow exception and don't attach a signature header. One likely
-          // explanation is that this org has no signing keys
-          if (e instanceof Error) {
-            span.recordException(e);
-          }
-
-          return undefined;
-        }
-      })();
+        const bodyBuffer =
+          query.body instanceof ArrayBuffer
+            ? query.body
+            : new TextEncoder().encode(
+                (query.body satisfies string | URLSearchParams).toString(),
+              ).buffer;
+        const { signature, signatureV2 } = await query.signWith(bodyBuffer);
+        signatureHeaders['coop-signature'] = b64EncodeArrayBuffer(signature);
+        signatureHeaders['coop-signature-v2'] = signatureV2.toString('base64');
+      }
 
       const [finalBody, extraHeaders] = (() => {
         if (!isFormDataLikeWithStreams(body)) {
@@ -331,7 +308,7 @@ export async function fetchHTTP<T extends HandleResponseBody>(
         headers: {
           ...headers,
           ...extraHeaders,
-          ...(signature ? { 'coop-signature': signature } : {}),
+          ...signatureHeaders,
         },
         body: finalBody,
         duplex: finalBody instanceof ReadableStream ? 'half' : undefined,

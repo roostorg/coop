@@ -121,4 +121,4 @@ X-API-KEY: <<apiKey>>
 Content-Type: application/json
 ```
 
-To verify that incoming requests to your Action endpoints were sent by Coop, use the webhook signature verification key shown in **Settings** → **API Keys**. See [API Keys and Authentication](../development/api-auth.md) in the Development Guide for implementation details.
+To verify incoming requests to your Action endpoints, copy the ML-DSA-44 public key from **Settings** → **API Keys**. See [API Keys and Authentication](../development/api-auth.md) for verification.
