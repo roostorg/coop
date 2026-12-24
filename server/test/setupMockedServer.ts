@@ -36,12 +36,17 @@ export function disableConsoleLogging() {
  * Only Postgres is rolled back. Usually used via
  * `makeTransactionalTestWithFixture`.
  */
-export async function makeMockedServer() {
+export async function makeMockedServer(
+  serverOpts: Parameters<typeof makeServer>[1] = {},
+) {
   const tdb = createTransactionalTestDb(getPgConnectionParams());
   await tdb.begin();
 
   const deps = await getBottleContainerWithIOMocks({ kyselyPool: tdb.pool });
-  const { app: server, shutdown: shutdownServer } = await makeServer(deps);
+  const { app: server, shutdown: shutdownServer } = await makeServer(
+    deps,
+    serverOpts,
+  );
   const request = superTest.agent(server);
 
   return {

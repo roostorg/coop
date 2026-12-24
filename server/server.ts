@@ -1,10 +1,21 @@
-import express from 'express';
+import { STATUS_CODES } from 'http';
+import { SpanStatusCode } from '@opentelemetry/api';
+import express, { type ErrorRequestHandler } from 'express';
+import helmet, { type HelmetOptions } from 'helmet';
 
-import makeApiApp from './api.js';
+import createApi from './api.js';
+import {
+  getClientBuildPath,
+  makeClientAssetsHandlers,
+} from './clientAssets.js';
 import { type Dependencies } from './iocContainer/index.js';
+import { getOwn } from './utils/misc.js';
 
-export default async function makeWWWServer(deps: Dependencies) {
-  const { app: apiApp, shutdown } = await makeApiApp(deps);
+export default async function createServer(
+  deps: Dependencies,
+  opts: { clientBuildPath?: string } = {},
+) {
+  const { app: apiApp, shutdown } = await createApi(deps);
   const app = express();
 
   // Traffic is routed to our app via: NLB -> ALB -> Express. The
@@ -48,7 +59,93 @@ export default async function makeWWWServer(deps: Dependencies) {
     next();
   });
 
+  app.use(helmet(helmetOptions(process.env.NODE_ENV)));
+
   app.use('/api/v1', apiApp);
 
+  const clientAssets = makeClientAssetsHandlers(
+    opts.clientBuildPath ?? getClientBuildPath(),
+  );
+  if (clientAssets) {
+    app.use(clientAssets);
+  }
+
+  // Requests outside /api/v1 that nothing served. Kept as plain text so error
+  // details and stack traces never reach the browser.
+  app.use((_req, res) => {
+    res.status(404).type('text').send('Not Found');
+  });
+  app.use((async (err, _req, res, next) => {
+    await deps.Tracer.addActiveSpan(
+      { resource: 'app', operation: 'handleError' },
+      async (span) => {
+        span.recordException(err);
+        span.setStatus({ code: SpanStatusCode.ERROR, message: err?.message });
+      },
+    );
+    if (res.headersSent) {
+      return next(err);
+    }
+    const status =
+      typeof err?.status === 'number' && err.status >= 400 && err.status < 500
+        ? err.status
+        : 500;
+    res
+      .status(status)
+      .type('text')
+      .send(getOwn(STATUS_CODES, String(status)));
+  }) as ErrorRequestHandler);
+
   return { app, shutdown };
+}
+
+function helmetOptions(env: string | undefined): HelmetOptions {
+  // A compatibility baseline: no directive may block something the client
+  // relies on. Reviewers look at user-submitted media and pages from arbitrary
+  // origins, the browser tracer posts to an operator-configured OTLP endpoint,
+  // and the Google Maps loader (location banks) pulls scripts, eval and blob
+  // workers from Google hosts. Inline scripts and plugins stay blocked.
+  const directives = {
+    defaultSrc: ["'self'"],
+    baseUri: ["'self'"],
+    objectSrc: ["'none'"],
+    scriptSrc: ["'self'", 'https:', 'blob:', "'unsafe-eval'"],
+    scriptSrcAttr: ["'none'"],
+    styleSrc: ["'self'", "'unsafe-inline'", 'https:'],
+    fontSrc: ["'self'", 'data:', 'https:'],
+    imgSrc: ["'self'", 'data:', 'blob:', 'https:', 'http:'],
+    mediaSrc: ["'self'", 'data:', 'blob:', 'https:', 'http:'],
+    frameSrc: ["'self'", 'https:', 'http:'],
+    workerSrc: ["'self'", 'blob:'],
+    connectSrc: ["'self'", 'https:', 'http:'],
+    formAction: ["'self'"],
+    // Framing isn't blocked (nor by X-Frame-Options below).
+    frameAncestors: null,
+    // Deployments behind plain-HTTP URLs (local or demo) would otherwise have
+    // their same-origin assets rewritten to https.
+    upgradeInsecureRequests: null,
+  };
+  // helmet defaults that would newly restrict the client page: framing, a
+  // window.opener handle, and the Referer that referrer-restricted Google Maps
+  // keys need (this is the browser's own default policy).
+  const compatibility = {
+    xFrameOptions: false,
+    crossOriginOpenerPolicy: false,
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+  } satisfies HelmetOptions;
+  // Vite's dev client needs inline scripts and a websocket for HMR. Any other
+  // NODE_ENV, including unset, gets the production policy.
+  if (env === 'development') {
+    return {
+      contentSecurityPolicy: {
+        directives: {
+          ...directives,
+          scriptSrc: [...directives.scriptSrc, "'unsafe-inline'"],
+          connectSrc: [...directives.connectSrc, 'ws:', 'wss:'],
+        },
+      },
+      ...compatibility,
+    };
+  }
+  return { contentSecurityPolicy: { directives }, ...compatibility };
 }
