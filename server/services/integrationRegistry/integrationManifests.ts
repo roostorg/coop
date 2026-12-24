@@ -13,6 +13,7 @@ import {
   type ModelCardSubsection,
 } from '@roostorg/coop-types';
 
+import type { NormalizedContextOptions } from '../integrationContextSettings/settings.js';
 import { OPENAI_CSAM_CLASSIFIER_MODEL_CARD } from './openAiCsamModelCard.js';
 
 export type {
@@ -39,6 +40,8 @@ export type IntegrationManifestEntry = Readonly<{
   logoWithBackgroundUrl?: string;
   /** Config form fields declared by plugin manifests; built-ins have custom forms. */
   configurationFields?: readonly IntegrationConfigField[];
+  /** Evaluation context options declared by plugin manifests. */
+  contextOptions?: NormalizedContextOptions;
 }>;
 
 const GOOGLE_CONTENT_SAFETY: IntegrationManifestEntry = {

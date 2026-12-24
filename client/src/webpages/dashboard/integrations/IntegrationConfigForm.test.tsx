@@ -48,6 +48,7 @@ function renderForm(labelerVersions: GQLZentropiLabelerVersion[]) {
         docsUrl: 'https://zentropi.ai/api',
         requiresConfig: true,
         configurationFields: [],
+        contextOptions: [],
         logoUrl: null,
         logoWithBackgroundUrl: null,
         modelCards: [
@@ -240,6 +241,7 @@ function renderMultiModelForm() {
         docsUrl: 'https://zentropi.ai/api',
         requiresConfig: true,
         configurationFields: [],
+        contextOptions: [],
         logoUrl: null,
         logoWithBackgroundUrl: null,
         modelCards: [
@@ -347,6 +349,7 @@ function renderPluginForm(
         title: 'Pigeon',
         docsUrl: 'https://example.com/docs',
         requiresConfig: true,
+        contextOptions: [],
         configurationFields: [
           {
             __typename: 'IntegrationConfigField',
@@ -488,6 +491,7 @@ function renderOpenAiForm(apiKey: string, csamClassifierApiKey: string) {
         docsUrl: 'https://platform.openai.com/docs',
         requiresConfig: true,
         configurationFields: [],
+        contextOptions: [],
         logoUrl: null,
         logoWithBackgroundUrl: null,
         modelCards: [
