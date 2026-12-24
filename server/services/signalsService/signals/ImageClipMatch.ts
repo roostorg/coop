@@ -3,10 +3,14 @@ import { ScalarTypes } from '@roostorg/coop-types';
 import type { Dependencies } from '../../../iocContainer/index.js';
 import { jsonStringify } from '../../../utils/encoding.js';
 import { makeSignalPermanentError } from '../../../utils/errors.js';
-import type { HashBank } from '../../hmaService/dbTypes.js';
 import { isClipEmbedding } from '../../hmaService/index.js';
 import { SignalPricingStructure as SignalPricingStructureType } from '../types/SignalPricingStructure.js';
 import { SignalType } from '../types/SignalType.js';
+import {
+  bankDisplayName,
+  clipBanksOrThrow,
+  clipDisabledInfo,
+} from './clipSignals.js';
 import SignalBase, {
   type ImageValue,
   type SignalInput,
@@ -53,18 +57,8 @@ export default class ImageClipMatchSignal extends SignalBase<
     return SignalPricingStructureType.FREE;
   }
 
-  /**
-   * The signal is listed everywhere, but only works where the operator has
-   * deployed HMA with CLIP and set HMA_CLIP_ENABLED.
-   */
   override async getDisabledInfo() {
-    return this.hmaService.isClipEnabled()
-      ? { disabled: false as const }
-      : {
-          disabled: true as const,
-          disabledMessage:
-            'CLIP is not enabled on this deployment. See the "HMA with CLIP" guide in the docs to turn it on.',
-        };
+    return clipDisabledInfo(this.hmaService);
   }
 
   override get eligibleInputs() {
@@ -112,23 +106,7 @@ export default class ImageClipMatchSignal extends SignalBase<
   ): Promise<SignalResult<{ scalarType: ScalarTypes['NUMBER'] }>> {
     const { value, matchingValues } = input;
 
-    // The banks are already loaded and cached by the execution service.
-    const banks = matchingValues as unknown as HashBank[];
-
-    // Each of these is a case where no score can be determined, so retrying
-    // cannot help. They are expected, so they do not mark the span as failed.
-    if (banks.length === 0) {
-      throw makeSignalPermanentError('No hash banks were selected', {
-        detail: 'This signal needs at least one hash bank to compare with.',
-        shouldErrorSpan: false,
-      });
-    }
-    if (!this.hmaService.isClipEnabled()) {
-      throw makeSignalPermanentError('CLIP is not available', {
-        detail: 'This deployment has not enabled CLIP (HMA_CLIP_ENABLED).',
-        shouldErrorSpan: false,
-      });
-    }
+    const banks = clipBanksOrThrow(matchingValues, this.hmaService);
     const embedding = (value.value as ImageValue).embeddings?.clip_float;
     if (!isClipEmbedding(embedding)) {
       throw makeSignalPermanentError('This image has no CLIP embedding', {
@@ -155,9 +133,8 @@ export default class ImageClipMatchSignal extends SignalBase<
         : Math.min(1, Math.max(0, 1 - closestDistance));
 
     // Map HMA bank names back to user-friendly bank names
-    const matchedBankNames = matchedBanks.map(
-      (hmaName) =>
-        banks.find((bank) => bank.hma_name === hmaName)?.name ?? hmaName,
+    const matchedBankNames = matchedBanks.map((hmaName) =>
+      bankDisplayName(banks, hmaName),
     );
 
     return {
