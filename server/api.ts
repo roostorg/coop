@@ -46,6 +46,7 @@ import {
   type SerializableError,
 } from './utils/errors.js';
 import { safePick } from './utils/misc.js';
+import { recordRequestBody } from './utils/recordRequestBody.js';
 import {
   isNonEmptyArray,
   type NonEmptyArray,
@@ -82,6 +83,10 @@ export default async function makeApiServer(deps: Dependencies) {
     ),
   );
   app.use(express.json({ limit: '50mb' }));
+  // After the body is parsed. The Express OpenTelemetry hook does not run
+  // under `node --require`, so the flag is applied here. It stays off unless
+  // LOG_REQUEST_BODY=true.
+  app.use(recordRequestBody);
 
   app.get('/ready', async (_req, res) => {
     // TODO: Decide if we want to check for database connectivity here,
