@@ -2,7 +2,10 @@ import { ScalarTypes } from '@roostorg/coop-types';
 import { type ReadonlyDeep } from 'type-fest';
 
 import { jsonStringify } from '../../../../../../utils/encoding.js';
-import { makeSignalPermanentError } from '../../../../../../utils/errors.js';
+import {
+  isCoopErrorOfType,
+  makeSignalPermanentError,
+} from '../../../../../../utils/errors.js';
 import { safeGet } from '../../../../../../utils/misc.js';
 import type SafeTracer from '../../../../../../utils/SafeTracer.js';
 import { type Bind2 } from '../../../../../../utils/typescript-types.js';
@@ -81,6 +84,12 @@ export class GoogleContentSafetyClient {
         return Buffer.from(image).toString('base64');
       }),
     };
+    const body = jsonStringify(reqBody);
+    if (Buffer.byteLength(body) > GOOGLE_CONTENT_SAFETY_MAX_REQUEST_BYTES) {
+      throw makeSignalPermanentError('Request too large', {
+        shouldErrorSpan: true,
+      });
+    }
 
     try {
       const response = await fetchWithTimeout(
@@ -89,7 +98,7 @@ export class GoogleContentSafetyClient {
         {
           method: 'post',
           headers: { 'Content-Type': 'application/json' },
-          body: jsonStringify(reqBody),
+          body,
         },
         this.timeoutMs,
       );
@@ -113,6 +122,9 @@ export class GoogleContentSafetyClient {
 
       return responseJson.reviewPriorities;
     } catch (error: unknown) {
+      if (isCoopErrorOfType(error, 'SignalPermanentError')) {
+        throw error;
+      }
       // Map known errors or rethrow
       if (error instanceof Error) {
         throw new Error(`Google Content Safety API Error: ${error.message}`);
@@ -163,6 +175,8 @@ export type FetchGoogleContentSafetyScores = Bind2<
 
 const IMAGE_FETCH_TIMEOUT_MS = 10_000;
 const CONTENT_SAFETY_API_TIMEOUT_MS = 10_000;
+// Matches Coop's other megabyte limits (`5mb` is 5 * 1024 ** 2).
+const GOOGLE_CONTENT_SAFETY_MAX_REQUEST_BYTES = 10 * 1024 ** 2;
 
 export async function getGoogleContentSafetyScores(
   fetchHTTP: FetchHTTP,

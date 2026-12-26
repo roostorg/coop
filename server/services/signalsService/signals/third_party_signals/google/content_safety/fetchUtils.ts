@@ -35,6 +35,9 @@ export async function fetchImage(
     method: 'get',
     timeoutMs,
     handleResponseBody: 'as-array-buffer',
+    // Google accepts a 10MB JSON body. Base64 expands media by about a third,
+    // so files Google can take are under 25MB. The default 5MB cap rejects them.
+    maxResponseSize: '25mb',
   });
 
   if (!response.ok || response.body === undefined) {
