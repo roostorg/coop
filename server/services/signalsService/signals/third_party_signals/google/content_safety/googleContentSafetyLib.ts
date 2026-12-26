@@ -2,10 +2,7 @@ import { ScalarTypes } from '@roostorg/coop-types';
 import { type ReadonlyDeep } from 'type-fest';
 
 import { jsonStringify } from '../../../../../../utils/encoding.js';
-import {
-  isCoopErrorOfType,
-  makeSignalPermanentError,
-} from '../../../../../../utils/errors.js';
+import { makeSignalPermanentError } from '../../../../../../utils/errors.js';
 import { safeGet } from '../../../../../../utils/misc.js';
 import type SafeTracer from '../../../../../../utils/SafeTracer.js';
 import { type Bind2 } from '../../../../../../utils/typescript-types.js';
@@ -122,9 +119,6 @@ export class GoogleContentSafetyClient {
 
       return responseJson.reviewPriorities;
     } catch (error: unknown) {
-      if (isCoopErrorOfType(error, 'SignalPermanentError')) {
-        throw error;
-      }
       // Map known errors or rethrow
       if (error instanceof Error) {
         throw new Error(`Google Content Safety API Error: ${error.message}`);
