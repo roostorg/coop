@@ -1,0 +1,22 @@
+server/utils/recordRequestBody.test.ts
+  s_4d9d5463f4adb0::t_3a46af755f5cdb 49-55
+  s_4d9d5463f4adb0::t_1c22aafdc747aa 56-57
+server/utils/recordRequestBody.ts
+  s_4d9d5463f4adb0::t_0de4a4acaf283d 15-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "61aae9157dfd01ec1180ebc2d27b359cd25bd2a2",
+  "prompts": {},
+  "sessions": {
+    "s_4d9d5463f4adb0": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "2f57b117-d760-40c0-9ddc-936e662f7f8c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Juan Mrad <juansmrad@gmail.com>"
+    }
+  }
+}
