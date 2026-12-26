@@ -12,7 +12,8 @@ const TRUNCATED_MARK = '…[truncated]';
 
 /** GraphQL mutations carry webhook headers, credentials, and API keys. */
 export function isGraphqlRequestPath(url: string): boolean {
-  const pathname = url.split('?')[0];
+  // Express routes ignore case and a trailing slash, so normalize both.
+  const pathname = url.split('?')[0].toLowerCase().replace(/\/+$/, '');
   return pathname === '/graphql' || pathname === '/api/v1/graphql';
 }
 

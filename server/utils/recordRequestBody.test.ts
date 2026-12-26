@@ -46,12 +46,15 @@ describe('recordRequestBodyOnSpan', () => {
     expect(recorded.endsWith('…[truncated]')).toBe(true);
   });
 
-  it.each(['/graphql', '/api/v1/graphql', '/api/v1/graphql?op=Save'])(
-    'treats %s as a GraphQL path',
-    (url) => {
-      expect(isGraphqlRequestPath(url)).toBe(true);
-    },
-  );
+  it.each([
+    '/graphql',
+    '/api/v1/graphql',
+    '/api/v1/graphql?op=Save',
+    '/api/v1/graphql/',
+    '/API/V1/GraphQL',
+  ])('treats %s as a GraphQL path', (url) => {
+    expect(isGraphqlRequestPath(url)).toBe(true);
+  });
 
   it('does not treat a REST path as GraphQL', () => {
     expect(isGraphqlRequestPath('/api/v1/items')).toBe(false);
