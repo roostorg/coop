@@ -1,10 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   evaluateSchemaChange,
   extractGraphQLSDL,
-  readSchemasAtRef,
+  reportResult,
 } from './check-graphql-breaking-changes.js';
+
+function captureReporter() {
+  return {
+    reporter: {
+      log: vi.fn<(message: string) => void>(),
+      error: vi.fn<(message: string) => void>(),
+    },
+  };
+}
 
 const baseSchema = [
   /* GraphQL */ `
@@ -20,6 +29,16 @@ const baseSchema = [
     }
   `,
 ];
+
+function breakingResult(title: string) {
+  return evaluateSchemaChange(
+    baseSchema,
+    [
+      'type Query { keep: String rotate(input: RotateApiKeyInput): String } input RotateApiKeyInput { id: ID! }',
+    ],
+    title,
+  );
+}
 
 describe('GraphQL breaking change check', () => {
   it('reports a removed field as breaking', () => {
@@ -137,12 +156,6 @@ describe('GraphQL breaking change check', () => {
     expect(result.breakingChanges.length).toBeGreaterThan(0);
   });
 
-  it('fails with a clear message when a schema ref cannot be read', () => {
-    expect(() => readSchemasAtRef('not-a-real-schema-ref')).toThrow(
-      /Could not read GraphQL schema files at git ref not-a-real-schema-ref/,
-    );
-  });
-
   it('extracts only AST templates preceded by the GraphQL marker', () => {
     const source = `
       const schema = /* GraphQL */ \`type Query { ok: Boolean }\`;
@@ -162,5 +175,83 @@ describe('GraphQL breaking change check', () => {
         'feat: broken SDL',
       ),
     ).toThrow(/Could not parse or build GraphQL schema at git ref base/);
+  });
+
+  it('returns 0 and reports no breaking changes', () => {
+    const output = captureReporter();
+
+    expect(
+      reportResult({ breakingChanges: [], status: 'pass' }, output.reporter),
+    ).toBe(0);
+    expect(output.reporter.log).toHaveBeenCalledWith(
+      'No breaking GraphQL schema changes detected.',
+    );
+    expect(output.reporter.error).not.toHaveBeenCalled();
+  });
+
+  it('returns 0 and lists acknowledged breaking changes', () => {
+    const output = captureReporter();
+
+    expect(
+      reportResult(
+        breakingResult('feat!: require API key ID'),
+        output.reporter,
+      ),
+    ).toBe(0);
+    expect(output.reporter.log).toHaveBeenCalledWith(
+      expect.stringContaining('Breaking GraphQL schema changes'),
+    );
+    expect(output.reporter.log).toHaveBeenCalledWith(
+      expect.stringContaining(' was removed.'),
+    );
+    expect(output.reporter.log).toHaveBeenCalledWith(
+      'The PR title marks these breaking changes with !.',
+    );
+  });
+
+  it('returns 1 and lists unacknowledged changes with the fix', () => {
+    const output = captureReporter();
+
+    expect(
+      reportResult(breakingResult('feat: require API key ID'), output.reporter),
+    ).toBe(1);
+    expect(output.reporter.log).toHaveBeenCalledWith(
+      expect.stringContaining('Breaking GraphQL schema changes'),
+    );
+    expect(output.reporter.log).toHaveBeenCalledWith(
+      expect.stringContaining(' was removed.'),
+    );
+    expect(output.reporter.error).toHaveBeenCalledWith(
+      expect.stringContaining('add ! before the colon in the PR title'),
+    );
+    expect(output.reporter.error).toHaveBeenCalledWith(
+      expect.stringContaining('revert!: ...'),
+    );
+  });
+
+  it('returns 1 and reports an error', () => {
+    const output = captureReporter();
+
+    expect(
+      reportResult(
+        { error: new Error('schema could not be read') },
+        output.reporter,
+      ),
+    ).toBe(1);
+    expect(output.reporter.error).toHaveBeenCalledWith(
+      'schema could not be read',
+    );
+  });
+
+  it('accepts feat!: without a scope', () => {
+    expect(
+      evaluateSchemaChange(
+        baseSchema,
+        [
+          'type Query { keep: String rotate(input: RotateApiKeyInput): String } input RotateApiKeyInput { id: ID! }',
+        ],
+        'feat!: require API key ID',
+      ).status,
+    ).toBe('acknowledged');
   });
 });

@@ -139,18 +139,18 @@ docker compose run --rm --build test
 
 Individual checks:
 
-| CI job                                   | Local command                                                                                                     |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `check_formatting`                       | `pnpm install --frozen-lockfile && pnpm run prettier`                                                             |
-| `check_generated_graphql`                | `pnpm install --frozen-lockfile && pnpm run generate && test -z "$(git status --porcelain)"`                      |
-| `check_graphql_breaking_changes`         | `PULL_REQUEST_TITLE='feat(server)!: example' node server/scripts/check-graphql-breaking-changes.ts 'HEAD^1' HEAD` |
-| `check_api_server` (lint)                | `docker compose run --rm --build backend pnpm run lint`                                                           |
-| `check_api_server` (typecheck)           | `docker compose run --rm --build backend pnpm run typecheck`                                                      |
-| `check_api_server` (build)               | `docker compose run --rm --build backend pnpm run build`                                                          |
-| `run_frontend_checks_if_changed` (lint)  | `docker compose run --rm --build client pnpm run lint`                                                            |
-| `run_frontend_checks_if_changed` (build) | `docker compose run --rm --build client pnpm run build`                                                           |
-| `check_api_server` (test)                | `docker compose run --rm --build test`                                                                            |
-| `new-advisories` (dependency-review)     | `bash scripts/check-new-advisories.sh "$(git merge-base origin/main HEAD)"`                                       |
+| CI job                                   | Local command                                                                                                                     |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `check_formatting`                       | `pnpm install --frozen-lockfile && pnpm run prettier`                                                                             |
+| `check_generated_graphql`                | `pnpm install --frozen-lockfile && pnpm run generate && test -z "$(git status --porcelain)"`                                      |
+| `check_graphql_breaking_changes`         | `PULL_REQUEST_TITLE='<PR title>' node server/scripts/check-graphql-breaking-changes.ts "$(git merge-base origin/main HEAD)" HEAD` |
+| `check_api_server` (lint)                | `docker compose run --rm --build backend pnpm run lint`                                                                           |
+| `check_api_server` (typecheck)           | `docker compose run --rm --build backend pnpm run typecheck`                                                                      |
+| `check_api_server` (build)               | `docker compose run --rm --build backend pnpm run build`                                                                          |
+| `run_frontend_checks_if_changed` (lint)  | `docker compose run --rm --build client pnpm run lint`                                                                            |
+| `run_frontend_checks_if_changed` (build) | `docker compose run --rm --build client pnpm run build`                                                                           |
+| `check_api_server` (test)                | `docker compose run --rm --build test`                                                                                            |
+| `new-advisories` (dependency-review)     | `bash scripts/check-new-advisories.sh "$(git merge-base origin/main HEAD)"`                                                       |
 
 Tear down:
 

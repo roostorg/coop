@@ -10,6 +10,12 @@ import { buildASTSchema, findBreakingChanges, parse } from 'graphql';
 import ts from 'typescript';
 
 type BreakingChange = ReturnType<typeof findBreakingChanges>[number];
+type SchemaChangeResult = {
+  breakingChanges: BreakingChange[];
+  status: 'pass' | 'acknowledged' | 'fail';
+};
+type CheckResult = SchemaChangeResult | { error: unknown };
+type Reporter = Pick<Console, 'log' | 'error'>;
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const GRAPHQL_ROOT = 'server/graphql';
@@ -166,16 +172,49 @@ export function evaluateSchemaChange(
   baseDefinitions: string[],
   headDefinitions: string[],
   title: string,
-): {
-  breakingChanges: BreakingChange[];
-  status: 'pass' | 'acknowledged' | 'fail';
-} {
+): SchemaChangeResult {
   const breakingChanges = compareSchemas(baseDefinitions, headDefinitions);
   if (breakingChanges.length === 0) return { breakingChanges, status: 'pass' };
   return {
     breakingChanges,
     status: hasBreakingTitle(title) ? 'acknowledged' : 'fail',
   };
+}
+
+export function reportResult(
+  result: CheckResult,
+  reporter: Reporter = console,
+): number {
+  if ('error' in result) {
+    const detail =
+      result.error instanceof Error
+        ? result.error.message
+        : String(result.error);
+    reporter.error(detail);
+    return 1;
+  }
+
+  if (result.breakingChanges.length === 0) {
+    reporter.log('No breaking GraphQL schema changes detected.');
+    return 0;
+  }
+
+  reporter.log(
+    `Breaking GraphQL schema changes (${result.breakingChanges.length}):`,
+  );
+  for (const change of result.breakingChanges) {
+    reporter.log(`- ${change.type}: ${change.description}`);
+  }
+
+  if (result.status === 'acknowledged') {
+    reporter.log('The PR title marks these breaking changes with !.');
+    return 0;
+  }
+
+  reporter.error(
+    'Failing this check: add ! before the colon in the PR title and explain the impact and migration in the PR description. Use revert!: ... instead of GitHub\'s default Revert "..." title for a breaking revert.',
+  );
+  return 1;
 }
 
 export function compareGitRefs(
@@ -206,32 +245,9 @@ export function main(args = process.argv.slice(2)): number {
   }
 
   try {
-    const result = compareGitRefs(baseRef, headRef, title);
-    if (result.breakingChanges.length === 0) {
-      console.log('No breaking GraphQL schema changes detected.');
-      return 0;
-    }
-
-    console.log(
-      `Breaking GraphQL schema changes (${result.breakingChanges.length}):`,
-    );
-    for (const change of result.breakingChanges) {
-      console.log(`- ${change.type}: ${change.description}`);
-    }
-
-    if (result.status === 'acknowledged') {
-      console.log('The PR title marks these breaking changes with !.');
-      return 0;
-    }
-
-    console.error(
-      'Failing this check: add ! before the colon in the PR title and explain the impact and migration in the PR description.',
-    );
-    return 1;
+    return reportResult(compareGitRefs(baseRef, headRef, title));
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    console.error(detail);
-    return 1;
+    return reportResult({ error });
   }
 }
 
