@@ -1,0 +1,381 @@
+<!DOCTYPE HTML>
+<html lang="en" class="roost sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Video matching - Coop Documentation</title>
+
+
+        <!-- Custom HTML head -->
+        <link rel="alternate" type="text/markdown" href="../integrations/hma-clip-video.md">
+
+        <meta property="og:image" content="../theme/images/card.png" />
+
+        <meta name="description" content="User guide, development guide, API reference, deployment info, and integration details for Coop, the open source review and moderation tool from ROOST.">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#24281A">
+
+        <link rel="icon" href="../favicon-cdcfc7ee.svg">
+        <link rel="shortcut icon" href="../favicon-01ee806b.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-2459343d.css">
+        <link rel="stylesheet" href="../css/chrome-ae938929.css">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-057a31e4.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../theme/css/roost-cec8b108.css">
+        <link rel="stylesheet" href="../theme/css/roost-hljs-bfdc96e7.css">
+        <link rel="stylesheet" href="../theme/css/content-124dc1cf.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "roost";
+            const default_dark_theme = "roost";
+            window.path_to_searchindex_js = "../searchindex-527faa36.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-56703e14.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('roost')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">ROOST (Auto)</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">Coop Documentation</h1>
+
+                    <div class="right-buttons">
+                        <button id="share-toggle" class="icon-button" type="button" title="Share" aria-label="Share" aria-haspopup="true" aria-expanded="false" aria-controls="share-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M352 224c53 0 96-43 96-96s-43-96-96-96s-96 43-96 96c0 4 .2 8 .7 11.9l-94.1 47C145.4 170.2 121.9 160 96 160c-53 0-96 43-96 96s43 96 96 96c25.9 0 49.4-10.2 66.6-26.9l94.1 47c-.5 3.9-.7 7.8-.7 11.9c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-25.9 0-49.4 10.2-66.6 26.9l-94.1-47c.5-3.9 .7-7.8 .7-11.9s-.2-8-.7-11.9l94.1-47C302.6 213.8 326.1 224 352 224z"/></svg></span>
+                        </button>
+                        <ul id="share-list" class="theme-popup" aria-label="Share" role="menu">
+                            <li role="none"><button role="menuitem" class="share-item" data-share="link">Share link to page</button></li>
+                            <li role="none"><button role="menuitem" class="share-item" data-share="markdown">Share link to Markdown</button></li>
+                            <li role="none"><button role="menuitem" class="share-item" data-share="copy">Copy as Markdown</button></li>
+                        </ul>
+                        <a href="https://github.com/roostorg/coop" title="Git repository" aria-label="Git repository">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
+                        </a>
+                        <a href="https://github.com/roostorg/coop/edit/main/docs/./integrations/hma-clip-video.md" title="Suggest an edit" aria-label="Suggest an edit" rel="edit">
+                            <span class=fa-svg id="git-edit-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M421.7 220.3l-11.3 11.3-22.6 22.6-205 205c-6.6 6.6-14.8 11.5-23.8 14.1L30.8 511c-8.4 2.5-17.5 .2-23.7-6.1S-1.5 489.7 1 481.2L38.7 353.1c2.6-9 7.5-17.2 14.1-23.8l205-205 22.6-22.6 11.3-11.3 33.9 33.9 62.1 62.1 33.9 33.9zM96 353.9l-9.3 9.3c-.9 .9-1.6 2.1-2 3.4l-25.3 86 86-25.3c1.3-.4 2.5-1.1 3.4-2l9.3-9.3H112c-8.8 0-16-7.2-16-16V353.9zM453.3 19.3l39.4 39.4c25 25 25 65.5 0 90.5l-14.5 14.5-22.6 22.6-11.3 11.3-33.9-33.9-62.1-62.1L314.3 67.7l11.3-11.3 22.6-22.6 14.5-14.5c25-25 65.5-25 90.5 0z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="hma-with-clip-video-matching"><a class="header" href="#hma-with-clip-video-matching">HMA with CLIP: video matching</a></h1>
+<p>With <a href="hma-clip.html">HMA with CLIP</a> running, Coop can also match videos by what they show. A submitted video is compared with the videos (and images) in a bank, and any part of it can match any part of a banked video, so a known video still matches after it is re-encoded, resized, trimmed or cut into a longer one. Reviewers see where in both videos the match was found.</p>
+<p>It needs nothing beyond the CLIP image and <code>HMA_CLIP_ENABLED</code>: the video support is part of the same image, and a video is only processed when a rule uses the <strong>Video similarity (CLIP)</strong> signal.</p>
+<h2 id="how-it-works"><a class="header" href="#how-it-works">How it works</a></h2>
+<ol>
+<li><strong>Key frames.</strong> HMA downloads the video and picks a few distinct frames: one per scene cut and at most one per second within a scene. Junk frames (black, blank, colour bars, blurry) and near-duplicates are dropped. Each kept frame gets the same CLIP embedding (<code>clip_float</code>) an image would.</li>
+<li><strong>Lookups.</strong> Coop looks each frame up in the rule’s banks. A frame matches a banked frame (or image) within cosine distance 0.10, the same cutoff as for images.</li>
+<li><strong>Score.</strong> Matches are grouped by the banked video they belong to; a banked image counts as a video of one frame. Each submitted frame counts once per banked video, at its closest match, and adds <code>1 - distance / 0.10</code>: 1 for an identical frame, 0 at the cutoff. The signal’s score is the best banked video’s total, capped at 1 like the image signal’s: one identical frame, or several close ones, reach 1. The cap keeps a banked image, or a long stretch of loosely similar footage, from scoring far above a clear match.</li>
+<li><strong>Details.</strong> The condition result records the best match: the bank, the banked video or image by the file name it was banked under (or its HMA bank item id if it has none), and up to 10 of its closest frames with their times in both videos. File names therefore appear in the rule-execution logs, so do not bank under names that describe the content; the video’s SHA-256 is not recorded. Rule Insights and Item Investigation show it under the selected banks: the best match’s name, its bank and number of matching frames, and a table of matched times (submitted and banked), three at first with the rest on request. Only the best match is shown, as the image signals also score only the closest match. The review console does not show it yet.</li>
+</ol>
+<p>Banking works the same way in reverse: each key frame of a banked video is its own bank item, with metadata naming the video (its SHA-256) and the frame’s time.</p>
+<h2 id="requirements-and-costs"><a class="header" href="#requirements-and-costs">Requirements and costs</a></h2>
+<ul>
+<li>HMA built from <code>hma/clip/Dockerfile</code> and <code>HMA_CLIP_ENABLED=true</code> in <code>server/.env</code>, as in <a href="hma-clip.html">HMA with CLIP</a>. The image is about 4.0 GB.</li>
+<li><strong>Processing is slow.</strong> HMA decodes the whole video on its CPU to find scene cuts, then runs CLIP (on the GPU if HMA has one) on the frames left after the junk and duplicate filters, so time grows with the video’s length; expect seconds for a short clip and minutes for a long video. It runs while the rule is evaluated, after Coop has answered the submission, and again whenever rules are evaluated again for the item.</li>
+<li><strong>Production:</strong> the <a href="hma-clip.html#before-using-it-in-production">production notes</a> for HMA with CLIP apply, and matter more for videos, which are larger and take longer: keep HMA on a private network, and set <code>HMA_ALLOWED_HOSTNAMES</code> to the hosts your videos come from. HMA decodes untrusted video files with OpenCV’s bundled FFmpeg, so keep the image rebuilt with current pins.</li>
+<li><strong>Bank size:</strong> a banked video adds about one item per second of distinct content (a 3 second clip gave about 3 frames, a 15 second one about 15), each with a 4 KB embedding.</li>
+</ul>
+<h2 id="settings"><a class="header" href="#settings">Settings</a></h2>
+<p>On HMA (the <code>hma</code> service), all optional:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Variable</th><th>Default</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>HMA_VIDEO_MAX_BYTES</code></td><td>104857600</td><td>Largest video HMA downloads or accepts, in bytes (100 MiB). Larger ones are refused.</td></tr>
+<tr><td><code>HMA_VIDEO_MAX_FRAMES</code></td><td>none</td><td>Keep at most this many frames per video, spread evenly over its distinct content. Without it, every distinct frame is kept.</td></tr>
+<tr><td><code>HMA_VIDEO_SCENE_DETECTOR</code></td><td><code>adaptive</code></td><td>How scene cuts are found: <code>adaptive</code>, <code>content</code>, or <code>none</code> (sample evenly).</td></tr>
+<tr><td><code>HMA_VIDEO_MAX_FRAME_GAP_SECONDS</code></td><td>1</td><td>Longest gap between candidate frames within a scene.</td></tr>
+<tr><td><code>HMA_VIDEO_DEADLINE_SECONDS</code></td><td>300</td><td>Longest HMA works on one video (download and frame selection), checked between steps. Past it, HMA answers 422 once it has the video (Coop does not retry) and 504 while still downloading (Coop retries). Keep it below Coop’s <code>HMA_VIDEO_TIMEOUT_MS</code> / 1000 with some margin, so Coop gets HMA’s answer.</td></tr>
+<tr><td>Other <code>HMA_VIDEO_*</code></td><td>measured</td><td>Scene, junk and duplicate thresholds, listed in <code>hma/clip/video/</code>. The defaults come from the <a href="https://github.com/UMass-Rescue/2025-project-roost-evaluation/blob/main/hma/video/docs/FRAME_SELECTION.md">evaluation</a>; change them only with a reason.</td></tr>
+</tbody>
+</table>
+</div>
+<p><code>hma/clip/docker-compose.clip.yaml</code> passes <code>HMA_VIDEO_MAX_BYTES</code> and <code>HMA_VIDEO_MAX_FRAMES</code> through from your shell. <code>HMA_ALLOWED_HOSTNAMES</code> applies to video URLs too, and for videos it is checked again on every redirect. When it is empty, HMA fetches videos only from public addresses: it refuses private, loopback and link-local ones (including cloud metadata at 169.254.169.254), checked on every connection it actually makes, redirects included. Hosts in the list are trusted, so a video host on your own network must be listed. Image URLs do not have this check yet.</p>
+<p>On Coop, in <code>server/.env</code>:</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Variable</th><th>Default</th><th>What it does</th></tr>
+</thead>
+<tbody>
+<tr><td><code>HMA_VIDEO_TIMEOUT_MS</code></td><td>330000</td><td>How long Coop waits for HMA to select a video’s frames (or bank a video) before giving up, in ms, counted from when HMA gets the video. 30 s more than HMA’s deadline, so a video that is too slow fails for good instead of being retried.</td></tr>
+<tr><td><code>HMA_VIDEO_CONCURRENCY</code></td><td>2</td><td>Videos this Coop server sends to HMA at once, across all rules and items; the rest wait their turn. See below.</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="how-many-videos-at-once"><a class="header" href="#how-many-videos-at-once">How many videos at once</a></h3>
+<p>Each video keeps HMA’s CPU busy, so running more at once mostly makes them compete. Eight one-minute 640x360 videos, sent to an HMA with 12 CPUs (Apple M2 Max, CPU only):</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>At once</th><th>Whole batch</th><th>Each video (median)</th><th>HMA memory</th></tr>
+</thead>
+<tbody>
+<tr><td>1</td><td>51 s</td><td>6 s</td><td>2.8 GiB</td></tr>
+<tr><td>2</td><td>31 s</td><td>8 s</td><td>3.1 GiB</td></tr>
+<tr><td>4</td><td>23 s</td><td>11 s</td><td>3.3 GiB</td></tr>
+<tr><td>8</td><td>26 s</td><td>26 s</td><td>3.9 GiB</td></tr>
+</tbody>
+</table>
+</div>
+<p>A good value is about one per three CPU cores of HMA; the default of 2 suits a small CPU-only HMA. The limit is per Coop server, so with several servers, divide HMA’s capacity between them. Videos that wait are not slowed by HMA in the meantime, but a busy deployment acts on video rules later.</p>
+<h2 id="use-it-in-rules"><a class="header" href="#use-it-in-rules">Use it in rules</a></h2>
+<ol>
+<li>Add videos to a bank with the seed script (below). Images in the same bank are matched too.</li>
+<li>In a rule on an item type with a <strong>Video</strong> field, add a condition with the signal <strong>Video similarity (CLIP)</strong>, pick one or more banks, and compare the score with a threshold between 0 and 1, such as 0.5. A lower threshold catches more heavily edited copies and more footage that is only similar.</li>
+</ol>
+<p>Things to know:</p>
+<ul>
+<li><strong>No match scores 0,</strong> and so does a video whose frames are all junk. A video HMA cannot use (not a video, missing at its URL, an unsafe URL, over the size limit, or too slow to process within HMA’s deadline) is an error for that condition, with HMA’s reason, and is not retried. Failures that may pass, such as the video’s server being down or slow, are retried by the rule engine.</li>
+<li><strong>A field with several videos passes if any of them passes,</strong> and the details show the first video that did. Each video is checked, so it costs one check per video.</li>
+<li><strong>Only Video fields can use it.</strong> Media fields that hold videos cannot yet be used by any image or video signal.</li>
+<li><strong>Flat graphics may lose frames.</strong> The junk filter was tuned on camera footage, so cartoons, slides and screen recordings can have frames dropped as “colour bars”.</li>
+</ul>
+<h2 id="add-videos-to-a-bank"><a class="header" href="#add-videos-to-a-bank">Add videos to a bank</a></h2>
+<p>Create the bank under Automated Enforcement, Matching Banks. Then, from <code>server/</code>:</p>
+<pre><code class="language-bash">pnpm run seed-video-bank --org &lt;orgId&gt; --bank "&lt;bank name&gt;" --dir &lt;directory of videos&gt; [--dry-run]
+</code></pre>
+<p>It adds every <code>.mp4</code>, <code>.m4v</code>, <code>.mov</code>, <code>.webm</code>, <code>.mkv</code>, <code>.avi</code> and <code>.flv</code> file directly inside the directory, one at a time, and prints the number of frames banked for each. A video is banked whole or not at all; one with no usable frames is reported and skipped. Like <code>seed-clip-bank</code>, it reads <code>server/.env</code> (<code>HMA_SERVICE_URL</code>, <code>HMA_CLIP_ENABLED</code>), and running it twice adds the videos twice.</p>
+<h2 id="check-that-it-works"><a class="header" href="#check-that-it-works">Check that it works</a></h2>
+<p>From the repository root, with HMA running:</p>
+<pre><code class="language-bash">hma/clip/smoke-test.sh
+</code></pre>
+<p>Besides the image checks, it sends <code>hma/clip/fixtures/video/scenes.avi</code> to <code>/v/frames</code> and expects 3 frames, with the black second dropped and the first frame matching the bank’s image. It then banks the video with <code>/v/bank</code> and checks the metadata HMA stores with each frame.</p>
+<p>The frame selection’s unit tests run inside the image:</p>
+<pre><code class="language-bash">docker run --rm -v "$PWD/hma/clip:/src:ro" -w /src -e PYTHONPATH=/app \
+  --entrypoint sh coop-hma-clip -c 'pip install -q pytest &amp;&amp; python -m pytest -q video/tests'
+</code></pre>
+<h2 id="test-it-through-the-coop-ui"><a class="header" href="#test-it-through-the-coop-ui">Test it through the Coop UI</a></h2>
+<p>This follows the <a href="hma-clip.html#test-it-through-the-coop-ui">image walkthrough</a>; see it for the API key, finding your organization id, and serving fixtures. It uses <code>hma/clip/fixtures/video/</code>: <code>scenes.avi</code> (7 seconds: a house, a black second, a tower, coloured dots) goes into the bank, and <code>scenes-trimmed.avi</code> (the same video with its first 1.4 seconds cut, shrunk and re-encoded) is submitted.</p>
+<p>Before you start, make sure the database is migrated (<code>docker compose run --rm migrations</code>; a “column … does not exist” error in the UI means it is not), and that submitted items are processed: in a local setup without a worker, start the server with <code>ITEM_QUEUE_TRAFFIC_PERCENTAGE=0</code>, or items sent to the queue are never processed.</p>
+<ol>
+<li>
+<p><strong>Bank.</strong> Create a hash bank named <code>Video UI test</code>. From <code>server/</code>, add the video:</p>
+<pre><code class="language-bash">mkdir -p /tmp/video-bank &amp;&amp; cp ../hma/clip/fixtures/video/scenes.avi /tmp/video-bank/
+pnpm run seed-video-bank --org &lt;orgId&gt; --bank "Video UI test" --dir /tmp/video-bank
+</code></pre>
+<p>Expected: <code>scenes.avi  added (3 frames, content id 69f50972fce5...)</code>. Wait about 3 minutes for HMA to index the bank.</p>
+</li>
+<li>
+<p><strong>Item type.</strong> Create a Content item type <code>video_ui_test</code> with one field <code>video</code> of type <strong>Video</strong>, and note its id.</p>
+</li>
+<li>
+<p><strong>Rule.</strong> Create a Live rule on <code>video_ui_test</code>: on the <code>video</code> field, signal <strong>Video similarity (CLIP)</strong>, bank <code>Video UI test</code>, <strong>is greater than or equal to</strong> <code>0.3</code>, action <strong>Enqueue Item to Manual Review</strong>. Wait about 30 seconds after saving.</p>
+</li>
+<li>
+<p><strong>Submit</strong> the trimmed copy, serving <code>hma/clip/fixtures/video</code> on port 8765 as in the image walkthrough. The host must be reachable from the HMA container, such as <code>host.docker.internal</code>. HMA only fetches videos from internal hosts that are listed, so start it with that host allowed (Compose passes the variable from your shell):</p>
+<pre><code class="language-bash">HMA_ALLOWED_HOSTNAMES=host.docker.internal docker compose -f docker-compose.yaml -f hma/clip/docker-compose.clip.yaml up -d hma
+</code></pre>
+<p>Then submit:</p>
+<pre><code class="language-bash">curl -s -o /dev/null -w "%{http_code}\n" -X POST http://localhost:8080/api/v1/items/async/ \
+  -H "X-API-KEY: &lt;your key&gt;" -H 'Content-Type: application/json' \
+  -d '{"items":[{"id":"video-ui-1","typeId":"&lt;item type id&gt;","data":{"video":"http://&lt;video host&gt;:8765/scenes-trimmed.avi"}}]}'
+</code></pre>
+</li>
+<li>
+<p><strong>Check.</strong> After up to a minute, <code>video-ui-1</code> is in the review queue. In <strong>Item Investigation</strong>, search for <code>video-ui-1</code>, then click the <code>Video UI test rule</code> row in the <strong>Results</strong> table to open its rule result. The condition shows <strong>Score: 0.657</strong> (about 0.66) next to the signal and, under the bank, <strong>Best match</strong> <code>scenes.avi</code>, <code>Video UI test · 3 matching frames</code>, and a table of times: submitted <code>0:00</code>, <code>0:01</code>, <code>0:03</code> against banked <code>0:00</code>, <code>0:03</code>, <code>0:05</code>, since the copy starts 1.4 seconds later. Scores differ by a few hundredths between machines.</p>
+<p>The video itself shows “unable to play”: browsers do not play the fixtures’ MJPG <code>.avi</code> format, and often cannot resolve <code>host.docker.internal</code> either. This does not affect matching.</p>
+</li>
+</ol>
+<p>To clean up, set the rule to Draft or delete it, and delete the bank and the item type.</p>
+<h2 id="how-its-built"><a class="header" href="#how-its-built">How it’s built</a></h2>
+<p>The video code is in <code>hma/clip/video/</code>, copied into the CLIP image and registered through HMA’s <code>APP_HOOK</code> as <code>/v/frames</code> (key frames with embeddings) and <code>/v/bank/&lt;bank&gt;</code> (bank a video). It uses OpenCV (<code>opencv-python-headless</code>, Apache-2.0) to decode and <a href="https://github.com/Breakthrough/PySceneDetect">PySceneDetect</a> (BSD-3) for scene cuts, both pinned in the Dockerfile, and the CLIP model HMA already loads. Banking uses HMA’s internal bank storage functions, since HMA’s own routes cannot store metadata with a precomputed hash; a unit test checks their signatures against the pinned HMA. Video downloads go through <code>safe_fetch.py</code>, which checks the address of each connection before sending anything. On the Coop side, <code>server/services/hmaService/videoMatching.ts</code> does the lookups and scoring (and caches each banked frame’s metadata for an hour, as it never changes), and <code>VideoClipMatch.ts</code> is the signal.</p>
+<h2 id="see-also"><a class="header" href="#see-also">See also</a></h2>
+<ul>
+<li><a href="hma-clip.html">HMA with CLIP</a></li>
+<li><a href="hma.html">Hasher-Matcher-Actioner (HMA)</a></li>
+</ul>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../integrations/hma-clip.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../integrations/ncmec.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../integrations/hma-clip.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../integrations/ncmec.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-c2a407aa.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-a0b12cfe.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../theme/js/share-221a731b.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

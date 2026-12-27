@@ -40,10 +40,10 @@
             const path_to_root = "../";
             const default_light_theme = "roost";
             const default_dark_theme = "roost";
-            window.path_to_searchindex_js = "../searchindex-3ab485f6.js";
+            window.path_to_searchindex_js = "../searchindex-527faa36.js";
         </script>
         <!-- Start loading toc.js asap -->
-        <script src="../toc-b6d60244.js"></script>
+        <script src="../toc-56703e14.js"></script>
     </head>
     <body>
     <div id="mdbook-help-container">
@@ -192,6 +192,7 @@
                     <main>
                         <h1 id="hma-with-clip-semantic-image-matching"><a class="header" href="#hma-with-clip-semantic-image-matching">HMA with CLIP (semantic image matching)</a></h1>
 <p><a href="hma.html">HMA</a> hashes images with PDQ, which finds near-duplicates of a known image: the same picture, resized, cropped or re-encoded. <a href="https://github.com/mlfoundations/open_clip">CLIP</a> embeddings instead capture what an image depicts, so visually different images of the same subject can be close to each other. This guide shows how to run HMA with the CLIP signal and how to turn on the matching signal in Coop.</p>
+<p>The same image can also match videos; see <a href="hma-clip-video.html">video matching</a>.</p>
 <p>CLIP is optional and is not part of the default setup. It makes HMA much heavier (a vision model in memory, a larger image, and slower hashing), so Coop’s <code>docker-compose.yaml</code> still runs the stock HMA, and nothing changes for you unless you follow this guide.</p>
 <blockquote class="blockquote-tag blockquote-tag-note">
 <p class="blockquote-tag-title"><svg viewbox="0 0 16 16" width="18" height="18"><path d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8Zm8-6.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM6.5 7.75A.75.75 0 0 1 7.25 7h1a.75.75 0 0 1 .75.75v2.75h.25a.75.75 0 0 1 0 1.5h-2a.75.75 0 0 1 0-1.5h.25v-2h-.25a.75.75 0 0 1-.75-.75ZM8 6a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z"></path></svg>Note</p>
@@ -209,7 +210,7 @@
 </thead>
 <tbody>
 <tr><td>Memory</td><td>Plan for 4 GiB or more for the HMA container. One CPU container used about 2.5 GiB after hashing a few images (measured on Docker Desktop with Apple silicon); treat it as a floor, not a sizing guide.</td></tr>
-<tr><td>Disk</td><td>The image is about 3.9 GB (as built), against about 1.3 GB for stock HMA, because PyTorch and the CLIP model weights (about 1.4 GB) are large. The weights are built into the image.</td></tr>
+<tr><td>Disk</td><td>The image is about 4.0 GB (as built), against about 1.3 GB for stock HMA, because PyTorch and the CLIP model weights (about 1.4 GB) are large. The weights are built into the image.</td></tr>
 <tr><td>Network</td><td>Outbound access to GitHub, the PyTorch wheel index and Hugging Face at build time. The CLIP model is fetched at a pinned revision during the build, and the running container needs no access to Hugging Face.</td></tr>
 <tr><td>GPU</td><td>Optional. Hashing is much faster on an NVIDIA GPU; CPU works and is fine for development. GPU needs Linux with an NVIDIA driver and the <a href="https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html">NVIDIA Container Toolkit</a>. macOS can’t pass a GPU to Docker.</td></tr>
 </tbody>
@@ -231,7 +232,7 @@
 <p>The image uses the same entrypoint and configuration as the stock <code>hma</code> service, which are set up for local development. For a real deployment:</p>
 <ul>
 <li><strong>Keep HMA on a private network.</strong> HMA has no authentication, and one HMA holds the banks of every organization and the credentials of any exchange you connected (for example NCMEC), so anyone who can reach it can read or delete the banks and read or replace the credentials. Only Coop’s servers should be able to connect. The stock Compose file publishes HMA’s port 9876 on all interfaces and the entrypoint runs Flask’s development server in debug mode, so on a shared machine bind the port to <code>127.0.0.1</code> or remove the <code>ports</code> mapping.</li>
-<li><strong>Set <code>HMA_ALLOWED_HOSTNAMES</code></strong> to the hosts your images are served from. HMA fetches whatever URL it is given (including following redirects), so without it anything that can reach HMA can make it request internal addresses. The value is a comma-separated list of hostnames, subdomains included, for example <code>HMA_ALLOWED_HOSTNAMES=images.example.com</code>. When empty, any http(s) URL is allowed. The list is checked against the initial URL only, so an allowed host that redirects elsewhere is still followed, and <code>github.com</code> and <code>raw.githubusercontent.com</code> are always allowed.</li>
+<li><strong>Set <code>HMA_ALLOWED_HOSTNAMES</code></strong> to the hosts your images are served from. HMA fetches whatever URL it is given (including following redirects), so without it anything that can reach HMA can make it request internal addresses. The value is a comma-separated list of hostnames, subdomains included, for example <code>HMA_ALLOWED_HOSTNAMES=images.example.com</code>. When empty, any http(s) image URL is allowed; video URLs are then limited to public addresses (see <a href="hma-clip-video.html#settings">video matching</a>). For images the list is checked against the initial URL only, so an allowed host that redirects elsewhere is still followed (video URLs are checked on every redirect), and <code>github.com</code> and <code>raw.githubusercontent.com</code> are always allowed.</li>
 <li><strong>Change the database password.</strong> The compose files use the development password.</li>
 <li><strong>Treat embeddings like the images they came from.</strong> An embedding stored with an item (about 4 KB per image) is derived from the image, so give it the same retention and access rules.</li>
 </ul>
@@ -332,7 +333,7 @@ curl -s -G http://localhost:9876/m/lookup --data-urlencode "signal_type=clip_flo
 </li>
 </ol>
 <p>The HMA web UI at <code>http://localhost:9876/ui/</code> can also add images to a bank.</p>
-<p>To run the same kind of check automatically, use the smoke test. It adds one fixture image to a temporary bank and checks that three edited copies of it match, with scores between 0.90 and 1.00, and that two different images do not. It needs no internet access. It prints each command and a results table, exits nonzero on failure, and deletes its temporary bank. HMA indexes a new bank on a timer, so it waits about 2 to 3 minutes before the lookups. A score is 1 minus the cosine distance between the two embeddings. It uses <code>http://localhost:9876</code> unless you set <code>HMA_URL</code>.</p>
+<p>To run the same kind of check automatically, use the smoke test. It adds one fixture image to a temporary bank and checks that three edited copies of it match, with scores between 0.90 and 1.00, and that two different images do not. It then checks <a href="hma-clip-video.html">video</a> frame selection on a fixture video. It needs no internet access. It prints each command and a results table, exits nonzero on failure, and deletes its temporary bank. HMA indexes a new bank on a timer, so it waits about 2 to 3 minutes before the lookups. A score is 1 minus the cosine distance between the two embeddings. It uses <code>http://localhost:9876</code> unless you set <code>HMA_URL</code>.</p>
 <pre><code class="language-bash">hma/clip/smoke-test.sh
 </code></pre>
 <h2 id="add-images-to-a-bank"><a class="header" href="#add-images-to-a-bank">Add images to a bank</a></h2>
@@ -436,9 +437,10 @@ done
 </code></pre>
 <p>This keeps the data.</p>
 <h2 id="how-its-built"><a class="header" href="#how-its-built">How it’s built</a></h2>
-<p><code>hma/clip/Dockerfile</code> starts from the same digest-pinned HMA release as <code>hma/Dockerfile</code>, installs PyTorch (CPU by default) and the <a href="https://github.com/UMass-Rescue/tx-extension-clip">tx-extension-clip</a> extension (pinned to a commit), and swaps in <code>hma/clip/omm_config.py</code>, which is the stock configuration with the <code>clip_float</code> signal added and an optional hostname allowlist (<code>HMA_ALLOWED_HOSTNAMES</code>, which HMA applies when it fetches an image URL). It uses the stock entrypoint. The HMA release and the extension are pinned; the CLIP model weights and tokenizer files are fetched at build time at pinned Hugging Face revisions and built into the image, so the running container does not download anything. The extension’s own Python requirements are installed from PyPI at build time and can differ between builds. Keep the <code>FROM</code> line in step with <code>hma/Dockerfile</code> when you update HMA.</p>
+<p><code>hma/clip/Dockerfile</code> starts from the same digest-pinned HMA release as <code>hma/Dockerfile</code>, installs PyTorch (CPU by default) and the <a href="https://github.com/UMass-Rescue/tx-extension-clip">tx-extension-clip</a> extension (pinned to a commit), and swaps in <code>hma/clip/omm_config.py</code>, which is the stock configuration with the <code>clip_float</code> signal added, an optional hostname allowlist (<code>HMA_ALLOWED_HOSTNAMES</code>, which HMA applies when it fetches an image URL), and the <a href="hma-clip-video.html#how-its-built">video routes</a> (with OpenCV and PySceneDetect, also pinned). It uses the stock entrypoint. The HMA release and the extension are pinned; the CLIP model weights and tokenizer files are fetched at build time at pinned Hugging Face revisions and built into the image, so the running container does not download anything. The extension’s own Python requirements are installed from PyPI at build time and can differ between builds. Keep the <code>FROM</code> line in step with <code>hma/Dockerfile</code> when you update HMA.</p>
 <h2 id="see-also"><a class="header" href="#see-also">See also</a></h2>
 <ul>
+<li><a href="hma-clip-video.html">HMA with CLIP: video matching</a></li>
 <li><a href="hma.html">Hasher-Matcher-Actioner (HMA)</a></li>
 </ul>
 
@@ -450,7 +452,7 @@ done
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                             </a>
 
-                            <a rel="next prefetch" href="../integrations/ncmec.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                            <a rel="next prefetch" href="../integrations/hma-clip-video.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                                 <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                             </a>
 
@@ -464,7 +466,7 @@ done
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
                     </a>
 
-                    <a rel="next prefetch" href="../integrations/ncmec.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                    <a rel="next prefetch" href="../integrations/hma-clip-video.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
                         <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
                     </a>
             </nav>
