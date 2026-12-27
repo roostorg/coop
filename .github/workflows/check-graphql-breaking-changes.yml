@@ -1,0 +1,31 @@
+name: Check GraphQL breaking changes
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+    paths:
+      - 'server/graphql/**'
+      - 'server/scripts/check-graphql-breaking-changes.ts'
+      - '.github/workflows/check-graphql-breaking-changes.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  check_graphql_breaking_changes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - uses: pnpm/setup@731dfb6463bbd11c11fd0ee11fe00ed0e36d48a1 # v3.2.0
+        with:
+          cache: true
+          require-lockfile: true
+
+      - name: Check GraphQL schema changes
+        env:
+          PULL_REQUEST_TITLE: ${{ github.event.pull_request.title }}
+        run: node server/scripts/check-graphql-breaking-changes.ts 'HEAD^1' HEAD
