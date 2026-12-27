@@ -19,7 +19,10 @@ import {
   type GQLUpdateActionInput,
 } from '../generated.js';
 import { type Context } from '../resolvers.js';
-import { hasPermission, requirePermission } from '../utils/authorization.js';
+import {
+  hasPermission,
+  requireAuthenticatedUser,
+} from '../utils/authorization.js';
 import { forbiddenError, unauthenticatedError } from '../utils/errors.js';
 import { gqlErrorResult, gqlSuccessResult } from '../utils/gqlResult.js';
 
@@ -257,16 +260,20 @@ const typeDefs = /* GraphQL */ `
   }
 
   type Query {
-    action(id: ID!): Action
+    action(id: ID!): Action @requiresPermissions(anyOf: [])
   }
 
   type Mutation {
     createAction(input: CreateActionInput!): MutateActionResponse!
+      @requiresPermissions(anyOf: [MUTATE_LIVE_RULES])
     updateAction(input: UpdateActionInput!): MutateActionResponse!
+      @requiresPermissions(anyOf: [MUTATE_LIVE_RULES])
     deleteAction(id: ID!): Boolean
+      @requiresPermissions(anyOf: [MUTATE_LIVE_RULES])
     bulkExecuteActions(
       input: ExecuteBulkActionInput!
     ): ExecuteBulkActionResponse!
+      @requiresPermissions(anyOf: [MANUALLY_ACTION_CONTENT])
   }
 `;
 
@@ -428,11 +435,7 @@ const EnqueueToNcmecAction: GQLEnqueueToNcmecActionResolvers = {
 
 const Query: GQLQueryResolvers = {
   async action(_, { id }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('User required.');
-    }
-
+    const user = requireAuthenticatedUser(context);
     return context.dataSources.actionAPI.getGraphQLActionFromId({
       id,
       orgId: user.orgId,
@@ -476,10 +479,7 @@ async function changesCallback(
 
 const Mutation: GQLMutationResolvers = {
   async createAction(_, params, context) {
-    const user = requirePermission(
-      context.getUser(),
-      UserPermission.MUTATE_LIVE_RULES,
-    );
+    const user = requireAuthenticatedUser(context);
     try {
       const action = await context.dataSources.actionAPI.createAction(
         params.input,
@@ -495,10 +495,7 @@ const Mutation: GQLMutationResolvers = {
     }
   },
   async updateAction(_, params, context) {
-    const user = requirePermission(
-      context.getUser(),
-      UserPermission.MUTATE_LIVE_RULES,
-    );
+    const user = requireAuthenticatedUser(context);
     const { orgId } = user;
     // The webhook carries the stored headers and body, so only users who can
     // read them may change where it goes or what it sends.
@@ -525,17 +522,11 @@ const Mutation: GQLMutationResolvers = {
     }
   },
   async deleteAction(_, params, context) {
-    const { orgId } = requirePermission(
-      context.getUser(),
-      UserPermission.MUTATE_LIVE_RULES,
-    );
+    const { orgId } = requireAuthenticatedUser(context);
     return context.dataSources.actionAPI.deleteAction(orgId, params.id);
   },
   async bulkExecuteActions(_, params, context) {
-    const { orgId, id, email } = requirePermission(
-      context.getUser(),
-      UserPermission.MANUALLY_ACTION_CONTENT,
-    );
+    const { orgId, id, email } = requireAuthenticatedUser(context);
 
     const actionResults =
       await context.dataSources.actionAPI.bulkExecuteActions({
