@@ -9,7 +9,8 @@ const typeDefs = /* GraphQL */ `
   }
 
   type Query {
-    reportingInsights: ReportingInsights! @requiresPermissions(anyOf: [])
+    reportingInsights: ReportingInsights!
+      @requiresPermissions(anyOf: [VIEW_MRT_DATA])
   }
 `;
 

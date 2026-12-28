@@ -474,7 +474,8 @@ const typeDefs = /* GraphQL */ `
     myOrg: Org @requiresPermissions(anyOf: [])
     userFromToken(token: String!): ID @requiresPermissions(anyOf: [])
     inviteUserToken(token: String!): InviteUserTokenResponse! @publicResolver
-    allRuleInsights: AllRuleInsights @requiresPermissions(anyOf: [])
+    allRuleInsights: AllRuleInsights
+      @requiresPermissions(anyOf: [VIEW_RULES_DASHBOARD])
     isWarehouseAvailable: Boolean! @requiresPermissions(anyOf: [])
     passwordRequirements: PasswordRequirements! @publicResolver
   }

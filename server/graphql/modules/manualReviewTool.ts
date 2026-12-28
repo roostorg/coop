@@ -1050,24 +1050,25 @@ const typeDefs = /* GraphQL */ `
     manualReviewQueue(id: ID!): ManualReviewQueue
       @requiresPermissions(anyOf: [])
     getDecisionCounts(input: GetDecisionCountInput!): [DecisionCount!]!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [VIEW_MRT_DATA])
     getDecisionsTable(
       input: GetDecisionCountsTableInput!
-    ): [TableDecisionCount!]! @requiresPermissions(anyOf: [])
+    ): [TableDecisionCount!]! @requiresPermissions(anyOf: [VIEW_MRT_DATA])
     getJobCreationCounts(
       input: GetJobCreationCountInput!
-    ): [JobCreationCount!]! @requiresPermissions(anyOf: [])
+    ): [JobCreationCount!]! @requiresPermissions(anyOf: [VIEW_MRT_DATA])
     getResolvedJobCounts(
       input: GetResolvedJobCountInput!
-    ): [ResolvedJobCount!]! @requiresPermissions(anyOf: [])
+    ): [ResolvedJobCount!]! @requiresPermissions(anyOf: [VIEW_MRT_DATA])
     getSkippedJobCounts(input: GetSkippedJobCountInput!): [SkippedJobCount!]!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [VIEW_MRT_DATA])
     getTotalPendingJobsCount: Int! @requiresPermissions(anyOf: [])
     getRecentDecisions(input: RecentDecisionsInput!): [ManualReviewDecision!]!
       @requiresPermissions(anyOf: [])
     getSkipsForRecentDecisions(input: RecentDecisionsInput!): [SkippedJob!]!
-      @requiresPermissions(anyOf: [])
-    getDecidedJob(id: ID!): ManualReviewJob @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [VIEW_MRT_DATA])
+    getDecidedJob(id: ID!): ManualReviewJob
+      @requiresPermissions(anyOf: [VIEW_MRT_DATA])
     # This has to be a string because job IDs don't conform to the ID type
     getDecidedJobFromJobId(id: String!): ManualReviewJobWithDecisions
       @requiresPermissions(anyOf: [])
@@ -1078,9 +1079,9 @@ const typeDefs = /* GraphQL */ `
       itemTypeId: ID!
     ): [ManualReviewExistingJob!]! @requiresPermissions(anyOf: [])
     getTimeToAction(input: TimeToActionInput!): [TimeToAction!]
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [VIEW_MRT_DATA])
     getHandleTime(input: HandleTimeInput!): [HandleTime!]
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [VIEW_MRT_DATA])
     getResolvedJobsForUser(timeZone: String!): Int!
       @requiresPermissions(anyOf: [])
     getSkippedJobsForUser(timeZone: String!): Int!
