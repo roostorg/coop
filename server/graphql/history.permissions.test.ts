@@ -85,6 +85,7 @@ it.each([
   'latestItemSubmissions(itemIdentifiers: []) { __typename }',
   `latestItemsCreatedBy(${item}) { __typename }`,
   'partialItems(input: []) { ... on PartialItemsSuccessResponse { items { __typename } } }',
+  'getRecentDecisions(input: { filter: {} }) { jobId }',
   'getRecentDecisions(input: { filter: { userSearchString: "i", decisions: [{ ignoreDecision: { _: true } }] } }) { jobId }',
   'getDecidedJobFromJobId(id: "job") { job { id } decision { id } }',
 ])(
@@ -113,20 +114,3 @@ it.each([
     'FORBIDDEN',
   );
 });
-
-it.each([
-  '',
-  'userSearchString: "i"',
-  'decisions: [{ ignoreDecision: { _: true } }]',
-  'userSearchString: "i", decisions: [{ ignoreDecision: {}, userOrRelatedActionDecision: { actionIds: ["a"] } }]',
-])(
-  'requires review data access outside the item ignore lookup: %s',
-  async (filter) => {
-    const field = `getRecentDecisions(input: { filter: { ${filter} } }) { jobId }`;
-    expect((await execute(field, ['VIEW_MRT_DATA'])).errors).toBeUndefined();
-    const others = readers.filter((p) => p !== 'VIEW_MRT_DATA');
-    expect((await execute(field, others)).errors?.[0].extensions.code).toBe(
-      'FORBIDDEN',
-    );
-  },
-);

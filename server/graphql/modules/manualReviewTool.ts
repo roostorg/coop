@@ -37,10 +37,7 @@ import {
   type GQLUserManualReviewJobPayloadResolvers,
 } from '../generated.js';
 import { formatItemSubmissionForGQL } from '../types.js';
-import {
-  requireAuthenticatedUser,
-  requirePermission,
-} from '../utils/authorization.js';
+import { requireAuthenticatedUser } from '../utils/authorization.js';
 import { beforeContentAccess } from '../utils/contentAccess.js';
 import {
   forbiddenError,
@@ -2270,16 +2267,6 @@ const Query: GQLQueryResolvers = {
     const user = requireAuthenticatedUser(context);
     const permissions = user.getPermissions();
     const { filter, page } = input;
-    // Without VIEW_MRT_DATA, callers may only look up Ignore decisions for one
-    // exact item ID. A single decision filter can specify multiple decision types.
-    const isItemIgnoreLookup =
-      filter.userSearchString != null &&
-      filter.decisions?.length === 1 &&
-      filter.decisions[0].ignoreDecision != null &&
-      Object.keys(filter.decisions[0]).length === 1;
-    if (!isItemIgnoreLookup) {
-      requirePermission(user, UserPermission.VIEW_MRT_DATA);
-    }
     const recentDecisions =
       await context.services.ManualReviewToolService.getRecentDecisions({
         userPermissions: permissions,
