@@ -1,4 +1,7 @@
+import { UserPermission } from '../../services/userManagementService/index.js';
+import { type GraphQLUserParent } from '../datasources/userKyselyPersistence.js';
 import {
+  GQLUserRole,
   type GQLGetDecisionCountSettings,
   type GQLGetJobCreationCountSettings,
   type GQLMutationResolvers,
@@ -148,9 +151,9 @@ const typeDefs = /* GraphQL */ `
     changePassword(input: ChangePasswordInput!): ChangePasswordResponse!
       @requiresPermissions(anyOf: [])
     addFavoriteRule(ruleId: ID!): AddFavoriteRuleSuccessResponse!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [VIEW_RULES_DASHBOARD])
     removeFavoriteRule(ruleId: ID!): RemoveFavoriteRuleSuccessResponse!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [VIEW_RULES_DASHBOARD])
     addFavoriteMRTQueue(queueId: ID!): AddFavoriteMRTQueueSuccessResponse!
       @requiresPermissions(anyOf: [])
     removeFavoriteMRTQueue(
@@ -317,19 +320,85 @@ const Mutation: GQLMutationResolvers = {
   },
 };
 
+// User also appears under creators, reviewers, comments and public auth results.
+// Redact non-null fields without nulling the enclosing list or object.
+function canReadUserData(
+  user: GraphQLUserParent,
+  caller: GraphQLUserParent | undefined,
+  ...allowed: UserPermission[]
+) {
+  return (
+    caller?.orgId === user.orgId &&
+    (caller.id === user.id ||
+      allowed.some((permission) =>
+        caller.getPermissions().includes(permission),
+      ))
+  );
+}
+
 const User: GQLUserResolvers = {
-  permissions(user) {
-    return user.getPermissions();
+  email(user, _, context) {
+    return canReadUserData(user, context.getUser(), UserPermission.MANAGE_USERS)
+      ? user.email
+      : '';
+  },
+  createdAt(user, _, context) {
+    return canReadUserData(user, context.getUser(), UserPermission.MANAGE_USERS)
+      ? String(user.createdAt.getTime())
+      : '';
+  },
+  approvedByAdmin(user, _, context) {
+    return canReadUserData(user, context.getUser(), UserPermission.MANAGE_USERS)
+      ? user.approvedByAdmin
+      : null;
+  },
+  rejectedByAdmin(user, _, context) {
+    return canReadUserData(user, context.getUser(), UserPermission.MANAGE_USERS)
+      ? user.rejectedByAdmin
+      : null;
+  },
+  role(user, _, context) {
+    return canReadUserData(
+      user,
+      context.getUser(),
+      UserPermission.MANAGE_USERS,
+      UserPermission.EDIT_MRT_QUEUES,
+    )
+      ? (Object.values(GQLUserRole).find((role) => role === user.role) ?? null)
+      : null;
+  },
+  loginMethods(user, _, context, info) {
+    // Signup returns the method supplied by the invitee before a session exists.
+    return canReadUserData(user, context.getUser()) ||
+      info.path.prev?.typename === 'SignUpSuccessResponse'
+      ? user.loginMethods
+      : [];
+  },
+  permissions(user, _, context) {
+    return canReadUserData(user, context.getUser())
+      ? user.getPermissions()
+      : [];
   },
   async notifications(user, _, context) {
+    if (!canReadUserData(user, context.getUser())) return { edges: [] };
     const api = context.dataSources.notificationsAPI;
     const notifications = await api.getNotificationsForUser(user.id);
     return { edges: notifications.map((it) => ({ node: it })) };
   },
   async favoriteRules(user, _, context) {
+    if (!canReadUserData(user, context.getUser())) return [];
     return context.dataSources.userAPI.getFavoriteRules(user.id, user.orgId);
   },
   async interfacePreferences(user, _, context) {
+    if (!canReadUserData(user, context.getUser())) {
+      return {
+        moderatorSafetyGrayscale: false,
+        moderatorSafetyBlurLevel: 0,
+        moderatorSafetyMuteVideo: false,
+        moderatorSafetySepia: false,
+        mrtChartConfigurations: [],
+      };
+    }
     const settings =
       await context.services.UserManagementService.getUserInterfaceSettings({
         userId: user.id,

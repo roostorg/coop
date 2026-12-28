@@ -1,12 +1,215 @@
+import { makeExecutableSchema } from '@graphql-tools/schema';
+import { graphql } from 'graphql/index.js';
 import { vi } from 'vitest';
 
 import { UserPermission } from '../../services/userManagementService/index.js';
 import { authorizedRootResolvers } from '../../test/authorizedRootResolvers.js';
+import allResolvers from '../resolvers.js';
+import typeDefs from '../schema.js';
+import { authorizeSchema } from '../utils/authorization.js';
 import { resolvers as userResolvers } from './user.js';
 
 const resolvers = authorizedRootResolvers(userResolvers);
 
 describe('user resolvers', () => {
+  describe('User field visibility', () => {
+    const schema = authorizeSchema(
+      makeExecutableSchema({ typeDefs, resolvers: allResolvers }),
+    );
+    const target = {
+      id: 'member',
+      orgId: 'org',
+      firstName: 'Pat',
+      lastName: 'Lee',
+      email: 'pat@example.com',
+      role: 'ADMIN',
+      loginMethods: ['saml'],
+      approvedByAdmin: true,
+      rejectedByAdmin: false,
+      createdAt: new Date(1234),
+      getPermissions: () => [UserPermission.EDIT_MRT_QUEUES],
+    };
+    const fields = `id firstName lastName email role approvedByAdmin rejectedByAdmin createdAt loginMethods permissions
+      notifications { edges { node { id } } } favoriteRules { id }
+      interfacePreferences { moderatorSafetyBlurLevel mrtChartConfigurations { __typename } }`;
+    const account = {
+      email: target.email,
+      createdAt: '1234',
+      role: 'ADMIN',
+      approvedByAdmin: true,
+      rejectedByAdmin: false,
+    };
+    const privateFields = {
+      loginMethods: [],
+      permissions: [],
+      notifications: { edges: [] },
+      favoriteRules: [],
+      interfacePreferences: {
+        moderatorSafetyBlurLevel: 0,
+        mrtChartConfigurations: [],
+      },
+    };
+
+    async function run(
+      source: string,
+      permissions: UserPermission[],
+      id = 'viewer',
+    ) {
+      return graphql({
+        schema,
+        source,
+        contextValue: {
+          getUser: () => ({
+            id,
+            orgId: 'org',
+            getPermissions: () => permissions,
+          }),
+          dataSources: {
+            userAPI: {
+              getGraphQLUserFromId: () => target,
+              getFavoriteRules: () => [{ id: 'rule', ruleType: 'CONTENT' }],
+            },
+            orgAPI: {
+              getGraphQLOrgFromId: () => ({ id: 'org' }),
+              getOrgUsersForGraphQL: () => [target],
+            },
+            notificationsAPI: {
+              getNotificationsForUser: () => [{ id: 'alert' }],
+            },
+          },
+          services: {
+            UserManagementService: {
+              getUserInterfaceSettings: () => ({
+                moderatorSafetyBlurLevel: 7,
+                mrtChartConfigurations: [],
+              }),
+            },
+          },
+        },
+      });
+    }
+
+    it('preserves colleague selectors without account or personal data', async () => {
+      const member = {
+        id: 'member',
+        firstName: 'Pat',
+        lastName: 'Lee',
+        email: '',
+        createdAt: '',
+        role: null,
+        approvedByAdmin: null,
+        rejectedByAdmin: null,
+        ...privateFields,
+      };
+      expect(
+        await run(
+          `{ user(id: "member") { ${fields} } myOrg { users { ${fields} } usersWhoCanReviewEveryQueue { id } } }`,
+          [UserPermission.VIEW_RULES_DASHBOARD],
+        ),
+      ).toEqual({
+        data: {
+          user: member,
+          myOrg: { users: [member], usersWhoCanReviewEveryQueue: [] },
+        },
+      });
+    });
+
+    it('shows account metadata but not private settings to user managers', async () => {
+      expect(
+        await run(`{ myOrg { users { ${fields} } } }`, [
+          UserPermission.MANAGE_USERS,
+          UserPermission.VIEW_RULES_DASHBOARD,
+        ]),
+      ).toMatchObject({
+        data: { myOrg: { users: [{ ...account, ...privateFields }] } },
+      });
+    });
+
+    it('keeps roles available to queue editors without disclosing email', async () => {
+      expect(
+        await run(
+          '{ myOrg { usersWhoCanReviewEveryQueue { id role email } } }',
+          [UserPermission.EDIT_MRT_QUEUES],
+        ),
+      ).toEqual({
+        data: {
+          myOrg: {
+            usersWhoCanReviewEveryQueue: [
+              { id: 'member', role: 'ADMIN', email: '' },
+            ],
+          },
+        },
+      });
+    });
+
+    it('returns personal data for the same user', async () => {
+      expect(
+        await run(
+          `{ user(id: "member") { ${fields} } }`,
+          [UserPermission.VIEW_RULES_DASHBOARD],
+          'member',
+        ),
+      ).toMatchObject({
+        data: {
+          user: {
+            ...account,
+            loginMethods: ['saml'],
+            permissions: ['EDIT_MRT_QUEUES'],
+            notifications: { edges: [{ node: { id: 'alert' } }] },
+            favoriteRules: [{ id: 'rule' }],
+            interfacePreferences: { moderatorSafetyBlurLevel: 7 },
+          },
+        },
+      });
+    });
+
+    it('preserves the signup login method without exposing private data before login', async () => {
+      expect(
+        await graphql({
+          schema,
+          source: `mutation {
+            signUp(input: {
+              email: "pat@example.com", loginMethod: SAML,
+              firstName: "Pat", lastName: "Lee", orgId: "org"
+            }) {
+              ... on SignUpSuccessResponse {
+                data { id loginMethods permissions notifications { edges { node { id } } } }
+              }
+            }
+          }`,
+          contextValue: {
+            getUser: () => undefined,
+            dataSources: { userAPI: { signUp: () => target } },
+          },
+        }),
+      ).toEqual({
+        data: {
+          signUp: {
+            data: {
+              id: 'member',
+              loginMethods: ['saml'],
+              permissions: [],
+              notifications: { edges: [] },
+            },
+          },
+        },
+      });
+    });
+
+    it.each(['addFavoriteRule', 'removeFavoriteRule', 'updateRole'])(
+      'checks %s before invoking the data layer',
+      async (name) => {
+        const args =
+          name === 'updateRole'
+            ? '(input: { id: "member", role: ADMIN })'
+            : '(ruleId: "rule") { _ }';
+        expect(await run(`mutation { ${name}${args} }`, [])).toMatchObject({
+          errors: [{ extensions: { code: 'FORBIDDEN' } }],
+        });
+      },
+    );
+  });
+
   describe('Mutation.deleteUser', () => {
     function makeCtx(permissions: readonly UserPermission[]) {
       const deleteUser = vi.fn(async () => true);

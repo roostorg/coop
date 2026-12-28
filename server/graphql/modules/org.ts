@@ -36,9 +36,9 @@ const typeDefs = /* GraphQL */ `
   type Org {
     id: ID!
     name: String!
-    email: String!
+    email: String! @requiresPermissions(anyOf: [MANAGE_ORG])
     websiteUrl: String!
-    onCallAlertEmail: String
+    onCallAlertEmail: String @requiresPermissions(anyOf: [MANAGE_ORG])
     users: [User!]!
     pendingInvites: [PendingInvite!]!
     rules: [Rule!]!
@@ -747,6 +747,9 @@ const Org: GQLOrgResolvers = {
     const user = context.getUser();
     if (!user || user.orgId !== org.id) {
       throw unauthenticatedError('User required.');
+    }
+    if (!user.getPermissions().includes(UserPermission.EDIT_MRT_QUEUES)) {
+      return [];
     }
     const users = await context.dataSources.orgAPI.getOrgUsersForGraphQL(
       org.id,

@@ -31,6 +31,8 @@ async function execute(field: string, permissions: string[]) {
       me: { favoriteRules: [] },
       spotTestRule: { passed: true },
       myOrg: {
+        email: 'contact@example.com',
+        onCallAlertEmail: 'oncall@example.com',
         rules: [],
         reportingRules: [],
         routingRules: [],
@@ -157,6 +159,8 @@ it.each(['routingRules', 'appealsRoutingRules'])(
 );
 
 it.each([
+  'myOrg { email }',
+  'myOrg { onCallAlertEmail }',
   'myOrg { userStrikeThresholds { __typename } }',
   'myOrg { userStrikeTTL }',
   'getUserStrikeCountDistribution { numUsers }',
