@@ -1899,6 +1899,7 @@ const ManualReviewQueue: GQLManualReviewQueueResolvers = {
       {
         orgId: queue.orgId,
         queueId: queue.id,
+        isAppealsQueue: queue.isAppealsQueue,
       },
     );
   },

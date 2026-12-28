@@ -375,16 +375,21 @@ describe('QueueOperations', () => {
     'claiming a job moves it from pending to in review',
     async ({ org, queue, user, mrtService }) => {
       const key = { orgId: org.id, queueId: queue.id };
+      const countKey = { ...key, isAppealsQueue: false };
       await mrtService['queueOps']['addJob']({
         ...key,
         enqueueSourceInfo: { kind: 'REPORT' },
         jobPayload: makeDummyMrtJobPayload(),
       });
       expect(await mrtService.getPendingJobCount(key)).toBe(1);
-      expect(await mrtService.getInReviewJobCountForExistingQueue(key)).toBe(0);
+      expect(
+        await mrtService.getInReviewJobCountForExistingQueue(countKey),
+      ).toBe(0);
       await mrtService.dequeueNextJob({ ...key, userId: user.id });
       expect(await mrtService.getPendingJobCount(key)).toBe(0);
-      expect(await mrtService.getInReviewJobCountForExistingQueue(key)).toBe(1);
+      expect(
+        await mrtService.getInReviewJobCountForExistingQueue(countKey),
+      ).toBe(1);
     },
   );
 
@@ -392,6 +397,7 @@ describe('QueueOperations', () => {
     'counting jobs in review creates a missing Worker only when there are some',
     async ({ org, queue, user, mrtService }) => {
       const key = { orgId: org.id, queueId: queue.id };
+      const countKey = { ...key, isAppealsQueue: false };
       const workers = mrtService['queueOps']['bullWorkers'];
       await mrtService['queueOps']['addJob']({
         ...key,
@@ -400,7 +406,9 @@ describe('QueueOperations', () => {
       });
 
       const initialSize = workers.size;
-      expect(await mrtService.getInReviewJobCountForExistingQueue(key)).toBe(0);
+      expect(
+        await mrtService.getInReviewJobCountForExistingQueue(countKey),
+      ).toBe(0);
       expect(workers.size).toBe(initialSize);
 
       await mrtService.dequeueNextJob({ ...key, userId: user.id });
@@ -408,8 +416,21 @@ describe('QueueOperations', () => {
       await workers.remove(key);
       expect(workers.size).toBe(initialSize);
 
-      expect(await mrtService.getInReviewJobCountForExistingQueue(key)).toBe(1);
+      expect(
+        await mrtService.getInReviewJobCountForExistingQueue(countKey),
+      ).toBe(1);
       expect(workers.size).toBe(initialSize + 1);
+
+      // Appeals queues register their Worker in their own registry.
+      const appealWorkers = mrtService['queueOps']['bullAppealWorkers'];
+      await workers.remove(key);
+      const appealSize = appealWorkers.size;
+      await mrtService.getInReviewJobCountForExistingQueue({
+        ...key,
+        isAppealsQueue: true,
+      });
+      expect(appealWorkers.size).toBe(appealSize + 1);
+      expect(workers.size).toBe(initialSize);
     },
   );
 

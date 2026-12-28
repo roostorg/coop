@@ -2131,13 +2131,28 @@ export default class QueueOperations {
   async getInReviewJobCountForExistingQueue(opts: {
     orgId: string;
     queueId: string;
+    isAppealsQueue: boolean;
   }) {
-    const queue = await this.bullQueues.get(opts);
+    const { orgId, queueId, isAppealsQueue } = opts;
+    const key = { orgId, queueId };
+    const queue = await this.bullQueues.get(key);
     const inReviewCount = await queue.getActiveCount();
     // The queue's Worker runs the stalled-job checker, which returns jobs with
     // expired locks to pending. Only queues with jobs in review need one.
     if (inReviewCount > 0) {
-      await this.bullWorkers.get(opts);
+      // Appeals and standard queues each dequeue from their own registry.
+      const workers = isAppealsQueue
+        ? this.bullAppealWorkers
+        : this.bullWorkers;
+      await workers.get(key);
+      // The queue can be deleted while this runs. The check comes after the
+      // Worker is registered, so a later deletion removes it itself.
+      try {
+        await this.checkQueueExists(orgId, queueId);
+      } catch (error: unknown) {
+        await workers.remove(key);
+        throw error;
+      }
     }
     return inReviewCount;
   }
