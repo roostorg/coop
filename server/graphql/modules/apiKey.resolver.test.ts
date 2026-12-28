@@ -8,43 +8,13 @@ import createUser from '../../test/fixtureHelpers/createUser.js';
 import { makeTransactionalTestWithFixture } from '../../test/harness/transactionalTest.js';
 import { disableConsoleLogging } from '../../test/setupMockedServer.js';
 import { type GQLCreateApiKeySuccessResponse } from '../generated.js';
-import {
-  Mutation as MutationResolvers,
-  Query as QueryResolvers,
-  resolvers,
-  typeDefs,
-} from './apiKey.js';
+import typeDefs from '../schema.js';
+import { authorizeSchema } from '../utils/authorization.js';
+import { resolvers } from './apiKey.js';
 
-const Query = QueryResolvers as {
-  apiKey: (
-    parent: unknown,
-    args: Record<string, never>,
-    ctx: unknown,
-  ) => Promise<string>;
-};
-
-const Mutation = MutationResolvers as {
-  rotateApiKey: (
-    parent: unknown,
-    args: { input: { id: string } },
-    ctx: unknown,
-  ) => Promise<unknown>;
-  rotateWebhookSigningKey: (
-    parent: unknown,
-    args: Record<string, never>,
-    ctx: unknown,
-  ) => Promise<unknown>;
-};
+const schema = authorizeSchema(makeExecutableSchema({ typeDefs, resolvers }));
 
 describe('apiKey resolvers', () => {
-  const schema = makeExecutableSchema({
-    typeDefs: [
-      typeDefs,
-      `interface Error { title: String! status: Int! type: [String!]! pointer: String detail: String requestId: String }`,
-    ],
-    resolvers,
-  });
-
   function makeCtx(permissions: readonly UserPermission[]) {
     const getActiveApiKeyForOrg = vi.fn(async () => ({ key: 'secret' }));
     const rotateApiKey = vi.fn();
@@ -314,26 +284,35 @@ describe('apiKey resolvers', () => {
     });
 
     const operations = [
+      '{ apiKey }',
       '{ apiKeys { id name } }',
       'mutation { createApiKey(input: { permissions: [], name: "Reports" }) { __typename } }',
       'mutation { deleteApiKey(id: "key-2") { __typename } }',
       'mutation { updateApiKey(input: { id: "key-2", name: "Renamed" }) { __typename } }',
+      'mutation { rotateApiKey(input: { id: "key-2" }) { __typename } }',
+      'mutation { rotateWebhookSigningKey { __typename } }',
     ];
 
     it.each(operations)('requires an administrator for %s', async (source) => {
-      const { ctx } = makeCtx([UserPermission.VIEW_MRT]);
+      const {
+        ctx,
+        getActiveApiKeyForOrg,
+        rotateApiKey,
+        rotateWebhookSigningKey,
+      } = makeCtx([UserPermission.VIEW_MRT]);
       const forbidden = await graphql({ schema, source, contextValue: ctx });
-      expect(forbidden.errors?.[0].message).toBe(
-        'User does not have permission to manage API keys',
-      );
+      expect(forbidden.errors?.[0].extensions.code).toBe('FORBIDDEN');
       const unauthenticated = await graphql({
         schema,
         source,
         contextValue: { ...ctx, getUser: () => null },
       });
-      expect(unauthenticated.errors?.[0].message).toBe(
-        'Authenticated user required',
+      expect(unauthenticated.errors?.[0].extensions.code).toBe(
+        'UNAUTHENTICATED',
       );
+      expect(getActiveApiKeyForOrg).not.toHaveBeenCalled();
+      expect(rotateApiKey).not.toHaveBeenCalled();
+      expect(rotateWebhookSigningKey).not.toHaveBeenCalled();
     });
 
     testWithOrg(
@@ -608,82 +587,17 @@ describe('apiKey resolvers', () => {
     );
   });
 
-  describe('Query.apiKey', () => {
-    it('throws unauthenticatedError when caller is not authenticated', async () => {
-      const { ctx, getActiveApiKeyForOrg } = makeCtx([
-        UserPermission.MANAGE_ORG,
-      ]);
-      const unauthenticatedCtx = { ...ctx, getUser: () => null };
-      await expect(Query.apiKey({}, {}, unauthenticatedCtx)).rejects.toThrow(
-        'Authenticated user required',
-      );
-      expect(getActiveApiKeyForOrg).not.toHaveBeenCalled();
+  it('returns the existence indicator when caller has MANAGE_ORG', async () => {
+    const { ctx, getActiveApiKeyForOrg } = makeCtx([UserPermission.MANAGE_ORG]);
+    const result = await graphql({
+      schema,
+      source: '{ apiKey }',
+      contextValue: ctx,
     });
-
-    it('throws forbiddenError when caller lacks MANAGE_ORG', async () => {
-      const { ctx, getActiveApiKeyForOrg } = makeCtx([UserPermission.VIEW_MRT]);
-      await expect(Query.apiKey({}, {}, ctx)).rejects.toThrow(
-        'User does not have permission to view the org API key',
-      );
-      expect(getActiveApiKeyForOrg).not.toHaveBeenCalled();
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({
+      apiKey: 'API key exists (hidden for security)',
     });
-
-    it('returns the existence indicator when caller has MANAGE_ORG', async () => {
-      const { ctx, getActiveApiKeyForOrg } = makeCtx([
-        UserPermission.MANAGE_ORG,
-      ]);
-      await expect(Query.apiKey({}, {}, ctx)).resolves.toBe(
-        'API key exists (hidden for security)',
-      );
-      expect(getActiveApiKeyForOrg).toHaveBeenCalledWith('org-1');
-    });
-  });
-
-  describe('Mutation.rotateApiKey', () => {
-    it('throws unauthenticatedError when caller is not authenticated', async () => {
-      const { ctx, rotateApiKey } = makeCtx([UserPermission.MANAGE_ORG]);
-      const unauthenticatedCtx = { ...ctx, getUser: () => null };
-      await expect(
-        Mutation.rotateApiKey(
-          {},
-          { input: { id: 'key-2' } },
-          unauthenticatedCtx,
-        ),
-      ).rejects.toThrow('Authenticated user required');
-      expect(rotateApiKey).not.toHaveBeenCalled();
-    });
-
-    it('throws forbiddenError when caller lacks MANAGE_ORG', async () => {
-      const { ctx, rotateApiKey } = makeCtx([UserPermission.VIEW_MRT]);
-      await expect(
-        Mutation.rotateApiKey({}, { input: { id: 'key-2' } }, ctx),
-      ).rejects.toThrow('User does not have permission to rotate the API key');
-      expect(rotateApiKey).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('Mutation.rotateWebhookSigningKey', () => {
-    it('throws unauthenticatedError when caller is not authenticated', async () => {
-      const { ctx, rotateWebhookSigningKey } = makeCtx([
-        UserPermission.MANAGE_ORG,
-      ]);
-      const unauthenticatedCtx = { ...ctx, getUser: () => null };
-      await expect(
-        Mutation.rotateWebhookSigningKey({}, {}, unauthenticatedCtx),
-      ).rejects.toThrow('Authenticated user required');
-      expect(rotateWebhookSigningKey).not.toHaveBeenCalled();
-    });
-
-    it('throws forbiddenError when caller lacks MANAGE_ORG', async () => {
-      const { ctx, rotateWebhookSigningKey } = makeCtx([
-        UserPermission.VIEW_MRT,
-      ]);
-      await expect(
-        Mutation.rotateWebhookSigningKey({}, {}, ctx),
-      ).rejects.toThrow(
-        'User does not have permission to rotate the webhook signing key',
-      );
-      expect(rotateWebhookSigningKey).not.toHaveBeenCalled();
-    });
+    expect(getActiveApiKeyForOrg).toHaveBeenCalledWith('org-1');
   });
 });

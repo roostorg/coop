@@ -3518,6 +3518,7 @@ export type GQLOrg = {
    */
   readonly failedNcmecSubmissions: ReadonlyArray<GQLNcmecFailedSubmission>;
   readonly hasAppealsEnabled: Scalars['Boolean']['output'];
+  readonly hasHashBanksEnabled: Scalars['Boolean']['output'];
   readonly hasNCMECReportingEnabled: Scalars['Boolean']['output'];
   readonly hasPartialItemsEndpoint: Scalars['Boolean']['output'];
   readonly hasReportingRulesEnabled: Scalars['Boolean']['output'];
@@ -3801,14 +3802,14 @@ export type GQLQuery = {
   readonly org?: Maybe<GQLOrg>;
   readonly partialItems: GQLPartialItemsResponse;
   readonly passwordRequirements: GQLPasswordRequirements;
-  /** Server-owned grouping + ordering for the role-editor UI. Gated on MANAGE_ROLES. */
+  /** Server-owned grouping and ordering for the role editor. */
   readonly permissionGroups: ReadonlyArray<GQLPermissionGroup>;
   readonly policy?: Maybe<GQLPolicy>;
   readonly recentModerationActivity: GQLModerationActivityPage;
   readonly recentUserStrikeActions: ReadonlyArray<GQLRecentUserStrikeActions>;
   readonly reportingInsights: GQLReportingInsights;
   readonly reportingRule?: Maybe<GQLReportingRule>;
-  /** All system roles for the invoking admin's org. Gated on MANAGE_ROLES. */
+  /** All system roles for the caller's organization. */
   readonly rolesForOrg: ReadonlyArray<GQLRole>;
   readonly rule?: Maybe<GQLRule>;
   readonly spotTestRule: GQLRuleExecutionResult;
@@ -4847,6 +4848,7 @@ export const GQLSignalType = {
   TextSimilarityScore: 'TEXT_SIMILARITY_SCORE',
   UserScore: 'USER_SCORE',
   UserStrikeValue: 'USER_STRIKE_VALUE',
+  VideoClipMatch: 'VIDEO_CLIP_MATCH',
   ZentropiLabeler: 'ZENTROPI_LABELER',
 } as const;
 
@@ -6170,6 +6172,7 @@ export type GQLDashboardOrgQuery = {
     readonly hasReportingRulesEnabled: boolean;
     readonly hasNCMECReportingEnabled: boolean;
     readonly hasAppealsEnabled: boolean;
+    readonly hasHashBanksEnabled: boolean;
   } | null;
   readonly me?: {
     readonly __typename: 'User';
@@ -29537,6 +29540,7 @@ export const GQLDashboardOrgDocument = gql`
       hasReportingRulesEnabled
       hasNCMECReportingEnabled
       hasAppealsEnabled
+      hasHashBanksEnabled
     }
     me {
       id

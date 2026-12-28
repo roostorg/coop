@@ -5,8 +5,10 @@ OpenMediaMatch config for HMA with the optional CLIP signal.
 
 This is the stock config (../omm_config.py, installed as omm_config_base) with
 the clip_float signal enabled next to PDQ and MD5, plus an optional hostname
-allowlist for the image URLs HMA fetches. HMA then hashes every photo
-with CLIP as well, and every bank holds both kinds of hash.
+allowlist for the image and video URLs HMA fetches. HMA then hashes every photo
+with CLIP as well, and every bank holds both kinds of hash. It also serves
+/v/frames, the key frames of a video embedded with CLIP, for semantic video
+matching (video/).
 """
 
 import os
@@ -22,6 +24,7 @@ from omm_config_base import (
     VideoContent,
     VideoMD5Signal,
 )
+from video.routes import register as register_video_routes
 from tx_extension_clip import CLIPFloatSignal
 
 # HMA fetches any URL it is given. Set HMA_ALLOWED_HOSTNAMES to a
@@ -43,3 +46,6 @@ STORAGE_IFACE_INSTANCE = DefaultOMMStore(
         StopNCIISignalExchangeAPI,
     ],
 )
+
+# HMA calls APP_HOOK with the Flask app once its own routes are registered.
+APP_HOOK = register_video_routes

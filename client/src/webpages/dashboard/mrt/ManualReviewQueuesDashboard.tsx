@@ -1,3 +1,4 @@
+import { Skeleton } from '@/coop-ui/Skeleton';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/coop-ui/Tooltip';
 import { gql } from '@apollo/client';
 import Button from 'antd/lib/button';
@@ -186,6 +187,17 @@ const getAgeColorClass = (date: string | Date | null | undefined): string => {
   return 'text-green-600'; // Under 4 hours - green
 };
 
+function MissingCount(props: { loading: boolean; unavailableLabel: string }) {
+  const { loading, unavailableLabel } = props;
+  return loading ? (
+    <Skeleton role="img" aria-label="Loading" className="w-24 h-4" />
+  ) : (
+    <span role="img" aria-label={unavailableLabel}>
+      —
+    </span>
+  );
+}
+
 // Column visibility configuration
 type ColumnId =
   | 'favoriteQueues'
@@ -235,11 +247,15 @@ export default function ManualReviewQueuesDashboard() {
     fetchPolicy: 'no-cache',
     pollInterval: 60_000,
   });
-  const { data: countsData, refetch: refetchCounts } =
-    useGQLManualReviewQueueCountsQuery({
-      fetchPolicy: 'no-cache',
-      pollInterval: 30_000,
-    });
+  const {
+    loading: countsLoading,
+    error: countsError,
+    data: countsData,
+    refetch: refetchCounts,
+  } = useGQLManualReviewQueueCountsQuery({
+    fetchPolicy: 'no-cache',
+    pollInterval: 30_000,
+  });
   const queueCounts = useMemo(
     () =>
       new Map(
@@ -248,7 +264,19 @@ export default function ManualReviewQueuesDashboard() {
     [countsData],
   );
   const refreshQueues = async () => {
-    await Promise.all([refetch(), refetchCounts()]);
+    // Failures surface through each query's `error`.
+    await Promise.allSettled([refetch(), refetchCounts()]);
+  };
+  const [retryingCounts, setRetryingCounts] = useState(false);
+  const retryCounts = async () => {
+    setRetryingCounts(true);
+    try {
+      await refetchCounts();
+    } catch {
+      // Failures surface through the query's `error`.
+    } finally {
+      setRetryingCounts(false);
+    }
   };
   const [deleteError, setDeleteError] = useState<{
     message: string;
@@ -446,6 +474,7 @@ export default function ManualReviewQueuesDashboard() {
           : `Delete All Jobs From '${deleteAllJobsTargetName}'`
       }
       visible={deleteAllJobsModalInfo?.visible ?? false}
+      onClose={() => setDeleteAllJobsModalInfo(null)}
       footer={[
         {
           title: 'Cancel',
@@ -810,7 +839,8 @@ export default function ManualReviewQueuesDashboard() {
                     ? {
                         deleteJobs: (
                           <Button
-                            className="flex items-center justify-center w-full p-4 text-sm text-gray-600 bg-white border border-gray-200 border-solid shadow-none cursor-pointer rounded-md drop-shadow-none hover:border-gray-200 focus:border-gray-200 hover:bg-gray-100 hover:text-gray-600 focus:text-gray-600"
+                            danger
+                            className="flex items-center justify-center w-full p-4 text-sm bg-white border border-solid shadow-none cursor-pointer rounded-md drop-shadow-none"
                             onClick={(event) => {
                               event.stopPropagation();
                               setDeleteAllJobsModalInfo({
@@ -908,7 +938,11 @@ export default function ManualReviewQueuesDashboard() {
                 {values.name}
               </div>
             ),
-            description: <div>{values.description}</div>,
+            description: (
+              <div className="min-w-[min(320px,70vw)] [overflow-wrap:anywhere]">
+                {values.description}
+              </div>
+            ),
             oldestTaskAge: values.oldestAgeUnavailable ? (
               <Tooltip delayDuration={0}>
                 <TooltipTrigger
@@ -923,7 +957,10 @@ export default function ManualReviewQueuesDashboard() {
                 </TooltipContent>
               </Tooltip>
             ) : values.pendingJobCount == null ? (
-              <span>—</span>
+              <MissingCount
+                loading={countsLoading}
+                unavailableLabel="Oldest task age unavailable"
+              />
             ) : (
               <div className={getAgeColorClass(values.oldestJobCreatedAt)}>
                 {formatTimeAgo(values.oldestJobCreatedAt)}
@@ -931,7 +968,10 @@ export default function ManualReviewQueuesDashboard() {
             ),
             pendingJobCount:
               values.pendingJobCount == null ? (
-                <span aria-label="Counts unavailable">—</span>
+                <MissingCount
+                  loading={countsLoading}
+                  unavailableLabel="Counts unavailable"
+                />
               ) : (
                 <div className="whitespace-nowrap">
                   {values.pendingJobCount.toLocaleString('en')} pending
@@ -950,7 +990,7 @@ export default function ManualReviewQueuesDashboard() {
             values,
           };
         }),
-    [dataValues, onAddFavoriteQueue, onRemoveFavoriteQueue],
+    [dataValues, countsLoading, onAddFavoriteQueue, onRemoveFavoriteQueue],
   );
   if (error) {
     throw error;
@@ -1072,6 +1112,18 @@ export default function ManualReviewQueuesDashboard() {
         </div>
       ) : undefined}
       {tabs.length > 1 ? tabBar : null}
+      {countsError ? (
+        <div role="alert" className="flex items-center gap-2 mb-4">
+          <span className="text-coop-alert-red">
+            {countsData
+              ? 'Unable to refresh job counts. Showing the last loaded values.'
+              : 'Unable to load job counts.'}
+          </span>
+          <Button size="small" disabled={retryingCounts} onClick={retryCounts}>
+            {retryingCounts ? 'Retrying…' : 'Retry'}
+          </Button>
+        </div>
+      ) : null}
       {
         /* @ts-ignore */
         <Table

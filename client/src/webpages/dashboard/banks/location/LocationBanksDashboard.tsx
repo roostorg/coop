@@ -224,6 +224,7 @@ export default function LocationBanksDashboard() {
       dashboardName="Location Banks"
       icon={<Globe className="w-24 h-24" />}
       buttonDisabled={!canEditLocationBanks}
+      disabledTooltipTitle="To create Location Banks, ask your organization's admin to upgrade your role to Rules Manager or Admin."
     />
   );
 

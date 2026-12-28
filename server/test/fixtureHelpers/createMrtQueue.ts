@@ -6,12 +6,19 @@ export default async function (opts: {
   mrtService: Dependencies['ManualReviewToolService'];
   userId: string;
   name?: string;
+  description?: string | null;
 }) {
-  const { orgId, mrtService, userId, name = 'test-queue' } = opts;
+  const {
+    orgId,
+    mrtService,
+    userId,
+    name = 'test-queue',
+    description = null,
+  } = opts;
 
   const queue = await mrtService.createManualReviewQueue({
     name,
-    description: null,
+    description,
     userIds: [userId],
     roleIds: [],
     hiddenActionIds: [],

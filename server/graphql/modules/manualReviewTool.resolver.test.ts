@@ -1,8 +1,11 @@
 import { vi } from 'vitest';
 
 import { UserPermission } from '../../services/userManagementService/index.js';
+import { authorizedRootResolvers } from '../../test/authorizedRootResolvers.js';
 import { CoopError, ErrorType } from '../../utils/errors.js';
-import { resolvers } from './manualReviewTool.js';
+import { resolvers as mrtResolvers } from './manualReviewTool.js';
+
+const resolvers = authorizedRootResolvers(mrtResolvers);
 
 type ResolverFn = (
   parent: unknown,
@@ -263,9 +266,11 @@ describe('MRT queue/job resolvers are membership-scoped', () => {
         reviewableQueueIds: [],
         user: null,
       });
-      await expect(Query.getTotalPendingJobsCount({}, {}, ctx)).rejects.toThrow(
-        'Authenticated user required',
-      );
+      await expect(
+        Query.getTotalPendingJobsCount({}, {}, ctx),
+      ).rejects.toMatchObject({
+        extensions: { code: 'UNAUTHENTICATED' },
+      });
       expect(getReviewableQueuesForUser).not.toHaveBeenCalled();
     });
   });
@@ -376,7 +381,7 @@ describe('MRT queue/job resolvers are membership-scoped', () => {
           { itemId: 'item-1', itemTypeId: 'content' },
           ctx,
         ),
-      ).rejects.toThrow('Authenticated user required');
+      ).rejects.toMatchObject({ extensions: { code: 'UNAUTHENTICATED' } });
       expect(getReviewableQueuesForUser).not.toHaveBeenCalled();
     });
   });
@@ -433,7 +438,7 @@ describe('MRT queue/job resolvers are membership-scoped', () => {
       });
       await expect(
         Mutation.dequeueManualReviewJob({}, { queueId: 'q-1' }, ctx),
-      ).rejects.toThrow('User required.');
+      ).rejects.toMatchObject({ extensions: { code: 'UNAUTHENTICATED' } });
       expect(getReviewableQueuesForUser).not.toHaveBeenCalled();
     });
   });
@@ -446,7 +451,7 @@ describe('MRT queue/job resolvers are membership-scoped', () => {
       });
       await expect(
         Mutation.submitManualReviewDecision({}, { input: {} }, ctx),
-      ).rejects.toThrow('User required.');
+      ).rejects.toMatchObject({ extensions: { code: 'UNAUTHENTICATED' } });
       expect(submitDecision).not.toHaveBeenCalled();
     });
 

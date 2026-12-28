@@ -4,7 +4,6 @@ import _ from 'lodash';
 import { itemSubmissionWithTypeIdentifierToItemSubmission } from '../../services/itemProcessingService/index.js';
 import { actionableRelatedActions } from '../../services/manualReviewToolService/index.js';
 import { NCMECIncidentType as NCMECIncidentTypeValues } from '../../services/ncmecService/index.js';
-import { UserPermission } from '../../services/userManagementService/index.js';
 import {
   asyncIterableToArray,
   filterNullOrUndefined,
@@ -37,6 +36,7 @@ import {
   type GQLUserManualReviewJobPayloadResolvers,
 } from '../generated.js';
 import { formatItemSubmissionForGQL } from '../types.js';
+import { requireAuthenticatedUser } from '../utils/authorization.js';
 import { beforeContentAccess } from '../utils/contentAccess.js';
 import {
   forbiddenError,
@@ -1050,52 +1050,72 @@ const typeDefs = /* GraphQL */ `
 
   type Query {
     manualReviewQueue(id: ID!): ManualReviewQueue
+      @requiresPermissions(anyOf: [])
     getDecisionCounts(input: GetDecisionCountInput!): [DecisionCount!]!
+      @requiresPermissions(anyOf: [])
     getDecisionsTable(
       input: GetDecisionCountsTableInput!
-    ): [TableDecisionCount!]!
-    getJobCreationCounts(input: GetJobCreationCountInput!): [JobCreationCount!]!
-    getResolvedJobCounts(input: GetResolvedJobCountInput!): [ResolvedJobCount!]!
+    ): [TableDecisionCount!]! @requiresPermissions(anyOf: [])
+    getJobCreationCounts(
+      input: GetJobCreationCountInput!
+    ): [JobCreationCount!]! @requiresPermissions(anyOf: [])
+    getResolvedJobCounts(
+      input: GetResolvedJobCountInput!
+    ): [ResolvedJobCount!]! @requiresPermissions(anyOf: [])
     getSkippedJobCounts(input: GetSkippedJobCountInput!): [SkippedJobCount!]!
-    getTotalPendingJobsCount: Int!
+      @requiresPermissions(anyOf: [])
+    getTotalPendingJobsCount: Int! @requiresPermissions(anyOf: [])
     getRecentDecisions(input: RecentDecisionsInput!): [ManualReviewDecision!]!
+      @requiresPermissions(anyOf: [])
     getSkipsForRecentDecisions(input: RecentDecisionsInput!): [SkippedJob!]!
-    getDecidedJob(id: ID!): ManualReviewJob
+      @requiresPermissions(anyOf: [])
+    getDecidedJob(id: ID!): ManualReviewJob @requiresPermissions(anyOf: [])
     # This has to be a string because job IDs don't conform to the ID type
     getDecidedJobFromJobId(id: String!): ManualReviewJobWithDecisions
+      @requiresPermissions(anyOf: [])
     getCommentsForJob(jobId: ID!): [ManualReviewJobComment!]!
+      @requiresPermissions(anyOf: [])
     getExistingJobsForItem(
       itemId: ID!
       itemTypeId: ID!
-    ): [ManualReviewExistingJob!]!
+    ): [ManualReviewExistingJob!]! @requiresPermissions(anyOf: [])
     getTimeToAction(input: TimeToActionInput!): [TimeToAction!]
+      @requiresPermissions(anyOf: [])
     getHandleTime(input: HandleTimeInput!): [HandleTime!]
+      @requiresPermissions(anyOf: [])
     getResolvedJobsForUser(timeZone: String!): Int!
+      @requiresPermissions(anyOf: [])
     getSkippedJobsForUser(timeZone: String!): Int!
+      @requiresPermissions(anyOf: [])
   }
 
   type Mutation {
     dequeueManualReviewJob(
       queueId: ID!
       resume: Boolean = false
-    ): DequeueManualReviewJobResponse
+    ): DequeueManualReviewJobResponse @requiresPermissions(anyOf: [])
     submitManualReviewDecision(
       input: SubmitDecisionInput!
-    ): SubmitDecisionResponse!
+    ): SubmitDecisionResponse! @requiresPermissions(anyOf: [])
     createManualReviewQueue(
       input: CreateManualReviewQueueInput!
-    ): CreateManualReviewQueueResponse!
+    ): CreateManualReviewQueueResponse! @requiresPermissions(anyOf: [])
     updateManualReviewQueue(
       input: UpdateManualReviewQueueInput!
     ): UpdateManualReviewQueueQueueResponse!
+      @requiresPermissions(anyOf: [EDIT_MRT_QUEUES])
     deleteManualReviewQueue(id: ID!): Boolean!
+      @requiresPermissions(anyOf: [EDIT_MRT_QUEUES])
     addAccessibleQueuesToUser(
       input: AddAccessibleQueuesToUserInput!
     ): AddAccessibleQueuesToUserResponse!
+      @requiresPermissions(anyOf: [EDIT_MRT_QUEUES])
     removeAccessibleQueuesToUser(
       input: RemoveAccessibleQueuesToUserInput!
     ): RemoveAccessibleQueuesToUserResponse!
+      @requiresPermissions(anyOf: [EDIT_MRT_QUEUES])
     deleteAllJobsFromQueue(queueId: ID!): DeleteAllJobsFromQueueResponse!
+      @requiresPermissions(anyOf: [MANAGE_ORG])
     """
     Strips every entry sent by the given reporter from the report history of
     every pending MRT job in the caller's org. If a job's history becomes
@@ -1106,17 +1126,19 @@ const typeDefs = /* GraphQL */ `
     invalidateReportsFromReporter(
       input: InvalidateReportsFromReporterInput!
     ): InvalidateReportsFromReporterSuccessResponse!
+      @requiresPermissions(anyOf: [EDIT_MRT_QUEUES])
     createManualReviewJobComment(
       input: CreateManualReviewJobCommentInput!
-    ): AddManualReviewJobCommentResponse!
+    ): AddManualReviewJobCommentResponse! @requiresPermissions(anyOf: [])
     deleteManualReviewJobComment(
       input: DeleteManualReviewJobCommentInput!
-    ): Boolean!
-    logSkip(input: LogSkipInput!): Boolean!
+    ): Boolean! @requiresPermissions(anyOf: [])
+    logSkip(input: LogSkipInput!): Boolean! @requiresPermissions(anyOf: [])
     releaseJobLock(input: ReleaseJobLockInput!): Boolean!
+      @requiresPermissions(anyOf: [])
     setJobPriorityWeights(
       input: SetJobPriorityWeightsInput!
-    ): SetJobPriorityWeightsResponse!
+    ): SetJobPriorityWeightsResponse! @requiresPermissions(anyOf: [MANAGE_ORG])
   }
 `;
 
@@ -2036,10 +2058,7 @@ const DequeueManualReviewJobResponse: GQLDequeueManualReviewJobResponseResolvers
 
 const Query: GQLQueryResolvers = {
   async getDecisionCounts(_: unknown, { input }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
+    const user = requireAuthenticatedUser(context);
     return context.services.ManualReviewToolService.getDecisionCounts({
       ...input,
       groupBy: input.groupBy.map((it) => it.toLowerCase()),
@@ -2056,10 +2075,7 @@ const Query: GQLQueryResolvers = {
     });
   },
   async getJobCreationCounts(_: unknown, { input }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
+    const user = requireAuthenticatedUser(context);
     const result =
       await context.services.ManualReviewToolService.getJobCreationCounts({
         timeDivision: input.timeDivision,
@@ -2084,10 +2100,7 @@ const Query: GQLQueryResolvers = {
   },
 
   async getResolvedJobCounts(_: unknown, { input }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
+    const user = requireAuthenticatedUser(context);
     const result =
       await context.services.ManualReviewToolService.getResolvedJobCounts({
         timeDivision: input.timeDivision,
@@ -2109,10 +2122,7 @@ const Query: GQLQueryResolvers = {
   },
 
   async getSkippedJobCounts(_: unknown, { input }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
+    const user = requireAuthenticatedUser(context);
     const result =
       await context.services.ManualReviewToolService.getSkippedJobCounts({
         timeDivision: input.timeDivision,
@@ -2135,11 +2145,7 @@ const Query: GQLQueryResolvers = {
   },
 
   async getResolvedJobsForUser(_: unknown, { timeZone }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
+    const user = requireAuthenticatedUser(context);
     const counts =
       await context.services.ManualReviewToolService.getResolvedJobCounts({
         timeDivision: 'DAY',
@@ -2161,11 +2167,7 @@ const Query: GQLQueryResolvers = {
   },
 
   async getSkippedJobsForUser(_: unknown, { timeZone }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
+    const user = requireAuthenticatedUser(context);
     const counts =
       await context.services.ManualReviewToolService.getSkippedJobCounts({
         timeDivision: 'DAY',
@@ -2187,10 +2189,7 @@ const Query: GQLQueryResolvers = {
   },
 
   async getTimeToAction(_: unknown, { input }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
+    const user = requireAuthenticatedUser(context);
     const result =
       await context.services.ManualReviewToolService.getDecisionTimeToAction({
         groupBy: input.groupBy.map((it) => it.toLowerCase()),
@@ -2207,10 +2206,7 @@ const Query: GQLQueryResolvers = {
     }));
   },
   async getHandleTime(_: unknown, { input }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
+    const user = requireAuthenticatedUser(context);
     const startDate = new Date(input.filterBy.startDate);
     const endDate = new Date(input.filterBy.endDate);
     if (startDate.getTime() > endDate.getTime()) {
@@ -2235,10 +2231,7 @@ const Query: GQLQueryResolvers = {
     }));
   },
   async getTotalPendingJobsCount(_: unknown, __: unknown, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
+    const user = requireAuthenticatedUser(context);
     const reviewableQueues =
       await context.services.ManualReviewToolService.getReviewableQueuesForUser(
         {
@@ -2257,10 +2250,7 @@ const Query: GQLQueryResolvers = {
   },
 
   async getRecentDecisions(_: unknown, { input }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
+    const user = requireAuthenticatedUser(context);
     const permissions = user.getPermissions();
     const { filter, page } = input;
     const recentDecisions =
@@ -2306,22 +2296,14 @@ const Query: GQLQueryResolvers = {
     return recentDecisions;
   },
   async getDecidedJob(_: unknown, { id }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
+    const user = requireAuthenticatedUser(context);
     return context.services.ManualReviewToolService.getDecidedJob({
       orgId: user.orgId,
       id,
     });
   },
   async getDecidedJobFromJobId(_: unknown, { id }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
+    const user = requireAuthenticatedUser(context);
     return context.services.ManualReviewToolService.getDecidedJobFromJobId({
       orgId: user.orgId,
       jobId: id,
@@ -2333,11 +2315,7 @@ const Query: GQLQueryResolvers = {
     { id }: GQLQueryManualReviewQueueArgs,
     context,
   ) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('User required.');
-    }
-
+    const user = requireAuthenticatedUser(context);
     const reviewableQueues =
       await context.services.ManualReviewToolService.getReviewableQueuesForUser(
         {
@@ -2352,21 +2330,14 @@ const Query: GQLQueryResolvers = {
     return reviewableQueues[0] ?? null;
   },
   async getCommentsForJob(_: unknown, { jobId }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('User required.');
-    }
+    const user = requireAuthenticatedUser(context);
     return context.services.ManualReviewToolService.getJobComments({
       orgId: user.orgId,
       jobId,
     });
   },
   async getExistingJobsForItem(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
+    const user = requireAuthenticatedUser(context);
     const reviewableQueues =
       await context.services.ManualReviewToolService.getReviewableQueuesForUser(
         {
@@ -2386,11 +2357,7 @@ const Query: GQLQueryResolvers = {
     });
   },
   async getDecisionsTable(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
+    const user = requireAuthenticatedUser(context);
     return context.services.ManualReviewToolService.getDecisionCountsTable({
       orgId: user.orgId,
       groupBy: params.input.groupBy.toLowerCase(),
@@ -2403,10 +2370,7 @@ const Query: GQLQueryResolvers = {
     });
   },
   async getSkipsForRecentDecisions(_, { input }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
+    const user = requireAuthenticatedUser(context);
     const filter = input.filter;
 
     return context.services.ManualReviewToolService.getSkippedJobsForRecentDecisions(
@@ -2451,11 +2415,7 @@ const Query: GQLQueryResolvers = {
 
 const Mutation: GQLMutationResolvers = {
   async dequeueManualReviewJob(_, { queueId, resume }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('User required.');
-    }
-
+    const user = requireAuthenticatedUser(context);
     const reviewableQueues =
       await context.services.ManualReviewToolService.getReviewableQueuesForUser(
         {
@@ -2494,11 +2454,7 @@ const Mutation: GQLMutationResolvers = {
   },
 
   async submitManualReviewDecision(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('User required.');
-    }
-
+    const user = requireAuthenticatedUser(context);
     const { id: userId, orgId, email: userEmail } = user;
 
     const {
@@ -2620,11 +2576,7 @@ const Mutation: GQLMutationResolvers = {
     }
   },
   async createManualReviewQueue(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
+    const user = requireAuthenticatedUser(context);
     const {
       name,
       description,
@@ -2677,14 +2629,7 @@ const Mutation: GQLMutationResolvers = {
     }
   },
   async updateManualReviewQueue(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-    if (!user.getPermissions().includes(UserPermission.EDIT_MRT_QUEUES)) {
-      throw forbiddenError('User does not have permission to edit MRT queues');
-    }
-
+    const user = requireAuthenticatedUser(context);
     const {
       id: queueId,
       name,
@@ -2732,28 +2677,14 @@ const Mutation: GQLMutationResolvers = {
     }
   },
   async deleteManualReviewQueue(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-    if (!user.getPermissions().includes(UserPermission.EDIT_MRT_QUEUES)) {
-      throw forbiddenError('User does not have permission to edit MRT queues');
-    }
-
+    const user = requireAuthenticatedUser(context);
     return context.services.ManualReviewToolService.deleteManualReviewQueue(
       user.orgId,
       params.id,
     );
   },
   async addAccessibleQueuesToUser(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-    if (!user.getPermissions().includes(UserPermission.EDIT_MRT_QUEUES)) {
-      throw forbiddenError('User does not have permission to edit MRT queues');
-    }
-
+    const user = requireAuthenticatedUser(context);
     await context.services.ManualReviewToolService.addAccessibleQueuesForUser({
       orgId: user.orgId,
       userId: params.input.userId,
@@ -2767,14 +2698,7 @@ const Mutation: GQLMutationResolvers = {
     );
   },
   async removeAccessibleQueuesToUser(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-    if (!user.getPermissions().includes(UserPermission.EDIT_MRT_QUEUES)) {
-      throw forbiddenError('User does not have permission to edit MRT queues');
-    }
-
+    const user = requireAuthenticatedUser(context);
     await context.services.ManualReviewToolService.removeAccessibleQueuesForUser(
       {
         orgId: user.orgId,
@@ -2793,15 +2717,9 @@ const Mutation: GQLMutationResolvers = {
     //TODO: this needs to write a decision now so we can send
     // a report decision callback to users for each of the jobs/reportIds
     // that are being deleted
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
+    const user = requireAuthenticatedUser(context);
     // Admin-only: irreversible (pending payloads only live in Redis).
     // Recovery is via `server/bin/recover-mrt-queue.ts`.
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError('Only org admins can delete all jobs from a queue');
-    }
     try {
       await context.services.ManualReviewToolService.deleteAllJobsFromQueue({
         orgId: user.orgId,
@@ -2821,17 +2739,8 @@ const Mutation: GQLMutationResolvers = {
     }
   },
   async invalidateReportsFromReporter(_, { input }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
+    const user = requireAuthenticatedUser(context);
     const permissions = user.getPermissions();
-    if (!permissions.includes(UserPermission.EDIT_MRT_QUEUES)) {
-      throw forbiddenError(
-        'User does not have permission to invalidate reports',
-      );
-    }
-
     return context.services.ManualReviewToolService.invalidateReportsFromReporter(
       {
         orgId: user.orgId,
@@ -2847,11 +2756,7 @@ const Mutation: GQLMutationResolvers = {
     );
   },
   async createManualReviewJobComment(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
+    const user = requireAuthenticatedUser(context);
     try {
       const { jobId, commentText } = params.input;
       const comment =
@@ -2875,11 +2780,7 @@ const Mutation: GQLMutationResolvers = {
     }
   },
   async deleteManualReviewJobComment(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
+    const user = requireAuthenticatedUser(context);
     const { id: userId, orgId } = user;
     try {
       const { jobId, commentId } = params.input;
@@ -2895,10 +2796,7 @@ const Mutation: GQLMutationResolvers = {
     }
   },
   async logSkip(_, { input }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
+    const user = requireAuthenticatedUser(context);
     try {
       await context.services.ManualReviewToolService.logSkip({
         orgId: user.orgId,
@@ -2912,10 +2810,7 @@ const Mutation: GQLMutationResolvers = {
     }
   },
   async releaseJobLock(_, { input }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
+    const user = requireAuthenticatedUser(context);
     try {
       await context.services.ManualReviewToolService.releaseJobLock({
         orgId: user.orgId,
@@ -2929,15 +2824,7 @@ const Mutation: GQLMutationResolvers = {
     }
   },
   async setJobPriorityWeights(_, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-    if (!user.getPermissions().includes(UserPermission.MANAGE_ORG)) {
-      throw forbiddenError(
-        'User does not have permission to manage org settings',
-      );
-    }
+    const user = requireAuthenticatedUser(context);
     await context.services.ManualReviewToolService.setJobPriorityWeights({
       orgId: user.orgId,
       weights: params.input.weights,

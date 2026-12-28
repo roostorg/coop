@@ -137,12 +137,14 @@ class Seeder {
    */
   async createMrtQueue(
     admin: SeededAdmin,
+    opts: { description?: string } = {},
   ): Promise<{ id: string; name: string }> {
     const { createMrtQueue } = await importSeedHelpers();
     const { queue } = await createMrtQueue({
       orgId: admin.orgId,
       mrtService: this.deps.ManualReviewToolService,
       userId: admin.userId,
+      description: opts.description,
     });
     return { id: queue.id, name: queue.name };
   }

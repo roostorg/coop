@@ -200,6 +200,23 @@ async function errorText(promise: Promise<unknown>): Promise<string> {
 }
 
 describe('HmaService', () => {
+  describe('isConfigured', () => {
+    afterEach(() => vi.unstubAllEnvs());
+
+    it.each([
+      [undefined, false],
+      ['', false],
+      ['   ', false],
+      ['http://localhost:9876', true],
+    ] as const)(
+      'reports configuration for HMA_SERVICE_URL=%j',
+      (url, expected) => {
+        vi.stubEnv('HMA_SERVICE_URL', url);
+        expect(makeService(vi.fn()).isConfigured).toBe(expected);
+      },
+    );
+  });
+
   describe('createBank', () => {
     it('creates a standalone bank via POST /c/banks when no exchange is provided', async () => {
       const fetchHTTP = routeFetch({
@@ -1371,6 +1388,33 @@ describe('HmaService', () => {
           makeService(fetchHTTP).findClosestClipMatch(BANKS, HASH),
         ).rejects.toThrow('Failed to lookup content: 503');
       });
+    });
+  });
+
+  describe('video', () => {
+    // The video operations are tested in videoMatching.test.ts; these check
+    // that the service hands them its own HMA client.
+    const FRAME = { index: 0, seconds: 0.5, clipFloat: 'aa'.repeat(2048) };
+
+    it('selects video frames through /v/frames', async () => {
+      const fetchHTTP = routeFetch({
+        'GET /v/frames': ok({
+          frames: [{ index: 0, seconds: 0.5, clip_float: FRAME.clipFloat }],
+          report: { no_usable_frames: false },
+        }),
+      });
+      expect(
+        await makeService(fetchHTTP).selectVideoFrames('https://v.example/a'),
+      ).toEqual([FRAME]);
+    });
+
+    it('looks video frames up with its own lookup', async () => {
+      const fetchHTTP = routeFetch({ 'GET /m/lookup': ok({}) });
+      expect(
+        await makeService(fetchHTTP).findVideoMatches(['COOP_ORG1_A'], [FRAME]),
+      ).toEqual([]);
+      const [call] = callsTo(fetchHTTP, 'get', '/m/lookup');
+      expect(new URL(call.url).searchParams.get('banks')).toBe('COOP_ORG1_A');
     });
   });
 });

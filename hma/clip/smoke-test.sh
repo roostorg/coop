@@ -2,9 +2,13 @@
 # Happy-path smoke test for an HMA with the optional CLIP signal.
 #
 # Adds one image to a temporary bank, then checks that edited copies of it match
-# (with a score between 0.90 and 1.00) and that different images do not. The
-# images are the fixtures in hma/clip/fixtures, uploaded as files, so the test
-# needs no internet access and gives the same scores every run. Prints each
+# (with a score between 0.90 and 1.00) and that different images do not. Then
+# sends a short video to /v/frames and checks that it keeps one frame per scene,
+# drops the black second as junk, and that the frame of the banked scene matches
+# the image while the other frames do not, and banks the video, checking the
+# metadata HMA stores with each frame. The images and the video are the
+# fixtures in hma/clip/fixtures, uploaded as files, so the test needs no
+# internet access and gives the same scores every run. Prints each
 # command it runs and a results table, exits nonzero on failure, and deletes the
 # temporary bank on exit.
 #
@@ -40,6 +44,21 @@ lookup() {
   code=${out##*$'\n'}
   [ "$code" = 200 ] || fail "the lookup returned HTTP $code: ${out%$'\n'*}"
   printf '%s' "${out%$'\n'*}"
+}
+
+# check_lookup HASH EXPECT [MIN] prints "score|distance|verdict" for the closest match in the
+# bank: EXPECT is "match" (scoring at least MIN, default 0.90) or "none".
+check_lookup() {
+  local result
+  result=$(lookup "$1") || exit 1  # lookup has already said why
+  echo "$result" | python3 -c "
+import json,sys
+m=json.load(sys.stdin).get('$BANK')
+# HMA reports the cosine distance of the closest match; the score is 1 minus it.
+distance=min(float(x['distance']) for x in m) if m else None
+ok=(distance is not None and 1-distance >= float('${3:-0.90}')) if '$2' == 'match' else distance is None
+print('%s|%s|%s' % (('%.3f' % (1-distance)) if m else '-', ('%.3f' % distance) if m else '-', 'ok' if ok else 'FAIL'))
+"
 }
 
 cleanup() { curl -fsS -X DELETE "$BASE/c/bank/$BANK" >/dev/null 2>&1 || true; }
@@ -84,21 +103,9 @@ printf '\n  %-24s %-9s %-7s %-9s %s\n' image expected score distance result >&2
 FAILED=0
 for probe in $PROBES; do
   IFS=: read -r name expect min <<<"$probe"
-  PROBE_HASH=$(hash_of "$FIXTURES/probe/$name")
-  # HMA reports the cosine distance of the closest match; the score is 1 minus it.
-  PROBE_RESULT=$(lookup "$PROBE_HASH") || exit 1  # lookup has already said why
-  OUTCOME=$(echo "$PROBE_RESULT" | python3 -c "
-import json,sys
-m=json.load(sys.stdin).get('$BANK')
-expect,minimum='$expect',float('${min:-0}')
-if not m:
-    score,distance,matched='-','-',False
-else:
-    distance=min(float(x['distance']) for x in m); score=1-distance; matched=True
-ok = (matched and score >= minimum) if expect == 'match' else not matched
-print('%s|%s|%s|%s' % (('%.3f' % score) if matched else '0', ('%.3f' % distance) if matched else '-', 'match' if matched else 'no match', 'ok' if ok else 'FAIL'))
-")
-  IFS='|' read -r score distance _ verdict <<<"$OUTCOME"
+  PROBE_HASH=$(hash_of "$FIXTURES/probe/$name") || fail "could not hash $name"
+  OUTCOME=$(check_lookup "$PROBE_HASH" "$expect" "$min") || exit 1
+  IFS='|' read -r score distance verdict <<<"$OUTCOME"
   [ "$expect" = "match" ] && expected="match" || expected="no match"
   printf '  %-24s %-9s %-7s %-9s %s\n' "$name" "$expected" "$score" "$distance" "$verdict" >&2
   [ "$verdict" = "ok" ] || FAILED=1
@@ -106,4 +113,56 @@ done
 echo >&2
 [ "$FAILED" -eq 0 ] || fail "at least one image did not behave as expected (see the table)"
 
-echo "PASS: HMA hashes, indexes and matches with CLIP as expected"
+echo "+ curl -F video=@fixtures/video/scenes.avi $BASE/v/frames" >&2
+FRAMES=$(curl -fsS --max-time 900 -F "video=@$FIXTURES/video/scenes.avi" "$BASE/v/frames") \
+  || fail "/v/frames failed (is HMA built from hma/clip/Dockerfile with the video routes?)"
+# One line per kept frame: seconds and clip_float. Fails unless the report is as expected.
+KEPT=$(echo "$FRAMES" | python3 -c "
+import json,sys
+body=json.load(sys.stdin); frames=body['frames']; report=body['report']
+assert len(frames) == 3, 'expected 3 frames, got %d: %s' % (len(frames), report)
+assert report['junk_frames'].get('flat', 0) > 0 and not report['no_usable_frames'], report
+assert all(len(f['clip_float']) == 4096 for f in frames), 'a clip_float is not 4096 characters'
+for f in frames: print(f['seconds'], f['clip_float'])
+") || fail "/v/frames returned something unexpected (see above)"
+echo "  3 frames kept, the black second dropped as junk" >&2
+
+echo "+ look up each kept frame in the bank holding bank/scene.jpg" >&2
+printf '\n  %-9s %-9s %-7s %s\n' second expected score result >&2
+FAILED=0
+FIRST=1
+while read -r seconds clip_float; do
+  # Only the first frame shows the banked scene.
+  [ "$FIRST" -eq 1 ] && expect=match || expect=none
+  FIRST=0
+  OUTCOME=$(check_lookup "$clip_float" "$expect") || exit 1
+  IFS='|' read -r score _ verdict <<<"$OUTCOME"
+  [ "$expect" = "match" ] && expected="match" || expected="no match"
+  printf '  %-9s %-9s %-7s %s\n' "$seconds" "$expected" "$score" "$verdict" >&2
+  [ "$verdict" = "ok" ] || FAILED=1
+done <<<"$KEPT"
+echo >&2
+[ "$FAILED" -eq 0 ] || fail "at least one video frame did not behave as expected (see the table)"
+
+echo "+ curl -F video=@fixtures/video/scenes.avi $BASE/v/bank/$BANK?file_name=scenes.avi" >&2
+BANKED=$(curl -fsS --max-time 900 -F "video=@$FIXTURES/video/scenes.avi" "$BASE/v/bank/$BANK?file_name=scenes.avi") \
+  || fail "/v/bank failed"
+# The id of the first banked frame, after checking the answer names the video by its SHA-256.
+FIRST_ITEM=$(echo "$BANKED" | python3 -c "
+import hashlib,json,sys
+body=json.load(sys.stdin)
+sha=hashlib.sha256(open('$FIXTURES/video/scenes.avi','rb').read()).hexdigest()
+assert body['content_id'] == sha, 'content_id is not the video SHA-256: %s' % body
+assert len(body['items']) == 3, 'expected 3 banked frames: %s' % body
+print(body['items'][0]['id'])
+") || fail "/v/bank returned something unexpected (see above)"
+echo "+ curl $BASE/c/bank/$BANK/content/$FIRST_ITEM" >&2
+curl -fsS "$BASE/c/bank/$BANK/content/$FIRST_ITEM" | python3 -c "
+import json,sys
+meta=json.load(sys.stdin).get('metadata') or {}
+assert len(meta.get('content_id', '')) == 64, 'no video content_id in the metadata: %s' % meta
+assert meta.get('json', {}).get('frame_index') == 1 and meta['json'].get('file_name') == 'scenes.avi', meta
+" || fail "HMA did not store the frame metadata that Coop groups matches by"
+echo "  3 frames banked, each naming the video and its frame" >&2
+
+echo "PASS: HMA hashes, indexes and matches images and video frames with CLIP as expected"

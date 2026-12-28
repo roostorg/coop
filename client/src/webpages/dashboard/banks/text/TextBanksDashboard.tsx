@@ -242,6 +242,7 @@ export default function TextBanksDashboard() {
       dashboardName="Text Banks"
       icon={<Type className="w-24 h-24" />}
       buttonDisabled={!canEditTextBanks}
+      disabledTooltipTitle="To create Text Banks, ask your organization's admin to upgrade your role to Rules Manager or Admin."
     />
   );
 
