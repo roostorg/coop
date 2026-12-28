@@ -65,6 +65,7 @@ gql`
         name
         description
         pendingJobCount
+        inReviewJobCount
         oldestJobCreatedAt
         isDefaultQueue
         isAppealsQueue
@@ -679,6 +680,7 @@ export default function ManualReviewQueuesDashboard() {
                 name,
                 description,
                 pendingJobCount,
+                inReviewJobCount,
                 isDefaultQueue,
                 oldestJobCreatedAt,
                 jobSortType,
@@ -693,6 +695,7 @@ export default function ManualReviewQueuesDashboard() {
                   isFavorited: (favoriteQueues ?? []).includes(id),
                   startReviewing: startReviewing(id, pendingJobCount),
                   pendingJobCount: pendingJobCount.toLocaleString('en'),
+                  inReviewJobCount: inReviewJobCount.toLocaleString('en'),
                   oldestJobCreatedAt,
                   jobSortType:
                     jobSortType === 'NUM_REPORTS'
@@ -893,7 +896,12 @@ export default function ManualReviewQueuesDashboard() {
                 {formatTimeAgo(values.oldestJobCreatedAt)}
               </div>
             ),
-            pendingJobCount: <div>{values.pendingJobCount}</div>,
+            pendingJobCount: (
+              <div className="whitespace-nowrap">
+                {values.pendingJobCount} pending
+                <span className="text-slate-500">{` · ${values.inReviewJobCount} in review`}</span>
+              </div>
+            ),
             jobSortType: <div>{values.jobSortType}</div>,
             startReviewing: (
               <div className="ContentTypesDashboard-type-name">
