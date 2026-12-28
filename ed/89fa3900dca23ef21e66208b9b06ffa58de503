@@ -1,0 +1,20 @@
+AGENTS.md
+  s_4d9d5463f4adb0::t_073bda87b0b9c8 146
+  s_4d9d5463f4adb0::t_84dd8a23bd65fe 142-145,147-153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ed89fa3900dca23ef21e66208b9b06ffa58de503",
+  "prompts": {},
+  "sessions": {
+    "s_4d9d5463f4adb0": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "2f57b117-d760-40c0-9ddc-936e662f7f8c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Juan Mrad <juansmrad@gmail.com>"
+    }
+  }
+}
