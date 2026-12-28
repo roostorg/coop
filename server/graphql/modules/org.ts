@@ -42,11 +42,21 @@ const typeDefs = /* GraphQL */ `
     users: [User!]!
     pendingInvites: [PendingInvite!]!
     rules: [Rule!]!
+      @requiresPermissions(
+        anyOf: [
+          VIEW_RULES_DASHBOARD
+          VIEW_INVESTIGATION
+          VIEW_MRT
+          EDIT_MRT_QUEUES
+          VIEW_MRT_DATA
+        ]
+      )
     routingRules: [RoutingRule!]!
       @requiresPermissions(anyOf: [EDIT_MRT_QUEUES, MANAGE_ROUTING_RULES])
     appealsRoutingRules: [RoutingRule!]!
       @requiresPermissions(anyOf: [EDIT_MRT_QUEUES, MANAGE_ROUTING_RULES])
     reportingRules: [ReportingRule!]!
+      @requiresPermissions(anyOf: [VIEW_RULES_DASHBOARD])
     signals(customOnly: Boolean = false): [Signal!]!
     # Deprecated field. Actually returns all item types, whether they're
     # content item types or not, but in this legacy ContentType shape.

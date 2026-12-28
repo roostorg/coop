@@ -28,7 +28,11 @@ async function execute(field: string, permissions: string[]) {
       getTimeToAction: [],
       getHandleTime: [],
       manualReviewQueue: { id: 'queue' },
+      me: { favoriteRules: [] },
+      spotTestRule: { passed: true },
       myOrg: {
+        rules: [],
+        reportingRules: [],
         routingRules: [],
         appealsRoutingRules: [],
         userStrikeThresholds: [],
@@ -67,6 +71,10 @@ const dates =
 
 it.each([
   'allRuleInsights { __typename }',
+  'me { favoriteRules { id } }',
+  'myOrg { reportingRules { id } }',
+  'reportingRule(id: "r") { __typename }',
+  'spotTestRule(ruleId: "r", item: { itemTypeIdentifier: { id: "post", version: "1", schemaVariant: ORIGINAL }, data: {} }) { passed }',
   'rule(id: "ContentRule") { insights { __typename } }',
   'rule(id: "UserRule") { insights { __typename } }',
   'reportingRule(id: "r") { insights { __typename } }',
@@ -74,6 +82,19 @@ it.each([
   `getFullReportingRuleResultForItem(${item}) { __typename }`,
 ])('requires VIEW_RULES_DASHBOARD for %s', async (field) =>
   expectAccessWithAnyOf(field, 'VIEW_RULES_DASHBOARD'),
+);
+
+it.each(['myOrg { rules { id } }', 'rule(id: "ContentRule") { __typename }'])(
+  'allows the rules dashboard, investigation, review and overview to read %s',
+  async (field) =>
+    expectAccessWithAnyOf(
+      field,
+      'VIEW_RULES_DASHBOARD',
+      'VIEW_INVESTIGATION',
+      'VIEW_MRT',
+      'EDIT_MRT_QUEUES',
+      'VIEW_MRT_DATA',
+    ),
 );
 
 const reviewFilters = `${dates}, queueIds: [], reviewerIds: []`;

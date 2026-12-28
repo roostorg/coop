@@ -68,7 +68,7 @@ const typeDefs = /* GraphQL */ `
     # Extra wrapper types here are so that we can eventually turn notifications
     # into a proper Connection in a non-breaking way if we ever need pagination.
     notifications: UserNotifications!
-    favoriteRules: [Rule!]!
+    favoriteRules: [Rule!]! @requiresPermissions(anyOf: [VIEW_RULES_DASHBOARD])
     favoriteMRTQueues: [ManualReviewQueue!]!
     interfacePreferences: UserInterfacePreferences!
     reviewableQueues(queueIds: [ID!]): [ManualReviewQueue!]!

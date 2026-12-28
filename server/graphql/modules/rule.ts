@@ -34,7 +34,16 @@ import { gqlErrorResult, gqlSuccessResult } from '../utils/gqlResult.js';
 
 const typeDefs = /* GraphQL */ `
   type Query {
-    rule(id: ID!): Rule @requiresPermissions(anyOf: [])
+    rule(id: ID!): Rule
+      @requiresPermissions(
+        anyOf: [
+          VIEW_RULES_DASHBOARD
+          VIEW_INVESTIGATION
+          VIEW_MRT
+          EDIT_MRT_QUEUES
+          VIEW_MRT_DATA
+        ]
+      )
   }
 
   type Mutation {
