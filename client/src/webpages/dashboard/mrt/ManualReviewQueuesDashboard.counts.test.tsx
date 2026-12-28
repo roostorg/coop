@@ -71,6 +71,7 @@ const countsResult = {
           id: 'reports-queue',
           pendingJobCount: 5,
           inReviewJobCount: 1,
+          hasResumableJob: false,
           oldestJobCreatedAt: new Date().toISOString(),
         },
       ],
