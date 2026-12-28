@@ -132,6 +132,7 @@ const typeDefs = /* GraphQL */ `
     payload: ManualReviewJobPayload!
     policyIds: [String!]!
     comments: [ManualReviewJobComment!]!
+      @requiresPermissions(anyOf: [VIEW_MRT, EDIT_MRT_QUEUES])
     numTimesReported: Int
   }
 
@@ -1062,7 +1063,9 @@ const typeDefs = /* GraphQL */ `
     ): [ResolvedJobCount!]! @requiresPermissions(anyOf: [VIEW_MRT_DATA])
     getSkippedJobCounts(input: GetSkippedJobCountInput!): [SkippedJobCount!]!
       @requiresPermissions(anyOf: [VIEW_MRT_DATA])
-    getTotalPendingJobsCount: Int! @requiresPermissions(anyOf: [])
+    getTotalPendingJobsCount: Int!
+      @requiresPermissions(anyOf: [VIEW_MRT, EDIT_MRT_QUEUES, VIEW_MRT_DATA])
+    # Item history is also reachable from Investigation and rule samples.
     getRecentDecisions(input: RecentDecisionsInput!): [ManualReviewDecision!]!
       @requiresPermissions(anyOf: [])
     getSkipsForRecentDecisions(input: RecentDecisionsInput!): [SkippedJob!]!
@@ -1073,7 +1076,8 @@ const typeDefs = /* GraphQL */ `
     getDecidedJobFromJobId(id: String!): ManualReviewJobWithDecisions
       @requiresPermissions(anyOf: [])
     getCommentsForJob(jobId: ID!): [ManualReviewJobComment!]!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [VIEW_MRT, EDIT_MRT_QUEUES])
+    # Investigation gets an empty list when the user has no reviewable queues.
     getExistingJobsForItem(
       itemId: ID!
       itemTypeId: ID!
@@ -1083,9 +1087,9 @@ const typeDefs = /* GraphQL */ `
     getHandleTime(input: HandleTimeInput!): [HandleTime!]
       @requiresPermissions(anyOf: [VIEW_MRT_DATA])
     getResolvedJobsForUser(timeZone: String!): Int!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [VIEW_MRT, EDIT_MRT_QUEUES])
     getSkippedJobsForUser(timeZone: String!): Int!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [VIEW_MRT, EDIT_MRT_QUEUES])
   }
 
   type Mutation {
@@ -1128,10 +1132,11 @@ const typeDefs = /* GraphQL */ `
       @requiresPermissions(anyOf: [EDIT_MRT_QUEUES])
     createManualReviewJobComment(
       input: CreateManualReviewJobCommentInput!
-    ): AddManualReviewJobCommentResponse! @requiresPermissions(anyOf: [])
+    ): AddManualReviewJobCommentResponse!
+      @requiresPermissions(anyOf: [VIEW_MRT, EDIT_MRT_QUEUES])
     deleteManualReviewJobComment(
       input: DeleteManualReviewJobCommentInput!
-    ): Boolean! @requiresPermissions(anyOf: [])
+    ): Boolean! @requiresPermissions(anyOf: [VIEW_MRT, EDIT_MRT_QUEUES])
     logSkip(input: LogSkipInput!): Boolean!
       @requiresPermissions(anyOf: [VIEW_MRT, EDIT_MRT_QUEUES])
     releaseJobLock(input: ReleaseJobLockInput!): Boolean!

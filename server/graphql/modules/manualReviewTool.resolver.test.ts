@@ -20,6 +20,8 @@ const Query = resolvers.Query as Record<
 const Mutation = resolvers.Mutation as Record<
   | 'dequeueManualReviewJob'
   | 'submitManualReviewDecision'
+  | 'createManualReviewJobComment'
+  | 'deleteManualReviewJobComment'
   | 'logSkip'
   | 'releaseJobLock',
   ResolverFn
@@ -111,6 +113,8 @@ function makeCtx(opts: {
         getTotalPendingJobCountForQueues,
         dequeueNextJob,
         submitDecision,
+        addJobComment: vi.fn(async () => ({ id: 'comment' })),
+        deleteJobComment: vi.fn(),
         logSkip: vi.fn(),
         releaseJobLock: vi.fn(),
         getAllJobsForQueue,
@@ -398,6 +402,16 @@ describe('MRT queue/job resolvers are membership-scoped', () => {
 
     it.each([
       ['dequeueManualReviewJob', { queueId: job.queueId }, null],
+      [
+        'createManualReviewJobComment',
+        { input: { jobId: job.jobId, commentText: 'Note' } },
+        expect.objectContaining({ comment: { id: 'comment' } }),
+      ],
+      [
+        'deleteManualReviewJobComment',
+        { input: { jobId: job.jobId, commentId: 'comment' } },
+        true,
+      ],
       [
         'submitManualReviewDecision',
         { input: decision },

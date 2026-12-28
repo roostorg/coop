@@ -20,7 +20,11 @@ async function execute(field: string, permissions: string[]) {
       getResolvedJobCounts: [],
       getSkippedJobCounts: [],
       getSkipsForRecentDecisions: [],
-      getDecidedJob: {},
+      getDecidedJob: { comments: [] },
+      getCommentsForJob: [],
+      getResolvedJobsForUser: 1,
+      getSkippedJobsForUser: 2,
+      getTotalPendingJobsCount: 3,
       getTimeToAction: [],
       getHandleTime: [],
       manualReviewQueue: { id: 'queue' },
@@ -86,11 +90,32 @@ it.each([
   expectAccessWithAnyOf(field, 'VIEW_MRT_DATA'),
 );
 
-it('allows queue viewers and editors to request an assigned queue', async () => {
+it.each([
+  'manualReviewQueue(id: "queue") { id }',
+  'getCommentsForJob(jobId: "job") { id }',
+  'getResolvedJobsForUser(timeZone: "UTC")',
+  'getSkippedJobsForUser(timeZone: "UTC")',
+])('allows reviewers and queue editors to query %s', async (field) =>
+  expectAccessWithAnyOf(field, 'VIEW_MRT', 'EDIT_MRT_QUEUES'),
+);
+
+it('requires reviewer access to read comments through a decision preview', async () => {
+  const field = 'getDecidedJob(id: "decision") { comments { id } }';
+  const denied = await execute(field, ['VIEW_MRT_DATA']);
+  expect(denied.errors?.[0]).toMatchObject({
+    path: ['getDecidedJob', 'comments'],
+    extensions: { code: 'FORBIDDEN' },
+  });
+  const allowed = await execute(field, ['VIEW_MRT_DATA', 'VIEW_MRT']);
+  expect(allowed.errors).toBeUndefined();
+});
+
+it('allows reviewers, queue editors and Overview users to count pending jobs', async () => {
   await expectAccessWithAnyOf(
-    'manualReviewQueue(id: "queue") { id }',
+    'getTotalPendingJobsCount',
     'VIEW_MRT',
     'EDIT_MRT_QUEUES',
+    'VIEW_MRT_DATA',
   );
 });
 
