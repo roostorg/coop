@@ -11,9 +11,10 @@ import {
   makeUnauthorizedError,
 } from '../../utils/errors.js';
 import { type Context } from '../resolvers.js';
+import typeDefs from '../schema.js';
+import { authorizeSchema } from '../utils/authorization.js';
 import { formatGraphQLError } from '../utils/formatError.js';
-import { typeDefs as genericTypeDefs } from './generic.js';
-import { resolvers, typeDefs } from './policy.js';
+import { resolvers } from './policy.js';
 
 vi.hoisted(() => {
   // sanitizeError selects its implementation when the module is imported.
@@ -21,10 +22,7 @@ vi.hoisted(() => {
   vi.stubEnv('EXPOSE_SENSITIVE_IMPLEMENTATION_DETAILS_IN_ERRORS', 'false');
 });
 
-const schema = makeExecutableSchema({
-  typeDefs: [genericTypeDefs, typeDefs],
-  resolvers,
-});
+const schema = authorizeSchema(makeExecutableSchema({ typeDefs, resolvers }));
 
 const createPolicy = vi.fn();
 const user = {
@@ -205,7 +203,7 @@ describe('policy creation errors', () => {
   it('rejects anonymous requests before attempting creation', async () => {
     const result = await savePolicies(undefined, () => null);
 
-    expect(result.errors?.[0].message).toBe('Authenticated user required.');
+    expect(result.errors?.[0].extensions?.code).toBe('UNAUTHENTICATED');
     expect(createPolicy).not.toHaveBeenCalled();
   });
 });

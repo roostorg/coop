@@ -6,7 +6,7 @@ import {
   type GQLQueryResolvers,
   type GQLUpdatePolicyResponseResolvers,
 } from '../generated.js';
-import { unauthenticatedError } from '../utils/errors.js';
+import { requireAuthenticatedUser } from '../utils/authorization.js';
 import { gqlErrorResult, gqlSuccessResult } from '../utils/gqlResult.js';
 
 const typeDefs = /* GraphQL */ `
@@ -39,7 +39,7 @@ const typeDefs = /* GraphQL */ `
   }
 
   type Query {
-    policy(id: ID!): Policy
+    policy(id: ID!): Policy @requiresPermissions(anyOf: [])
   }
 
   input AddPolicyInput {
@@ -64,9 +64,12 @@ const typeDefs = /* GraphQL */ `
   }
 
   type Mutation {
+    # The service enforces MANAGE_POLICIES per entry so denials use failureDetails.
     addPolicies(policies: [AddPolicyInput!]!): AddPoliciesResponse!
+      @requiresPermissions(anyOf: [])
     updatePolicy(input: UpdatePolicyInput!): UpdatePolicyResponse!
-    deletePolicy(id: ID!): Boolean
+      @requiresPermissions(anyOf: [])
+    deletePolicy(id: ID!): Boolean @requiresPermissions(anyOf: [])
   }
 
   union UpdatePolicyResponse = Policy | NotFoundError
@@ -105,11 +108,7 @@ const UpdatePolicyResponse: GQLUpdatePolicyResponseResolvers = {
 
 const Query: GQLQueryResolvers = {
   async policy(_: unknown, { id }: GQLQueryPolicyArgs, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
+    const user = requireAuthenticatedUser(context);
     return (
       (await context.services.ModerationConfigService.getPolicy({
         policyId: id,
@@ -121,11 +120,7 @@ const Query: GQLQueryResolvers = {
 
 const Mutation: GQLMutationResolvers = {
   async addPolicies(_: unknown, params, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required.');
-    }
-
+    const user = requireAuthenticatedUser(context);
     const { policies } = params;
     const createPolicyPromises = policies.map(async (policy) =>
       context.services.ModerationConfigService.createPolicy({
@@ -166,10 +161,7 @@ const Mutation: GQLMutationResolvers = {
     });
   },
   async updatePolicy(_: unknown, { input }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required.');
-    }
+    const user = requireAuthenticatedUser(context);
     try {
       const {
         id,
@@ -212,11 +204,7 @@ const Mutation: GQLMutationResolvers = {
     }
   },
   async deletePolicy(_: unknown, params: GQLMutationDeletePolicyArgs, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
+    const user = requireAuthenticatedUser(context);
     return context.services.ModerationConfigService.deletePolicy({
       policyId: params.id,
       orgId: user.orgId,

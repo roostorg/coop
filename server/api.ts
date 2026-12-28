@@ -3,7 +3,6 @@ import { ApolloServer } from '@apollo/server';
 import { ApolloServerPluginLandingPageDisabled } from '@apollo/server/plugin/disabled';
 import { expressMiddleware } from '@as-integrations/express5';
 import { makeExecutableSchema } from '@graphql-tools/schema';
-import { MapperKind, mapSchema } from '@graphql-tools/utils';
 import {
   MultiSamlStrategy,
   type Profile,
@@ -26,7 +25,7 @@ import { kyselyUserFindById } from './graphql/datasources/userKyselyPersistence.
 import resolvers, { type Context } from './graphql/resolvers.js';
 import typeDefs from './graphql/schema.js';
 import { makeGqlServices } from './graphql/services.js';
-import { authSchemaWrapper } from './graphql/utils/authorization.js';
+import { authorizeSchema } from './graphql/utils/authorization.js';
 import { formatGraphQLError } from './graphql/utils/formatError.js';
 import { getOrgIdFromPath } from './graphql/utils/orgIdFromPath.js';
 import { buildPassportContext } from './graphql/utils/passportContext.js';
@@ -46,6 +45,7 @@ import {
   type SerializableError,
 } from './utils/errors.js';
 import { safePick } from './utils/misc.js';
+import { recordRequestBody } from './utils/recordRequestBody.js';
 import {
   isNonEmptyArray,
   type NonEmptyArray,
@@ -82,6 +82,10 @@ export default async function makeApiServer(deps: Dependencies) {
     ),
   );
   app.use(express.json({ limit: '50mb' }));
+  // After the body is parsed. The Express OpenTelemetry hook does not run
+  // under `node --require`, so the flag is applied here. It stays off unless
+  // LOG_REQUEST_BODY=true.
+  app.use(recordRequestBody);
 
   app.get('/ready', async (_req, res) => {
     // TODO: Decide if we want to check for database connectivity here,
@@ -211,24 +215,9 @@ export default async function makeApiServer(deps: Dependencies) {
    * Apollo Server - uses /api/graphql path
    */
   const apolloServer = new ApolloServer<Context>({
-    schema: mapSchema(makeExecutableSchema<Context>({ typeDefs, resolvers }), {
-      [MapperKind.QUERY_ROOT_FIELD](
-        fieldConfig,
-        _fieldName,
-        _typeName,
-        schema,
-      ) {
-        return authSchemaWrapper(fieldConfig, schema);
-      },
-      [MapperKind.MUTATION_ROOT_FIELD](
-        fieldConfig,
-        _fieldName,
-        _typeName,
-        schema,
-      ) {
-        return authSchemaWrapper(fieldConfig, schema);
-      },
-    }),
+    schema: authorizeSchema(
+      makeExecutableSchema<Context>({ typeDefs, resolvers }),
+    ),
     plugins: [
       ...(process.env.NODE_ENV === 'production'
         ? [ApolloServerPluginLandingPageDisabled()]

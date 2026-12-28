@@ -4,6 +4,7 @@ import {
   UserPermission,
   UserRole,
 } from '../../services/userManagementService/index.js';
+import { authorizedRootResolvers } from '../../test/authorizedRootResolvers.js';
 import {
   mapBacktestRowToGqlParent,
   type GraphQLBacktestParent,
@@ -154,7 +155,7 @@ describe('backtest resolvers', () => {
 
       await expect(
         (
-          resolvers.Mutation as {
+          authorizedRootResolvers(resolvers).Mutation as {
             createBacktest: (...a: unknown[]) => Promise<unknown>;
           }
         ).createBacktest(
@@ -169,7 +170,7 @@ describe('backtest resolvers', () => {
           },
           ctx as never,
         ),
-      ).rejects.toThrow('User not authorized to create backtests.');
+      ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
 
       expect(getRuleByIdAndOrg).not.toHaveBeenCalled();
       expect(createBacktest).not.toHaveBeenCalled();
