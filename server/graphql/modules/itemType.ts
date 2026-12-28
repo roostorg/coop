@@ -458,7 +458,15 @@ const typeDefs = /* GraphQL */ `
     itemTypes(identifiers: [ItemTypeIdentifierInput!]!): [ItemType!]!
       @requiresPermissions(anyOf: [])
     partialItems(input: [ItemIdentifierInput!]!): PartialItemsResponse!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(
+        anyOf: [
+          VIEW_INVESTIGATION
+          VIEW_RULES_DASHBOARD
+          VIEW_MRT
+          EDIT_MRT_QUEUES
+          VIEW_MRT_DATA
+        ]
+      )
   }
 
   type Mutation {
