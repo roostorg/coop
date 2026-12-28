@@ -99,7 +99,8 @@ const typeDefs = /* GraphQL */ `
     usersWhoCanReviewEveryQueue: [User!]!
     defaultInterfacePreferences: UserInterfacePreferences!
     userStrikeThresholds: [UserStrikeThreshold!]!
-    userStrikeTTL: Int!
+      @requiresPermissions(anyOf: [MANAGE_ORG])
+    userStrikeTTL: Int! @requiresPermissions(anyOf: [MANAGE_ORG])
     samlEnabled: Boolean!
     ssoUrl: String
     ssoCert: String
@@ -237,18 +238,19 @@ const Query: GQLQueryResolvers = {
     if (user == null || !user.orgId) {
       throw unauthenticatedError('Authenticated user required');
     }
+    if (!hasPermission(user, UserPermission.MANAGE_ORG)) {
+      return {
+        appealsCallbackUrl: null,
+        appealsCallbackHeaders: null,
+        appealsCallbackBody: null,
+      };
+    }
     const settings =
       await context.services.OrgSettingsService.getAppealSettings(user.orgId);
-    // Headers and body can hold credentials for the appeals endpoint.
-    const canManageOrg = hasPermission(user, UserPermission.MANAGE_ORG);
     return {
       appealsCallbackUrl: settings.appealCallbackUrl ?? null,
-      appealsCallbackHeaders: canManageOrg
-        ? (settings.appealCallbackHeaders ?? null)
-        : null,
-      appealsCallbackBody: canManageOrg
-        ? (settings.appealCallbackBody ?? null)
-        : null,
+      appealsCallbackHeaders: settings.appealCallbackHeaders ?? null,
+      appealsCallbackBody: settings.appealCallbackBody ?? null,
     };
   },
 };

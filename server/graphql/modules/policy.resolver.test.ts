@@ -34,7 +34,13 @@ const user = {
 function makeContext(getUser: () => typeof user | null = () => user) {
   return {
     getUser,
-    services: { ModerationConfigService: { createPolicy } },
+    services: {
+      ModerationConfigService: {
+        createPolicy,
+        updatePolicy: vi.fn().mockResolvedValue({ id: 'p' }),
+        deletePolicy: vi.fn().mockResolvedValue(true),
+      },
+    },
   };
 }
 
@@ -80,6 +86,36 @@ async function savePolicies(
   }
   return response.body.singleResult;
 }
+
+it.each([
+  [
+    'addPolicies(policies: [{ name: "Spam" }, { name: "Fraud" }]) { failures }',
+    { addPolicies: { failures: [] } },
+  ],
+  [
+    'updatePolicy(input: { id: "p", name: "Spam" }) { __typename }',
+    { updatePolicy: { __typename: 'Policy' } },
+  ],
+  ['deletePolicy(id: "p")', { deletePolicy: true }],
+] as const)('requires MANAGE_POLICIES for %s', async (mutation, data) => {
+  createPolicy.mockResolvedValue({ id: 'p' });
+  const request = { query: `mutation { ${mutation} }` };
+  const denied = await apollo.executeOperation(request, {
+    contextValue: makeContext(() => ({
+      ...user,
+      getPermissions: () => [UserPermission.MANAGE_ORG],
+    })),
+  });
+
+  expect(denied.body).toMatchObject({
+    singleResult: { errors: [{ extensions: { code: 'FORBIDDEN' } }] },
+  });
+
+  const allowed = await apollo.executeOperation(request, {
+    contextValue: makeContext(),
+  });
+  expect(allowed.body).toEqual({ kind: 'single', singleResult: { data } });
+});
 
 describe('policy creation errors', () => {
   beforeEach(() => {

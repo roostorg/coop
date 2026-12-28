@@ -115,6 +115,7 @@ const typeDefs = /* GraphQL */ `
     penalty: UserPenaltySeverity!
     itemTypes: [ItemType!]!
     callbackUrl: String!
+      @requiresPermissions(anyOf: [MANAGE_ORG, MUTATE_LIVE_RULES])
     callbackUrlHeaders: JSONObject
     callbackUrlBody: JSONObject
     applyUserStrikes: Boolean

@@ -96,7 +96,6 @@ const deploymentSettingsMock: MockedResponse = {
         hideSkipButtonForNonAdmins: false,
         previewJobsViewEnabled: false,
         ignoreCallbackUrl: null,
-        userStrikeTTL: 90,
         partialItemsEndpoint: null,
         partialItemsRequestHeaders: null,
         jobPriorityWeights: [],
