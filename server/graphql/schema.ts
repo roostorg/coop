@@ -488,7 +488,8 @@ const typeDefs = /* GraphQL */ `
     resetPassword(input: ResetPasswordInput!): Boolean! @publicResolver
     generatePasswordResetToken(userId: ID!): String
       @requiresPermissions(anyOf: [MANAGE_USERS])
-    updateRole(input: UpdateRoleInput!): Boolean @requiresPermissions(anyOf: [])
+    updateRole(input: UpdateRoleInput!): Boolean
+      @requiresPermissions(anyOf: [MANAGE_USERS])
     inviteUser(input: InviteUserInput!): String
       @requiresPermissions(anyOf: [MANAGE_USERS])
     deleteInvite(id: ID!): Boolean @requiresPermissions(anyOf: [MANAGE_USERS])

@@ -1949,7 +1949,9 @@ const ManualReviewQueue: GQLManualReviewQueueResolvers = {
         orgId,
       })
     ).map((it) => it.userId);
-    return context.dataSources.userAPI.getGraphQLUsersFromIds(userIds);
+    const reviewers =
+      await context.dataSources.userAPI.getGraphQLUsersFromIds(userIds);
+    return reviewers.filter((reviewer) => reviewer.orgId === orgId);
   },
   async assignedRoleIds(queue, _, context) {
     const user = await assertQueueIsReviewable(queue, context);

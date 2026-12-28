@@ -827,8 +827,14 @@ describe('MRT queue/job resolvers are membership-scoped', () => {
         getGraphQLUsersFromIds,
       } = makeCtx({ reviewableQueueIds: ['q-1', 'q-2'] });
 
-      getUsersWhoCanSeeQueue.mockResolvedValue([{ userId: 'user-2' }]);
-      getGraphQLUsersFromIds.mockResolvedValue([{ id: 'user-2' }]);
+      getUsersWhoCanSeeQueue.mockResolvedValue([
+        { userId: 'user-2' },
+        { userId: 'foreign' },
+      ]);
+      getGraphQLUsersFromIds.mockResolvedValue([
+        { id: 'user-2', orgId: 'org-1' },
+        { id: 'foreign', orgId: 'org-2' },
+      ]);
 
       await expect(
         ManualReviewQueue.explicitlyAssignedReviewers(
@@ -836,7 +842,7 @@ describe('MRT queue/job resolvers are membership-scoped', () => {
           {},
           ctx,
         ),
-      ).resolves.toEqual([{ id: 'user-2' }]);
+      ).resolves.toEqual([{ id: 'user-2', orgId: 'org-1' }]);
       expect(getReviewableQueuesForUser).toHaveBeenCalledTimes(1);
     });
 
