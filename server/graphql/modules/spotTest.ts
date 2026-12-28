@@ -9,7 +9,7 @@ import { requireAuthenticatedUser } from '../utils/authorization.js';
 const typeDefs = /* GraphQL */ `
   extend type Query {
     spotTestRule(ruleId: ID!, item: SpotTestItemInput!): RuleExecutionResult!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [VIEW_RULES_DASHBOARD])
   }
 
   input SpotTestItemInput {

@@ -83,7 +83,8 @@ const typeDefs = /* GraphQL */ `
   }
 
   type Query {
-    reportingRule(id: ID!): ReportingRule @requiresPermissions(anyOf: [])
+    reportingRule(id: ID!): ReportingRule
+      @requiresPermissions(anyOf: [VIEW_RULES_DASHBOARD])
   }
 
   type Mutation {
