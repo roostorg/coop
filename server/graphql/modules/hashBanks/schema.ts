@@ -100,7 +100,7 @@ export const typeDefs = /* GraphQL */ `
 
   type Mutation {
     createHashBank(input: CreateHashBankInput!): MutateHashBankResponse!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [MUTATE_LIVE_RULES, MANAGE_ORG])
     updateHashBank(input: UpdateHashBankInput!): MutateHashBankResponse!
       @requiresPermissions(anyOf: [MUTATE_LIVE_RULES])
     deleteHashBank(id: ID!): Boolean!
