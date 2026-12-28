@@ -161,12 +161,10 @@ const Mutation: GQLMutationResolvers<Context> = {
     },
     context: Context,
   ) {
-    const user = requirePermission(
-      context.getUser(),
-      input.exchange?.credentials_json
-        ? UserPermission.MANAGE_ORG
-        : UserPermission.MUTATE_LIVE_RULES,
-    );
+    const user = requireAuthenticatedUser(context);
+    if (input.exchange?.credentials_json) {
+      requirePermission(user, UserPermission.MANAGE_ORG);
+    }
 
     const exchangeConfig = input.exchange
       ? {

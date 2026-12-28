@@ -90,17 +90,53 @@ export const typeDefs = /* GraphQL */ `
     | MatchingBankNameExistsError
 
   type Query {
-    hashBanks: [HashBank!]! @requiresPermissions(anyOf: [])
-    hashBank(name: String!): HashBank @requiresPermissions(anyOf: [])
-    hashBankById(id: ID!): HashBank @requiresPermissions(anyOf: [])
-    exchangeApis: [ExchangeApiInfo!]! @requiresPermissions(anyOf: [])
+    hashBanks: [HashBank!]!
+      @requiresPermissions(
+        anyOf: [
+          VIEW_RULES_DASHBOARD
+          MUTATE_NON_LIVE_RULES
+          MUTATE_LIVE_RULES
+          EDIT_MRT_QUEUES
+          MANAGE_ROUTING_RULES
+        ]
+      )
+    hashBank(name: String!): HashBank
+      @requiresPermissions(
+        anyOf: [
+          VIEW_RULES_DASHBOARD
+          MUTATE_NON_LIVE_RULES
+          MUTATE_LIVE_RULES
+          EDIT_MRT_QUEUES
+          MANAGE_ROUTING_RULES
+        ]
+      )
+    hashBankById(id: ID!): HashBank
+      @requiresPermissions(
+        anyOf: [
+          VIEW_RULES_DASHBOARD
+          MUTATE_NON_LIVE_RULES
+          MUTATE_LIVE_RULES
+          EDIT_MRT_QUEUES
+          MANAGE_ROUTING_RULES
+        ]
+      )
+    exchangeApis: [ExchangeApiInfo!]!
+      @requiresPermissions(anyOf: [MUTATE_NON_LIVE_RULES, MUTATE_LIVE_RULES])
     exchangeApiSchema(apiName: String!): ExchangeApiSchema
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(
+        anyOf: [
+          VIEW_RULES_DASHBOARD
+          MUTATE_NON_LIVE_RULES
+          MUTATE_LIVE_RULES
+          EDIT_MRT_QUEUES
+          MANAGE_ROUTING_RULES
+        ]
+      )
   }
 
   type Mutation {
     createHashBank(input: CreateHashBankInput!): MutateHashBankResponse!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [MUTATE_LIVE_RULES])
     updateHashBank(input: UpdateHashBankInput!): MutateHashBankResponse!
       @requiresPermissions(anyOf: [MUTATE_LIVE_RULES])
     deleteHashBank(id: ID!): Boolean!
