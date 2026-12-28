@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import fc from 'fast-check';
 import { sql } from 'kysely';
@@ -260,8 +261,13 @@ describe('API key GraphQL authorization', () => {
   );
 
   testWithKeys(
-    'does not provision missing keys on signing, lookup or rotation',
+    'repairs a missing ML-DSA key only on explicit rotation of an existing row',
     async ({ deps, local, foreign, snapshot }) => {
+      const service = deps.SigningKeyPairService;
+      const rsa = await service.getSignatureVerificationInfo(
+        local.org.id,
+        'RSA',
+      );
       await deps.KyselyPg.updateTable('public.signing_keys')
         .set({ key_data: sql<string>`key_data - 'mlDsaPrivateKey'` })
         .where('org_id', '=', local.org.id)
@@ -272,19 +278,34 @@ describe('API key GraphQL authorization', () => {
       const before = await snapshot();
       for (const { org } of [local, foreign]) {
         await expect(
-          deps.SigningKeyPairService.sign(org.id, new ArrayBuffer(1)),
+          service.sign(org.id, new ArrayBuffer(1)),
         ).rejects.toThrow();
         await expect(
-          deps.SigningKeyPairService.getSignatureVerificationInfo(
-            org.id,
-            'ML_DSA_44',
-          ),
-        ).rejects.toThrow();
-        await expect(
-          deps.SigningKeyPairService.rotateSigningKeys(org.id, 'ML_DSA_44'),
+          service.getSignatureVerificationInfo(org.id, 'ML_DSA_44'),
         ).rejects.toThrow();
       }
+      await expect(
+        service.rotateSigningKeys(foreign.org.id, 'ML_DSA_44'),
+      ).rejects.toThrow();
       expect(await snapshot()).toEqual(before);
+
+      const mlDsa = await service.rotateSigningKeys(local.org.id, 'ML_DSA_44');
+      assert(mlDsa instanceof crypto.KeyObject);
+      assert(!(rsa instanceof crypto.KeyObject));
+      const body = new Uint8Array([1]);
+      const { signature, signatureV2 } = await service.sign(
+        local.org.id,
+        body.buffer,
+      );
+      expect(
+        crypto.verify(
+          'sha256',
+          body,
+          crypto.KeyObject.from(rsa),
+          new Uint8Array(signature),
+        ),
+      ).toBe(true);
+      expect(crypto.verify(null, body, mlDsa, signatureV2)).toBe(true);
     },
   );
 

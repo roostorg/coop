@@ -83,7 +83,6 @@ export class PostgresSigningKeyPairStorage implements SigningKeyPairStorage {
         key_data: sql<string>`key_data || ${jsonStringify(replacement)}::jsonb`,
       })
       .where('org_id', '=', keyId.orgId)
-      .where(sql<boolean>`key_data ->> 'mlDsaPrivateKey' IS NOT NULL`)
       .returning('org_id')
       .executeTakeFirstOrThrow();
   }
