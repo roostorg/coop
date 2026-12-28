@@ -98,5 +98,5 @@ process.on('unhandledRejection', (reason) => {
   });
 });
 
-process.once('SIGTERM', onFinish);
-process.once('SIGINT', onFinish);
+process.once('SIGTERM', () => onFinish());
+process.once('SIGINT', () => onFinish());
