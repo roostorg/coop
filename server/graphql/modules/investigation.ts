@@ -45,17 +45,37 @@ const typeDefs = /* GraphQL */ `
   type Query {
     itemSubmissions(
       itemIdentifiers: [ItemIdentifierInput!]!
-    ): [ItemSubmissions!]! @requiresPermissions(anyOf: [])
+    ): [ItemSubmissions!]! @requiresPermissions(anyOf: [VIEW_INVESTIGATION])
+
+    # Rule samples link to author investigations. Review jobs, including closed
+    # job previews, link to item and IP investigations and load the same history.
     latestItemSubmissions(itemIdentifiers: [ItemIdentifierInput!]!): [Item!]!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(
+        anyOf: [
+          VIEW_INVESTIGATION
+          VIEW_RULES_DASHBOARD
+          VIEW_MRT
+          EDIT_MRT_QUEUES
+          VIEW_MRT_DATA
+        ]
+      )
     latestItemsCreatedBy(
       itemIdentifier: ItemIdentifierInput!
       oldestReturnedSubmissionDate: DateTime
       earliestReturnedSubmissionDate: DateTime
-    ): [ItemSubmissions!]! @requiresPermissions(anyOf: [])
+    ): [ItemSubmissions!]!
+      @requiresPermissions(
+        anyOf: [
+          VIEW_INVESTIGATION
+          VIEW_RULES_DASHBOARD
+          VIEW_MRT
+          EDIT_MRT_QUEUES
+          VIEW_MRT_DATA
+        ]
+      )
     latestItemsCreatedByWithThread(
       itemIdentifier: ItemIdentifierInput!
-    ): [ThreadWithMessages!]! @requiresPermissions(anyOf: [])
+    ): [ThreadWithMessages!]! @requiresPermissions(anyOf: [VIEW_INVESTIGATION])
 
     # Reverse lookup of every item associated with a given IP address. Powers
     # the "other items from this IP" investigation view.
@@ -64,10 +84,19 @@ const typeDefs = /* GraphQL */ `
       limit: Int
       oldestReturnedSubmissionDate: DateTime
       earliestReturnedSubmissionDate: DateTime
-    ): [ItemSubmissions!]! @requiresPermissions(anyOf: [])
+    ): [ItemSubmissions!]!
+      @requiresPermissions(
+        anyOf: [
+          VIEW_INVESTIGATION
+          VIEW_RULES_DASHBOARD
+          VIEW_MRT
+          EDIT_MRT_QUEUES
+          VIEW_MRT_DATA
+        ]
+      )
 
     userHistory(itemIdentifier: ItemIdentifierInput!): UserHistoryResponse!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(anyOf: [VIEW_INVESTIGATION])
 
     # This query enables the caller to get all item submissions for a given
     # item ID, while remaining agnostic to the item type. As such, we query
@@ -76,22 +105,58 @@ const typeDefs = /* GraphQL */ `
       itemId: ID!
       typeId: ID
       returnFirstResultOnly: Boolean
-    ): [ItemSubmissions!]! @requiresPermissions(anyOf: [])
+    ): [ItemSubmissions!]!
+      @requiresPermissions(
+        anyOf: [
+          VIEW_INVESTIGATION
+          VIEW_RULES_DASHBOARD
+          VIEW_MRT
+          EDIT_MRT_QUEUES
+          VIEW_MRT_DATA
+        ]
+      )
 
     itemWithHistory(
       itemIdentifier: ItemIdentifierInput!
       submissionTime: DateTime
-    ): ItemHistoryResponse! @requiresPermissions(anyOf: [])
+    ): ItemHistoryResponse!
+      @requiresPermissions(
+        anyOf: [
+          VIEW_INVESTIGATION
+          VIEW_RULES_DASHBOARD
+          VIEW_MRT
+          EDIT_MRT_QUEUES
+          VIEW_MRT_DATA
+        ]
+      )
 
     threadHistory(
       threadIdentifier: ItemIdentifierInput!
       endDate: DateTime
-    ): [ItemSubmissions!]! @requiresPermissions(anyOf: [])
+    ): [ItemSubmissions!]!
+      @requiresPermissions(
+        anyOf: [
+          VIEW_INVESTIGATION
+          VIEW_RULES_DASHBOARD
+          VIEW_MRT
+          EDIT_MRT_QUEUES
+          VIEW_MRT_DATA
+        ]
+      )
 
     itemActionHistory(
       itemIdentifier: ItemIdentifierInput!
       submissionTime: DateTime
-    ): [ItemAction!]! @requiresPermissions(anyOf: [])
+    ): [ItemAction!]!
+      @requiresPermissions(
+        anyOf: [
+          VIEW_INVESTIGATION
+          VIEW_RULES_DASHBOARD
+          VIEW_MRT
+          EDIT_MRT_QUEUES
+          VIEW_MRT_DATA
+        ]
+      )
   }
 
   type ItemHistoryResult {

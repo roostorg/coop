@@ -4,6 +4,7 @@ import _ from 'lodash';
 import { itemSubmissionWithTypeIdentifierToItemSubmission } from '../../services/itemProcessingService/index.js';
 import { actionableRelatedActions } from '../../services/manualReviewToolService/index.js';
 import { NCMECIncidentType as NCMECIncidentTypeValues } from '../../services/ncmecService/index.js';
+import { UserPermission } from '../../services/userManagementService/index.js';
 import {
   asyncIterableToArray,
   filterNullOrUndefined,
@@ -1067,14 +1068,30 @@ const typeDefs = /* GraphQL */ `
       @requiresPermissions(anyOf: [VIEW_MRT, EDIT_MRT_QUEUES, VIEW_MRT_DATA])
     # Item history is also reachable from Investigation and rule samples.
     getRecentDecisions(input: RecentDecisionsInput!): [ManualReviewDecision!]!
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(
+        anyOf: [
+          VIEW_INVESTIGATION
+          VIEW_RULES_DASHBOARD
+          VIEW_MRT
+          EDIT_MRT_QUEUES
+          VIEW_MRT_DATA
+        ]
+      )
     getSkipsForRecentDecisions(input: RecentDecisionsInput!): [SkippedJob!]!
       @requiresPermissions(anyOf: [VIEW_MRT_DATA])
     getDecidedJob(id: ID!): ManualReviewJob
       @requiresPermissions(anyOf: [VIEW_MRT_DATA])
     # This has to be a string because job IDs don't conform to the ID type
     getDecidedJobFromJobId(id: String!): ManualReviewJobWithDecisions
-      @requiresPermissions(anyOf: [])
+      @requiresPermissions(
+        anyOf: [
+          VIEW_INVESTIGATION
+          VIEW_RULES_DASHBOARD
+          VIEW_MRT
+          EDIT_MRT_QUEUES
+          VIEW_MRT_DATA
+        ]
+      )
     getCommentsForJob(jobId: ID!): [ManualReviewJobComment!]!
       @requiresPermissions(anyOf: [VIEW_MRT, EDIT_MRT_QUEUES])
     # Investigation gets an empty list when the user has no reviewable queues.
@@ -2294,10 +2311,17 @@ const Query: GQLQueryResolvers = {
   },
   async getDecidedJob(_: unknown, { id }, context) {
     const user = requireAuthenticatedUser(context);
-    return context.services.ManualReviewToolService.getDecidedJob({
+    const job = await context.services.ManualReviewToolService.getDecidedJob({
       orgId: user.orgId,
       id,
     });
+    if (
+      job?.payload.kind === 'NCMEC' &&
+      !user.getPermissions().includes(UserPermission.VIEW_CHILD_SAFETY_DATA)
+    ) {
+      return null;
+    }
+    return job;
   },
   async getDecidedJobFromJobId(_: unknown, { id }, context) {
     const user = requireAuthenticatedUser(context);
