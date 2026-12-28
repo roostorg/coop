@@ -2270,8 +2270,8 @@ const Query: GQLQueryResolvers = {
     const user = requireAuthenticatedUser(context);
     const permissions = user.getPermissions();
     const { filter, page } = input;
-    // ItemActionHistory only needs ignores for one exact item ID, not the
-    // organization-wide decision feed. Decision inputs can have multiple keys.
+    // Without VIEW_MRT_DATA, callers may only look up Ignore decisions for one
+    // exact item ID. A single decision filter can specify multiple decision types.
     const isItemIgnoreLookup =
       filter.userSearchString != null &&
       filter.decisions?.length === 1 &&
