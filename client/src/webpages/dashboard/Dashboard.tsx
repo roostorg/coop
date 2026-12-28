@@ -766,7 +766,7 @@ export default function Dashboard() {
   );
 }
 
-function DashboardRoot() {
+export function DashboardRoot() {
   const { loading, error, data } = useGQLDashboardOrgQuery();
 
   if (error) {
@@ -776,14 +776,31 @@ function DashboardRoot() {
     return <FullScreenLoading />;
   }
 
-  // If the user doesn't have the permission to view MRT data, they're a
-  // moderator, so they should be redirected to the Queues page.
+  return <Navigate replace to={landingPath(data?.me?.permissions)} />;
+}
+
+/**
+ * Where /dashboard sends the user: Overview for roles that see review data,
+ * the review Queues for roles that can see queues without it, Proactive Rules
+ * for rule roles without review access, and otherwise the Account page, which
+ * every role can open.
+ */
+function landingPath(permissions: readonly GQLUserPermission[] | undefined) {
   if (
-    data?.me?.permissions &&
-    !data.me.permissions.includes(GQLUserPermission.ViewMrtData)
+    permissions == null ||
+    permissions.includes(GQLUserPermission.ViewMrtData)
   ) {
-    return <Navigate replace to="manual_review/queues" />;
-  } else {
-    return <Navigate replace to="overview" />;
+    return 'overview';
   }
+  // The server shows every queue to EDIT_MRT_QUEUES even without VIEW_MRT.
+  if (
+    permissions.includes(GQLUserPermission.ViewMrt) ||
+    permissions.includes(GQLUserPermission.EditMrtQueues)
+  ) {
+    return 'manual_review/queues';
+  }
+  if (permissions.includes(GQLUserPermission.ViewRulesDashboard)) {
+    return 'rules/proactive';
+  }
+  return 'account';
 }
