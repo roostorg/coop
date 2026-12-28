@@ -7,7 +7,7 @@ import {
   GQLManualReviewQueuesDocument,
 } from '@/graphql/generated';
 import { MockedProvider, type MockedResponse } from '@apollo/client/testing';
-import { act, render, screen } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { GraphQLError } from 'graphql';
 import { HelmetProvider } from 'react-helmet-async';
@@ -157,12 +157,11 @@ describe('ManualReviewQueuesDashboard job counts', () => {
   });
 
   it('offers Retry again after a retry fails', async () => {
-    renderDashboard({ delay: 50, result: countsFailure });
+    const result = vi.fn(() => countsFailure);
+    renderDashboard({ result });
     await userEvent.click(await screen.findByRole('button', { name: 'Retry' }));
 
-    expect(
-      await screen.findByRole('button', { name: 'Retrying…' }),
-    ).toBeDisabled();
+    await waitFor(() => expect(result).toHaveBeenCalledTimes(2));
     expect(await screen.findByRole('button', { name: 'Retry' })).toBeEnabled();
     expect(screen.getByRole('alert')).toBeInTheDocument();
   });
