@@ -432,15 +432,56 @@ testWithOrg(
 );
 
 describe('configuration secrets through the GraphQL API', () => {
+  testWithOrg(
+    'protects action callback URLs on both action queries',
+    async (fx) => {
+      const { setPermissions } = await loginWithPermissions(fx, fx.org.id, [
+        UserPermission.MUTATE_NON_LIVE_RULES,
+      ]);
+      const read = () =>
+        fx.request.post('/api/v1/graphql').send({
+          query: `query ($id: ID!) {
+            action(id: $id) { ... on CustomAction { callbackUrl } }
+            myOrg { actions { ... on CustomAction { callbackUrl } } }
+          }`,
+          variables: { id: fx.actionId },
+        });
+      const denied = await read();
+      for (const path of [
+        ['action', 'callbackUrl'],
+        ['myOrg', 'actions', expect.any(Number), 'callbackUrl'],
+      ]) {
+        expect(denied.body.errors).toContainEqual(
+          expect.objectContaining({
+            path,
+            extensions: expect.objectContaining({ code: 'FORBIDDEN' }),
+          }),
+        );
+      }
+
+      for (const permission of [
+        UserPermission.MUTATE_LIVE_RULES,
+        UserPermission.MANAGE_ORG,
+      ]) {
+        await setPermissions([permission]);
+        const allowed = await read();
+        expect(allowed.body.errors).toBeUndefined();
+        const action = { callbackUrl: 'https://hooks.example.test/action' };
+        expect(allowed.body.data.action).toEqual(action);
+        expect(allowed.body.data.myOrg.actions).toContainEqual(action);
+      }
+    },
+  );
+
   const secrets = `query ($id: ID!) {
     action(id: $id) {
       ... on CustomAction { callbackUrlHeaders callbackUrlBody }
     }
-    appealSettings { appealsCallbackHeaders appealsCallbackBody }
+    appealSettings { appealsCallbackUrl appealsCallbackHeaders appealsCallbackBody }
   }`;
 
   testWithOrg(
-    'returns webhook headers and bodies only with MANAGE_ORG',
+    'returns appeal callbacks and action headers and bodies only with MANAGE_ORG',
     async (fx) => {
       await fx.deps.OrgSettingsService.updateAppealSettings({
         orgId: fx.org.id,
@@ -461,6 +502,7 @@ describe('configuration secrets through the GraphQL API', () => {
       expect(hidden.body.data).toEqual({
         action: { callbackUrlHeaders: null, callbackUrlBody: null },
         appealSettings: {
+          appealsCallbackUrl: null,
           appealsCallbackHeaders: null,
           appealsCallbackBody: null,
         },
@@ -476,6 +518,7 @@ describe('configuration secrets through the GraphQL API', () => {
           callbackUrlBody: { token: 'test-secret' },
         },
         appealSettings: {
+          appealsCallbackUrl: 'https://hooks.example.test/appeal',
           appealsCallbackHeaders: { Authorization: 'Bearer appeal-secret' },
           appealsCallbackBody: { token: 'appeal-secret' },
         },
