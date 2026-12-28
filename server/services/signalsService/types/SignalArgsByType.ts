@@ -19,6 +19,7 @@ export type SignalArgsByType = Satisfies<
     [SignalType.IMAGE_SIMILARITY_DOES_NOT_MATCH]: undefined;
     [SignalType.IMAGE_SIMILARITY_MATCH]: undefined;
     [SignalType.IMAGE_CLIP_MATCH]: undefined;
+    [SignalType.VIDEO_CLIP_MATCH]: undefined;
     [SignalType.GEO_CONTAINED_WITHIN]: undefined;
     [SignalType.USER_SCORE]: undefined;
     [SignalType.USER_STRIKE_VALUE]: undefined;
@@ -61,6 +62,7 @@ export type RuntimeSignalArgsByType = Satisfies<
     [SignalType.IMAGE_SIMILARITY_DOES_NOT_MATCH]: undefined;
     [SignalType.IMAGE_SIMILARITY_MATCH]: undefined;
     [SignalType.IMAGE_CLIP_MATCH]: undefined;
+    [SignalType.VIDEO_CLIP_MATCH]: undefined;
     [SignalType.GEO_CONTAINED_WITHIN]: undefined;
     [SignalType.USER_SCORE]: undefined;
     [SignalType.USER_STRIKE_VALUE]: undefined;

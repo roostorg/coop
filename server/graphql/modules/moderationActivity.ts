@@ -4,7 +4,6 @@ import {
   type ManualReviewToolService,
 } from '../../services/manualReviewToolService/index.js';
 import { type ActivityFeedFilterInput } from '../../services/moderationActivityFeed/index.js';
-import { UserPermission } from '../../services/userManagementService/index.js';
 import { filterNullOrUndefined } from '../../utils/collections.js';
 import {
   type GQLManualActionRowResolvers,
@@ -13,7 +12,7 @@ import {
   type GQLRecentManualReviewDecisionType,
   type GQLReviewJobDecisionRowResolvers,
 } from '../generated.js';
-import { forbiddenError, unauthenticatedError } from '../utils/errors.js';
+import { requireAuthenticatedUser } from '../utils/authorization.js';
 
 const MAX_PAGE_SIZE = 100;
 const DEFAULT_ITEM_PAGE_SIZE = 100;
@@ -110,9 +109,10 @@ const typeDefs = /* GraphQL */ `
   type Query {
     recentModerationActivity(
       input: RecentModerationActivityInput!
-    ): ModerationActivityPage!
+    ): ModerationActivityPage! @requiresPermissions(anyOf: [VIEW_MRT_DATA])
 
     manualActionItems(input: ManualActionItemsInput!): ManualActionItemsPage!
+      @requiresPermissions(anyOf: [VIEW_INVESTIGATION])
   }
 `;
 
@@ -176,16 +176,7 @@ function toActivityFeedDecisionFilter(
 
 const Query: GQLQueryResolvers = {
   async recentModerationActivity(_, { input }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-    if (!user.getPermissions().includes(UserPermission.VIEW_MRT_DATA)) {
-      throw forbiddenError(
-        'VIEW_MRT_DATA permission required to view moderation activity.',
-      );
-    }
-
+    const user = requireAuthenticatedUser(context);
     return context.services.ModerationActivityFeed.getPage({
       userPermissions: user.getPermissions(),
       orgId: user.orgId,
@@ -208,18 +199,9 @@ const Query: GQLQueryResolvers = {
   },
 
   async manualActionItems(_, { input }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
+    const user = requireAuthenticatedUser(context);
     // Manual actions are only ever taken from Investigation or Bulk Actioning,
     // so viewing them requires the permission that gates Investigation itself.
-    if (!user.getPermissions().includes(UserPermission.VIEW_INVESTIGATION)) {
-      throw forbiddenError(
-        'VIEW_INVESTIGATION permission required to view manual action items.',
-      );
-    }
-
     return context.services.ModerationActivityFeed.getManualActionItems({
       orgId: user.orgId,
       correlationId: input.correlationId,

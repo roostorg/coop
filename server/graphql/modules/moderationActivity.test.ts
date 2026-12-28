@@ -1,7 +1,10 @@
 import { vi } from 'vitest';
 
 import { UserPermission } from '../../services/userManagementService/index.js';
+import { authorizedRootResolvers } from '../../test/authorizedRootResolvers.js';
 import { resolvers } from './moderationActivity.js';
+
+const Query = authorizedRootResolvers(resolvers).Query;
 
 const runRecentModerationActivity = (
   permissions: UserPermission[],
@@ -15,7 +18,7 @@ const runRecentModerationActivity = (
     getUser: () => ({ orgId: 'org-1', getPermissions: () => permissions }),
     services: { ModerationActivityFeed: { getPage } },
   };
-  const resolve = resolvers.Query.recentModerationActivity as (
+  const resolve = Query.recentModerationActivity as (
     ...args: unknown[]
   ) => Promise<unknown>;
   return { getPage, result: resolve({}, { input: { limit } }, context, {}) };

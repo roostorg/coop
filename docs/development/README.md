@@ -143,7 +143,7 @@ docs: explain local development setup
 feat(api)!: require a queue identifier
 ```
 
-For breaking changes, put `!` immediately before the colon and explain the impact and migration steps in the PR description. Preserve that explanation in the squash commit body, preferably with a `BREAKING CHANGE: <explanation>` footer.
+For breaking changes, put `!` immediately before the colon and explain the impact and migration steps in the PR description. CI compares GraphQL schemas and fails unmarked breaking changes. Preserve the explanation in the squash commit body, preferably with a `BREAKING CHANGE: <explanation>` footer.
 
 ### Blocking a merge
 

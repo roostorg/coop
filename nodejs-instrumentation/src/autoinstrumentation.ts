@@ -166,16 +166,6 @@ const sdk = new NodeSDK({
           return request.url === '/api/v1/ready';
         },
       },
-      '@opentelemetry/instrumentation-express': {
-        requestHook(span, requestInfo) {
-          if (process.env.LOG_REQUEST_BODY === 'true')
-            span.setAttribute(
-              'http.request.body',
-              // eslint-disable-next-line no-restricted-syntax
-              JSON.stringify(requestInfo.request.body),
-            );
-        },
-      },
 
       // TODO: eventually use the host being looked up as the `resource.name`
       // Blocked on https://github.com/open-telemetry/opentelemetry-js-contrib/pull/1178

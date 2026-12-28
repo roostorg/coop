@@ -34,19 +34,21 @@ import { gqlErrorResult, gqlSuccessResult } from '../utils/gqlResult.js';
 
 const typeDefs = /* GraphQL */ `
   type Query {
-    rule(id: ID!): Rule
+    rule(id: ID!): Rule @requiresPermissions(anyOf: [])
   }
 
   type Mutation {
     createContentRule(
       input: CreateContentRuleInput!
-    ): CreateContentRuleResponse!
+    ): CreateContentRuleResponse! @requiresPermissions(anyOf: [])
     updateContentRule(
       input: UpdateContentRuleInput!
-    ): UpdateContentRuleResponse!
+    ): UpdateContentRuleResponse! @requiresPermissions(anyOf: [])
     createUserRule(input: CreateUserRuleInput!): CreateUserRuleResponse!
+      @requiresPermissions(anyOf: [])
     updateUserRule(input: UpdateUserRuleInput!): UpdateUserRuleResponse!
-    deleteRule(id: ID!): Boolean
+      @requiresPermissions(anyOf: [])
+    deleteRule(id: ID!): Boolean @requiresPermissions(anyOf: [])
   }
 
   type RuleActionParameterValues {
