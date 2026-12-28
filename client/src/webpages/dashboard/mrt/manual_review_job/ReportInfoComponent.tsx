@@ -68,6 +68,11 @@ export default function ReportInfoComponent(props: {
   const canInvalidateReports =
     !isAppeal &&
     userHasPermissions(viewerPermissions, [GQLUserPermission.EditMrtQueues]);
+  const canComment = viewerPermissions?.some(
+    (permission) =>
+      permission === GQLUserPermission.ViewMrt ||
+      permission === GQLUserPermission.EditMrtQueues,
+  );
   const reportedItem = payload.item;
   const reportedForReasons =
     payload.__typename === 'UserManualReviewJobPayload' ||
@@ -305,8 +310,12 @@ export default function ReportInfoComponent(props: {
               ) : null}
             </tbody>
           </table>
-          <div className="w-full h-px my-2 bg-slate-200" />
-          <ManualReviewJobCommentSection jobId={jobId} userId={userId} />
+          {canComment && (
+            <>
+              <div className="w-full h-px my-2 bg-slate-200" />
+              <ManualReviewJobCommentSection jobId={jobId} userId={userId} />
+            </>
+          )}
         </div>
       </>
     )

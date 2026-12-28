@@ -125,6 +125,31 @@ const updateAction = (input: Record<string, unknown>) => (fx: Fixture) => ({
 
 const cases: Case[] = [
   {
+    name: 'createManualReviewQueue',
+    permission: UserPermission.EDIT_MRT_QUEUES,
+    request: () => ({
+      query: `mutation ($input: CreateManualReviewQueueInput!) {
+        createManualReviewQueue(input: $input) { __typename }
+      }`,
+      variables: {
+        input: {
+          name: `queue-${uid()}`,
+          userIds: [],
+          roleIds: [],
+          hiddenActionIds: [],
+          isAppealsQueue: false,
+          autoCloseJobs: false,
+        },
+      },
+    }),
+    state: async ({ deps, org }) =>
+      deps.KyselyPg.selectFrom('manual_review_tool.manual_review_queues')
+        .select('id')
+        .where('org_id', '=', org.id)
+        .orderBy('id')
+        .execute(),
+  },
+  {
     name: 'createAction',
     permission: UserPermission.MUTATE_LIVE_RULES,
     request: ({ itemTypeId }) => ({

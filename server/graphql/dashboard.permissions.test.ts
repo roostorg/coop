@@ -20,9 +20,15 @@ async function execute(field: string, permissions: string[]) {
       getResolvedJobCounts: [],
       getSkippedJobCounts: [],
       getSkipsForRecentDecisions: [],
-      getDecidedJob: {},
+      getDecidedJob: { comments: [] },
+      getCommentsForJob: [],
+      getResolvedJobsForUser: 1,
+      getSkippedJobsForUser: 2,
+      getTotalPendingJobsCount: 3,
       getTimeToAction: [],
       getHandleTime: [],
+      manualReviewQueue: { id: 'queue' },
+      myOrg: { routingRules: [], appealsRoutingRules: [] },
       actionStatistics: [],
       topPolicyViolations: [],
       getUserStrikeCountDistribution: [],
@@ -82,6 +88,46 @@ it.each([
   `getHandleTime(input: { groupBy: [], filterBy: { ${reviewFilters} } }) { handleTimeSeconds }`,
 ])('requires VIEW_MRT_DATA for %s', async (field) =>
   expectAccessWithAnyOf(field, 'VIEW_MRT_DATA'),
+);
+
+it.each([
+  'manualReviewQueue(id: "queue") { id }',
+  'getCommentsForJob(jobId: "job") { id }',
+  'getResolvedJobsForUser(timeZone: "UTC")',
+  'getSkippedJobsForUser(timeZone: "UTC")',
+])('allows reviewers and queue editors to query %s', async (field) =>
+  expectAccessWithAnyOf(field, 'VIEW_MRT', 'EDIT_MRT_QUEUES'),
+);
+
+it('requires reviewer access to read comments through a decision preview', async () => {
+  const field = 'getDecidedJob(id: "decision") { comments { id } }';
+  const denied = await execute(field, ['VIEW_MRT_DATA']);
+  expect(denied.errors?.[0]).toMatchObject({
+    path: ['getDecidedJob', 'comments'],
+    extensions: { code: 'FORBIDDEN' },
+  });
+  const allowed = await execute(field, ['VIEW_MRT_DATA', 'VIEW_MRT']);
+  expect(allowed.errors).toBeUndefined();
+});
+
+it('allows reviewers, queue editors and Overview users to count pending jobs', async () => {
+  await expectAccessWithAnyOf(
+    'getTotalPendingJobsCount',
+    'VIEW_MRT',
+    'EDIT_MRT_QUEUES',
+    'VIEW_MRT_DATA',
+  );
+});
+
+it.each(['routingRules', 'appealsRoutingRules'])(
+  'allows queue editors and routing editors to read %s',
+  async (field) => {
+    await expectAccessWithAnyOf(
+      `myOrg { ${field} { id } }`,
+      'EDIT_MRT_QUEUES',
+      'MANAGE_ROUTING_RULES',
+    );
+  },
 );
 
 it.each([
