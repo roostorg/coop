@@ -2133,7 +2133,13 @@ export default class QueueOperations {
     queueId: string;
   }) {
     const queue = await this.bullQueues.get(opts);
-    return queue.getActiveCount();
+    const inReviewCount = await queue.getActiveCount();
+    // The queue's Worker runs the stalled-job checker, which returns jobs with
+    // expired locks to pending. Only queues with jobs in review need one.
+    if (inReviewCount > 0) {
+      await this.bullWorkers.get(opts);
+    }
+    return inReviewCount;
   }
 
   async getPendingJobCount(opts: { orgId: string; queueId: string }) {

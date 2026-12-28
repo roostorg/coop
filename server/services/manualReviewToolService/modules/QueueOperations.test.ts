@@ -388,6 +388,31 @@ describe('QueueOperations', () => {
     },
   );
 
+  testWithQueueAndActions()(
+    'counting jobs in review creates a missing Worker only when there are some',
+    async ({ org, queue, user, mrtService }) => {
+      const key = { orgId: org.id, queueId: queue.id };
+      const workers = mrtService['queueOps']['bullWorkers'];
+      await mrtService['queueOps']['addJob']({
+        ...key,
+        enqueueSourceInfo: { kind: 'REPORT' },
+        jobPayload: makeDummyMrtJobPayload(),
+      });
+
+      const initialSize = workers.size;
+      expect(await mrtService.getInReviewJobCountForExistingQueue(key)).toBe(0);
+      expect(workers.size).toBe(initialSize);
+
+      await mrtService.dequeueNextJob({ ...key, userId: user.id });
+      // A restarted server has jobs in review in Redis but no Worker.
+      await workers.remove(key);
+      expect(workers.size).toBe(initialSize);
+
+      expect(await mrtService.getInReviewJobCountForExistingQueue(key)).toBe(1);
+      expect(workers.size).toBe(initialSize + 1);
+    },
+  );
+
   // Regression: this used to read the queue with getJobs([state], 0, 0),
   // which defaults to descending order and returns the *newest* job — the
   // dashboard's "Oldest Task Age" column showed the newest task's age.
