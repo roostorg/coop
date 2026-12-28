@@ -1,0 +1,19 @@
+server/graphql/modules/hashBanks/schema.ts
+  s_c57a93ac393e96::t_3cccc8ae6a8e2a 103
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b7a4f489894f715e4169bfe0df35b0972329f616",
+  "prompts": {},
+  "sessions": {
+    "s_c57a93ac393e96": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "7970eb8b-97e8-48d7-b0f2-b9f5a6a6e01d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Juan Mrad <juansmrad@gmail.com>"
+    }
+  }
+}
