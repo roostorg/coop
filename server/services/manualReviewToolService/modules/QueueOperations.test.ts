@@ -740,7 +740,7 @@ describe('QueueOperations', () => {
   );
 
   testWithTwoOrgs()(
-    'updateManualReviewQueue with removeAccess rejects users, roles, and queues from a different org',
+    'updateManualReviewQueue with addAccess or removeAccess rejects users, roles, and queues from a different org',
     async ({ attacker, victim, mrtService, deps }) => {
       const victimRoleId = await getRoleId(
         deps.KyselyPg,
@@ -755,16 +755,13 @@ describe('QueueOperations', () => {
       const noChange = {
         orgId: attacker.org.id,
         queueId: attacker.queue.id,
-        userIds: [],
-        roleIds: [],
-        removeAccess: { userIds: [], roleIds: [] },
         actionIdsToHide: [],
         actionIdsToUnhide: [],
       };
 
       for (const change of [
-        { userIds: [victim.user.id] },
-        { roleIds: [victimRoleId] },
+        { addAccess: { userIds: [victim.user.id], roleIds: [] } },
+        { addAccess: { userIds: [], roleIds: [victimRoleId] } },
         { removeAccess: { userIds: [victim.user.id], roleIds: [] } },
         { removeAccess: { userIds: [], roleIds: [victimRoleId] } },
         { queueId: victim.queue.id },
@@ -934,8 +931,6 @@ describe('QueueOperations', () => {
       const settings = {
         ...key,
         description: 'Updated',
-        userIds: [],
-        roleIds: [],
         actionIdsToHide: [],
         actionIdsToUnhide: [],
       };
@@ -955,6 +950,7 @@ describe('QueueOperations', () => {
           .sort();
       await mrtService.updateManualReviewQueue({
         ...settings,
+        addAccess: { userIds: [], roleIds: [] },
         removeAccess: { userIds: [], roleIds: [] },
       });
       expect(await users()).toEqual([creator.id, moderator.id].sort());
@@ -969,8 +965,7 @@ describe('QueueOperations', () => {
       expect(await mrtService.getAssignedRoleIdsForQueue(key)).toEqual([]);
       await mrtService.updateManualReviewQueue({
         ...settings,
-        roleIds: [roleId],
-        removeAccess: { userIds: [], roleIds: [] },
+        addAccess: { userIds: [], roleIds: [roleId] },
       });
       expect(await users()).toEqual([creator.id]);
       expect(await mrtService.getAssignedRoleIdsForQueue(key)).toEqual([
@@ -978,19 +973,22 @@ describe('QueueOperations', () => {
       ]);
       await mrtService.updateManualReviewQueue({
         ...settings,
-        userIds: [moderator.id],
-        removeAccess: { userIds: [], roleIds: [] },
+        addAccess: { userIds: [moderator.id], roleIds: [] },
       });
       expect(await users()).toEqual([creator.id, moderator.id].sort());
       expect(await mrtService.getAssignedRoleIdsForQueue(key)).toEqual([
         roleId,
       ]);
+      // The replacement fields each leave the other kind of access alone.
       await mrtService.updateManualReviewQueue({
         ...settings,
-        userIds: [moderator.id],
-        roleIds: [roleId],
-        removeAccess: { userIds: [moderator.id], roleIds: [roleId] },
+        userIds: [creator.id],
       });
+      expect(await users()).toEqual([creator.id]);
+      expect(await mrtService.getAssignedRoleIdsForQueue(key)).toEqual([
+        roleId,
+      ]);
+      await mrtService.updateManualReviewQueue({ ...settings, roleIds: [] });
       expect(await users()).toEqual([creator.id]);
       expect(await mrtService.getAssignedRoleIdsForQueue(key)).toEqual([]);
     },

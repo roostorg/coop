@@ -101,30 +101,61 @@ describe('queue role assignment visibility', () => {
     },
   );
 
-  for (const { name, role, removeAccess, expected } of [
+  const NO_ACCESS = { userIds: [], roleIds: [] };
+  for (const { name, role, access, expected } of [
     {
-      name: 'removeAccess keeps existing grants and does not add the editor',
+      name: 'omitting every access field keeps existing grants and does not add the editor',
       role: UserRole.MODERATOR_MANAGER,
-      removeAccess: { userIds: [], roleIds: [] },
+      access: {},
       expected: 'unchanged',
     },
     {
-      name: 'omitting removeAccess replaces existing grants and adds the editor',
+      name: 'empty addAccess and removeAccess keep existing grants and do not add the editor',
       role: UserRole.MODERATOR_MANAGER,
-      removeAccess: undefined,
+      access: { addAccess: NO_ACCESS, removeAccess: NO_ACCESS },
+      expected: 'unchanged',
+    },
+    {
+      name: 'userIds and roleIds replace existing grants and add the editor',
+      role: UserRole.MODERATOR_MANAGER,
+      access: { userIds: [], roleIds: [] },
       expected: 'replaced',
     },
     {
-      name: 'a null removeAccess replaces existing grants and adds the editor',
+      name: 'userIds cannot be combined with addAccess',
       role: UserRole.MODERATOR_MANAGER,
-      removeAccess: null,
-      expected: 'replaced',
+      access: { userIds: [], addAccess: NO_ACCESS },
+      expected: 'BAD_USER_INPUT',
+    },
+    {
+      name: 'roleIds cannot be combined with removeAccess',
+      role: UserRole.MODERATOR_MANAGER,
+      access: { roleIds: [], removeAccess: NO_ACCESS },
+      expected: 'BAD_USER_INPUT',
+    },
+    {
+      name: 'the same user cannot be added and removed',
+      role: UserRole.MODERATOR_MANAGER,
+      access: {
+        addAccess: { userIds: ['same'], roleIds: [] },
+        removeAccess: { userIds: ['same'], roleIds: [] },
+      },
+      expected: 'BAD_USER_INPUT',
+    },
+    {
+      name: 'the same role cannot be added and removed',
+      role: UserRole.MODERATOR_MANAGER,
+      access: {
+        addAccess: { userIds: [], roleIds: ['same'] },
+        removeAccess: { userIds: [], roleIds: ['same'] },
+      },
+      expected: 'BAD_USER_INPUT',
     },
     {
       name: 'a user who cannot edit queues cannot change grants',
       role: UserRole.MODERATOR,
-      removeAccess: { userIds: [], roleIds: [] },
-      expected: 'denied',
+      access: { addAccess: NO_ACCESS, removeAccess: NO_ACCESS },
+      expected: 'FORBIDDEN',
     },
   ] as const) {
     testWithQueue(
@@ -153,17 +184,15 @@ describe('queue role assignment visibility', () => {
             input: {
               id: queue.id,
               description: 'Updated',
-              userIds: [],
-              roleIds: [],
-              removeAccess,
+              ...access,
               actionIdsToHide: [],
               actionIdsToUnhide: [],
               autoCloseJobs: false,
             },
           },
         });
-        if (expected === 'denied') {
-          expect(response.body.errors?.[0].extensions.code).toBe('FORBIDDEN');
+        if (expected === 'FORBIDDEN' || expected === 'BAD_USER_INPUT') {
+          expect(response.body.errors?.[0].extensions.code).toBe(expected);
         } else {
           expect(response.body.errors).toBeUndefined();
           expect(response.body.data.updateManualReviewQueue.__typename).toBe(

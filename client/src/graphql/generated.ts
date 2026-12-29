@@ -4045,8 +4045,8 @@ export type GQLQueryUserHistoryArgs = {
   itemIdentifier: GQLItemIdentifierInput;
 };
 
-/** Direct reviewer and role grants to remove from a queue. Grants not listed are kept. */
-export type GQLQueueAccessRemovalsInput = {
+/** Users and roles that have direct access to a queue. */
+export type GQLQueueAccessInput = {
   readonly roleIds: ReadonlyArray<Scalars['ID']['input']>;
   readonly userIds: ReadonlyArray<Scalars['ID']['input']>;
 };
@@ -5193,6 +5193,11 @@ export type GQLUpdateLocationBankInput = {
 export type GQLUpdateManualReviewQueueInput = {
   readonly actionIdsToHide: ReadonlyArray<Scalars['ID']['input']>;
   readonly actionIdsToUnhide: ReadonlyArray<Scalars['ID']['input']>;
+  /**
+   * Access to grant. Existing access is kept. Cannot be combined with userIds
+   * or roleIds.
+   */
+  readonly addAccess?: InputMaybe<GQLQueueAccessInput>;
   readonly autoCloseJobs: Scalars['Boolean']['input'];
   readonly clearReportsDisposition?: InputMaybe<GQLMrtClearReportsDisposition>;
   readonly clearReportsScope?: InputMaybe<GQLMrtClearReportsScope>;
@@ -5204,23 +5209,22 @@ export type GQLUpdateManualReviewQueueInput = {
   readonly jobSortType?: InputMaybe<GQLJobSortType>;
   readonly name?: InputMaybe<Scalars['String']['input']>;
   /**
-   * Grants to remove. When provided (even with empty lists), userIds and roleIds
-   * are added to the queue's existing grants, and an ID that is both added and
-   * removed ends up removed. When omitted or null, userIds and roleIds replace
-   * all of the queue's existing grants.
+   * Access to remove. Access that isn't listed is kept. An ID cannot be in both
+   * addAccess and removeAccess. Cannot be combined with userIds or roleIds.
    */
-  readonly removeAccess?: InputMaybe<GQLQueueAccessRemovalsInput>;
+  readonly removeAccess?: InputMaybe<GQLQueueAccessInput>;
   /**
-   * Roles to grant access. Added to the existing role grants when removeAccess
-   * is provided; otherwise replaces them.
+   * Replaces all roles with access. When omitted, roles are only changed by
+   * addAccess and removeAccess.
+   * @deprecated Use `addAccess` and `removeAccess` instead.
    */
-  readonly roleIds: ReadonlyArray<Scalars['ID']['input']>;
+  readonly roleIds?: InputMaybe<ReadonlyArray<Scalars['ID']['input']>>;
   /**
-   * Users to grant direct access. Added to the existing direct grants when
-   * removeAccess is provided; otherwise replaces them, and the caller is also
-   * granted access.
+   * Replaces all users with direct access, and also grants the caller access.
+   * When omitted, users are only changed by addAccess and removeAccess.
+   * @deprecated Use `addAccess` and `removeAccess` instead.
    */
-  readonly userIds: ReadonlyArray<Scalars['ID']['input']>;
+  readonly userIds?: InputMaybe<ReadonlyArray<Scalars['ID']['input']>>;
 };
 
 export type GQLUpdateManualReviewQueueQueueResponse =

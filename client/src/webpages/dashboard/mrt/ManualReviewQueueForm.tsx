@@ -292,8 +292,10 @@ export default function ManualReviewQueueForm() {
   const initialRoles = queue?.assignedRoleIds;
   const accessChanges = useMemo(
     () => ({
-      userIds: difference(moderatorsWithAccess, initialUsers),
-      roleIds: difference(rolesWithAccess, initialRoles ?? []),
+      addAccess: {
+        userIds: difference(moderatorsWithAccess, initialUsers),
+        roleIds: difference(rolesWithAccess, initialRoles ?? []),
+      },
       removeAccess: {
         userIds: difference(initialUsers, moderatorsWithAccess),
         roleIds: difference(initialRoles ?? [], rolesWithAccess),

@@ -416,13 +416,15 @@ export default class QueueOperations {
   }
 
   async updateManualReviewQueue(input: {
+    addAccess?: { userIds: readonly string[]; roleIds: readonly string[] };
     removeAccess?: { userIds: readonly string[]; roleIds: readonly string[] };
     orgId: string;
     queueId: string;
     name?: string;
     description?: string | null;
-    userIds: readonly string[];
-    roleIds: readonly string[];
+    // When provided, replaces the queue's full set of direct users or roles.
+    userIds?: readonly string[];
+    roleIds?: readonly string[];
     actionIdsToHide: readonly string[];
     actionIdsToUnhide: readonly string[];
     autoCloseJobs?: boolean;
@@ -439,6 +441,7 @@ export default class QueueOperations {
       description,
       userIds,
       roleIds,
+      addAccess,
       removeAccess,
       actionIdsToHide,
       actionIdsToUnhide,
@@ -449,18 +452,21 @@ export default class QueueOperations {
       clearReportsTriggerActionIds,
     } = input;
 
+    const userIdsToGrant = [...(userIds ?? []), ...(addAccess?.userIds ?? [])];
+    const roleIdsToGrant = [...(roleIds ?? []), ...(addAccess?.roleIds ?? [])];
+
     // Defense-in-depth org-scoping: the target queue and every user granted
     // access must belong to the caller's org. Reject before any write so a
     // cross-org queueId or userId can't mutate users_and_accessible_queues
     // rows belonging to another org.
     await assertUsersAndQueuesInOrg(this.pgQuery, {
       orgId,
-      userIds: [...userIds, ...(removeAccess?.userIds ?? [])],
+      userIds: [...userIdsToGrant, ...(removeAccess?.userIds ?? [])],
       queueIds: [queueId],
     });
     await assertRolesInOrg(this.pgQuery, {
       orgId,
-      roleIds: [...roleIds, ...(removeAccess?.roleIds ?? [])],
+      roleIds: [...roleIdsToGrant, ...(removeAccess?.roleIds ?? [])],
     });
 
     return this.transactionWithRetry(async (transaction) => {
@@ -482,40 +488,49 @@ export default class QueueOperations {
         .returning(PgQueueSelection)
         .executeTakeFirstOrThrow();
 
-      // A form may be stale or only show some reviewers. Delta clients
-      // change only explicit selections. Omitted removeAccess keeps the
-      // replacement contract for existing API clients.
-      if (userIds.length > 0) {
+      if (userIdsToGrant.length > 0) {
         await transaction
           .insertInto('manual_review_tool.users_and_accessible_queues')
-          .values(userIds.map((user_id) => ({ queue_id: queueId, user_id })))
+          .values(
+            userIdsToGrant.map((user_id) => ({ queue_id: queueId, user_id })),
+          )
           .onConflict((oc) => oc.doNothing())
           .execute();
       }
-      if (roleIds.length > 0) {
+      if (roleIdsToGrant.length > 0) {
         await transaction
           .insertInto('manual_review_tool.roles_and_accessible_queues')
-          .values(roleIds.map((role_id) => ({ queue_id: queueId, role_id })))
+          .values(
+            roleIdsToGrant.map((role_id) => ({ queue_id: queueId, role_id })),
+          )
           .onConflict((oc) => oc.doNothing())
           .execute();
       }
+
       const users = transaction
         .deleteFrom('manual_review_tool.users_and_accessible_queues')
         .where('queue_id', '=', queueId);
       const roles = transaction
         .deleteFrom('manual_review_tool.roles_and_accessible_queues')
         .where('queue_id', '=', queueId);
-      if (removeAccess) {
-        if (removeAccess.userIds.length)
-          await users.where('user_id', 'in', removeAccess.userIds).execute();
-        if (removeAccess.roleIds.length)
-          await roles.where('role_id', 'in', removeAccess.roleIds).execute();
-      } else {
+      if (removeAccess?.userIds.length) {
+        await users.where('user_id', 'in', removeAccess.userIds).execute();
+      }
+      if (removeAccess?.roleIds.length) {
+        await roles.where('role_id', 'in', removeAccess.roleIds).execute();
+      }
+      if (userIds) {
         await (
-          userIds.length ? users.where('user_id', 'not in', userIds) : users
+          userIdsToGrant.length
+            ? users.where('user_id', 'not in', userIdsToGrant)
+            : users
         ).execute();
+      }
+      if (roleIds) {
         await (
-          roleIds.length ? roles.where('role_id', 'not in', roleIds) : roles
+          roleIdsToGrant.length
+            ? roles.where('role_id', 'not in', roleIdsToGrant)
+            : roles
         ).execute();
       }
 

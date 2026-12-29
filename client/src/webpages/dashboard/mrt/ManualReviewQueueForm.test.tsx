@@ -66,8 +66,7 @@ it('prevents assigning roles with automatic queue access without disabling other
 });
 
 const NO_ACCESS_CHANGES = {
-  userIds: [],
-  roleIds: [],
+  addAccess: { userIds: [], roleIds: [] },
   removeAccess: { userIds: [], roleIds: [] },
 };
 
@@ -221,8 +220,7 @@ it('sends only the added role and reviewer when they are added', async () => {
   expect(onUpdate).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({
       ...NO_ACCESS_CHANGES,
-      userIds: ['u2'],
-      roleIds: ['r2'],
+      addAccess: { userIds: ['u2'], roleIds: ['r2'] },
     }),
   );
 });

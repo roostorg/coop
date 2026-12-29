@@ -33,6 +33,7 @@ import {
   type GQLQueryResolvers,
   type GQLThreadAppealManualReviewJobPayloadResolvers,
   type GQLThreadManualReviewJobPayloadResolvers,
+  type GQLUpdateManualReviewQueueInput,
   type GQLUserAppealManualReviewJobPayloadResolvers,
   type GQLUserManualReviewJobPayloadResolvers,
 } from '../generated.js';
@@ -490,34 +491,38 @@ const typeDefs = /* GraphQL */ `
     clearReportsTriggerActionIds: [ID!]
   }
 
-  "Direct reviewer and role grants to remove from a queue. Grants not listed are kept."
-  input QueueAccessRemovalsInput {
+  "Users and roles that have direct access to a queue."
+  input QueueAccessInput {
     userIds: [ID!]!
     roleIds: [ID!]!
   }
 
   input UpdateManualReviewQueueInput {
     """
-    Grants to remove. When provided (even with empty lists), userIds and roleIds
-    are added to the queue's existing grants, and an ID that is both added and
-    removed ends up removed. When omitted or null, userIds and roleIds replace
-    all of the queue's existing grants.
+    Access to grant. Existing access is kept. Cannot be combined with userIds
+    or roleIds.
     """
-    removeAccess: QueueAccessRemovalsInput
+    addAccess: QueueAccessInput
+    """
+    Access to remove. Access that isn't listed is kept. An ID cannot be in both
+    addAccess and removeAccess. Cannot be combined with userIds or roleIds.
+    """
+    removeAccess: QueueAccessInput
     id: ID!
     name: String
     description: String
     """
-    Users to grant direct access. Added to the existing direct grants when
-    removeAccess is provided; otherwise replaces them, and the caller is also
-    granted access.
+    Replaces all users with direct access, and also grants the caller access.
+    When omitted, users are only changed by addAccess and removeAccess.
     """
-    userIds: [ID!]!
+    userIds: [ID!]
+      @deprecated(reason: "Use \`addAccess\` and \`removeAccess\` instead.")
     """
-    Roles to grant access. Added to the existing role grants when removeAccess
-    is provided; otherwise replaces them.
+    Replaces all roles with access. When omitted, roles are only changed by
+    addAccess and removeAccess.
     """
-    roleIds: [ID!]!
+    roleIds: [ID!]
+      @deprecated(reason: "Use \`addAccess\` and \`removeAccess\` instead.")
     actionIdsToHide: [ID!]!
     actionIdsToUnhide: [ID!]!
     autoCloseJobs: Boolean!
@@ -2447,6 +2452,28 @@ const Query: GQLQueryResolvers = {
   },
 };
 
+function assertAccessChangesAreUnambiguous(
+  input: GQLUpdateManualReviewQueueInput,
+) {
+  const { addAccess, removeAccess, userIds, roleIds } = input;
+  if (
+    (addAccess != null || removeAccess != null) &&
+    (userIds != null || roleIds != null)
+  ) {
+    throw userInputError(
+      'userIds and roleIds cannot be combined with addAccess or removeAccess',
+    );
+  }
+  if (
+    addAccess?.userIds.some((id) => removeAccess?.userIds.includes(id)) ||
+    addAccess?.roleIds.some((id) => removeAccess?.roleIds.includes(id))
+  ) {
+    throw userInputError(
+      'The same ID cannot be in both addAccess and removeAccess',
+    );
+  }
+}
+
 const Mutation: GQLMutationResolvers = {
   async dequeueManualReviewJob(_, { queueId }, context) {
     const user = context.getUser();
@@ -2686,6 +2713,7 @@ const Mutation: GQLMutationResolvers = {
       id: queueId,
       name,
       description,
+      addAccess,
       removeAccess,
       userIds,
       roleIds,
@@ -2697,6 +2725,7 @@ const Mutation: GQLMutationResolvers = {
       clearReportsScope,
       clearReportsTriggerActionIds,
     } = params.input;
+    assertAccessChangesAreUnambiguous(params.input);
     try {
       const queue =
         await context.services.ManualReviewToolService.updateManualReviewQueue({
@@ -2704,10 +2733,11 @@ const Mutation: GQLMutationResolvers = {
           orgId: user.orgId,
           description,
           name: name ?? undefined,
+          addAccess: addAccess ?? undefined,
           removeAccess: removeAccess ?? undefined,
           // Replacement callers keep the editor's own direct grant.
-          userIds: removeAccess == null ? [...userIds, user.id] : userIds,
-          roleIds,
+          userIds: userIds == null ? undefined : [...userIds, user.id],
+          roleIds: roleIds ?? undefined,
           actionIdsToHide,
           actionIdsToUnhide,
           autoCloseJobs,
