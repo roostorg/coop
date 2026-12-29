@@ -443,13 +443,64 @@ describe('QueueOperations', () => {
       const restartedWorkers = restarted['bullWorkers'];
       expect(restartedWorkers.size).toBe(0);
 
-      expect(await restarted.getInReviewJobCountForExistingQueue(key)).toBe(1);
-      expect(restartedWorkers.size).toBe(1);
+      try {
+        expect(await restarted.getInReviewJobCountForExistingQueue(key)).toBe(
+          1,
+        );
+        expect(restartedWorkers.size).toBe(1);
 
-      // Counting again reuses the Worker.
-      expect(await restarted.getInReviewJobCountForExistingQueue(key)).toBe(1);
-      expect(restartedWorkers.size).toBe(1);
-      await restarted.close();
+        // Counting again reuses the Worker.
+        expect(await restarted.getInReviewJobCountForExistingQueue(key)).toBe(
+          1,
+        );
+        expect(restartedWorkers.size).toBe(1);
+      } finally {
+        await restarted.close();
+      }
+    },
+  );
+
+  testWithQueueAndActions()(
+    'a restarted process returns abandoned jobs to pending',
+    async ({ org, queue, user, mrtService }) => {
+      const key = { orgId: org.id, queueId: queue.id };
+      const previous = mrtService['queueOps'];
+      await previous['addJob']({
+        ...key,
+        enqueueSourceInfo: { kind: 'REPORT' },
+        jobPayload: makeDummyMrtJobPayload(),
+      });
+      await mrtService.dequeueNextJob({ ...key, userId: user.id });
+      await previous['bullWorkers'].remove(key);
+
+      // Expire the lock, and mark the job as already seen by one stalled check
+      // so the next check recovers it without waiting out the interval.
+      const bullQueue = await previous['bullQueues'].get(key);
+      const [job] = await bullQueue.getActive();
+      const redis = previous['redis'];
+      await redis.del(`${bullQueue.toKey(job.id!)}:lock`);
+      await redis.del(bullQueue.toKey('stalled-check'));
+      await redis.sadd(bullQueue.toKey('stalled'), job.id!);
+
+      // A fresh QueueOperations on the same database and Redis, as a restarted process has.
+      const restarted = new QueueOperations(
+        previous['pgQuery'],
+        previous['pgQueryReadReplica'],
+        previous['moderationConfigService'],
+        redis,
+        previous['tracer'],
+        previous['meter'],
+      );
+      try {
+        expect(await restarted.getInReviewJobCountForExistingQueue(key)).toBe(
+          1,
+        );
+        await vi.waitFor(async () => {
+          expect(await restarted.getPendingJobCount(key)).toBe(1);
+        });
+      } finally {
+        await restarted.close();
+      }
     },
   );
 
