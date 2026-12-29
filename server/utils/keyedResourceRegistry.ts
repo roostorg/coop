@@ -67,12 +67,15 @@ export default class KeyedResourceRegistry<
    */
   async remove(key: K): Promise<void> {
     const id = this.#keyToString(key);
-    const record = this.#entries.get(id);
-    if (record === undefined) {
+    await this.#removeIfCurrent(id, this.#entries.get(id)?.entry);
+  }
+
+  async #removeIfCurrent(id: string, entry: Promise<V> | undefined) {
+    if (entry === undefined || this.#entries.get(id)?.entry !== entry) {
       return;
     }
     this.#entries.delete(id);
-    const resource = await record.entry.catch(() => undefined);
+    const resource = await entry.catch(() => undefined);
     await resource?.close();
   }
 
@@ -104,9 +107,15 @@ export default class KeyedResourceRegistry<
     }
   }
 
-  /** Keys of live entries. Exposed for sweeping orphaned resources. */
-  keys(): K[] {
-    return Array.from(this.#entries.values(), (r) => r.key);
+  /**
+   * Captures the current entries for an asynchronous sweep. Removing a
+   * snapshot entry never closes a replacement created under the same key.
+   */
+  snapshot(): { key: K; remove: () => Promise<void> }[] {
+    return Array.from(this.#entries, ([id, { key, entry }]) => ({
+      key,
+      remove: async () => this.#removeIfCurrent(id, entry),
+    }));
   }
 
   /** Number of live entries. Exposed for tests and diagnostics. */

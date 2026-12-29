@@ -1592,6 +1592,8 @@ describe('pruneOrphanedBullResources (unit)', () => {
     await Promise.resolve();
 
     const midSweepHandles = await seedAllRegistries(registries, midSweepKey);
+    await bullQueues.remove(staleKey);
+    const replacement = await bullQueues.get(staleKey);
 
     resolveQuery?.([]);
     await sweepPromise;
@@ -1602,8 +1604,10 @@ describe('pruneOrphanedBullResources (unit)', () => {
     for (const handle of midSweepHandles) {
       expect(handle.close).not.toHaveBeenCalled();
     }
+    expect(replacement.close).not.toHaveBeenCalled();
+    expect(await bullQueues.get(staleKey)).toBe(replacement);
 
-    expect(bullQueues.size).toBe(1);
+    expect(bullQueues.size).toBe(2);
     expect(bullWorkers.size).toBe(1);
     expect(bullAppealQueues.size).toBe(1);
     expect(bullAppealWorkers.size).toBe(1);
@@ -1872,7 +1876,9 @@ describe('pruneOrphanedBullResources (unit)', () => {
 
     expect(primary.selectFrom).toHaveBeenCalledTimes(2);
     expect(bullWorkers.size).toBe(1);
-    expect(bullWorkers.keys()).toEqual([{ orgId: 'org-1', queueId: 'q-0' }]);
+    expect(await bullWorkers.get({ orgId: 'org-1', queueId: 'q-0' })).toBe(
+      handles[0],
+    );
     expect(handles[0].close).not.toHaveBeenCalled();
     for (const handle of handles.slice(1)) {
       expect(handle.close).toHaveBeenCalledTimes(1);

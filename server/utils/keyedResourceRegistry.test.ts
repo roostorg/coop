@@ -156,10 +156,10 @@ describe('KeyedResourceRegistry', () => {
     expect(create).toHaveBeenCalledTimes(2);
   });
 
-  describe('keys()', () => {
+  describe('snapshot()', () => {
     it('returns [] when empty', () => {
       const { registry } = makeRegistry();
-      expect(registry.keys()).toEqual([]);
+      expect(registry.snapshot()).toEqual([]);
     });
 
     it('returns original K objects for all registered entries', async () => {
@@ -170,7 +170,7 @@ describe('KeyedResourceRegistry', () => {
       await registry.get(k1);
       await registry.get(k2);
 
-      const keys = registry.keys();
+      const keys = registry.snapshot().map(({ key }) => key);
       expect(keys).toEqual([k1, k2]);
       expect(keys[0]).toBe(k1);
       expect(keys[1]).toBe(k2);
@@ -189,7 +189,7 @@ describe('KeyedResourceRegistry', () => {
       const key = { orgId: 'org-1', queueId: 'q-inflight' };
 
       const pending = registry.get(key);
-      expect(registry.keys()).toEqual([key]);
+      expect(registry.snapshot().map((entry) => entry.key)).toEqual([key]);
 
       resolveCreate?.(makeFakeResource());
       await pending;
@@ -204,7 +204,7 @@ describe('KeyedResourceRegistry', () => {
       await registry.get(k2);
       await registry.remove(k1);
 
-      expect(registry.keys()).toEqual([k2]);
+      expect(registry.snapshot().map(({ key }) => key)).toEqual([k2]);
     });
 
     it('returns [] after close()', async () => {
@@ -212,7 +212,7 @@ describe('KeyedResourceRegistry', () => {
       await registry.get({ orgId: 'org-1', queueId: 'q1' });
       await registry.close();
 
-      expect(registry.keys()).toEqual([]);
+      expect(registry.snapshot()).toEqual([]);
     });
   });
 });

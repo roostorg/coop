@@ -262,15 +262,24 @@ export default class QueueOperations {
       return;
     }
 
-    const snapshotById = new Map<string, QueueKey>();
+    const snapshotById = new Map<
+      string,
+      { key: QueueKey; removes: (() => Promise<void>)[] }
+    >();
     for (const registry of [
       this.bullQueues,
       this.bullWorkers,
       this.bullAppealQueues,
       this.bullAppealWorkers,
     ]) {
-      for (const key of registry.keys()) {
-        snapshotById.set(bullResourceKey(key), key);
+      for (const { key, remove } of registry.snapshot()) {
+        const id = bullResourceKey(key);
+        const snapshot = snapshotById.get(id);
+        if (snapshot) {
+          snapshot.removes.push(remove);
+        } else {
+          snapshotById.set(id, { key, removes: [remove] });
+        }
       }
     }
 
@@ -286,7 +295,9 @@ export default class QueueOperations {
         },
         async (span) => {
           const uniqueQueueIds = [
-            ...new Set([...snapshotById.values()].map((key) => key.queueId)),
+            ...new Set(
+              [...snapshotById.values()].map(({ key }) => key.queueId),
+            ),
           ];
 
           const liveKeyIds = new Set<string>();
@@ -320,24 +331,20 @@ export default class QueueOperations {
           await Promise.allSettled(
             [...snapshotById.entries()]
               .filter(([id]) => !liveKeyIds.has(id))
-              .map(async ([, key]) => {
-                // Settle all 4 closes independently so one rejection does not
-                // skip or fail-fast before the other 3 handles finish closing.
-                const closeResults = await Promise.allSettled([
-                  this.bullQueues.remove(key),
-                  this.bullWorkers.remove(key),
-                  this.bullAppealQueues.remove(key),
-                  this.bullAppealWorkers.remove(key),
-                ]);
-                for (const result of closeResults) {
-                  if (result.status === 'rejected') {
-                    this.tracer.logSpanFailed(span, result.reason);
-                  }
+              .map(async ([, { key, removes }]) => {
+                const results = await Promise.allSettled(
+                  removes.map(async (remove) => remove()),
+                );
+                const failures = results.filter((r) => r.status === 'rejected');
+                for (const failure of failures) {
+                  this.tracer.logSpanFailed(span, failure.reason);
                 }
-                span.addEvent('prunedBullResource', {
-                  orgId: key.orgId,
-                  queueId: key.queueId,
-                });
+                if (failures.length === 0) {
+                  span.addEvent('prunedBullResource', {
+                    orgId: key.orgId,
+                    queueId: key.queueId,
+                  });
+                }
               }),
           );
         },
@@ -2784,8 +2791,15 @@ export async function getBullWorker<JobData = unknown>(
       maxStalledCount: 50,
     },
   );
-  // Start the stalled jobs checker for manual job processing
-  await worker.startStalledCheckTimer();
+  try {
+    // The stalled checker doesn't wait for the separate blocking connection.
+    // Don't hand out a worker that a sweep could close during Redis startup.
+    await worker.waitUntilReady();
+    await worker.startStalledCheckTimer();
+  } catch (error) {
+    await worker.close().catch(() => undefined);
+    throw error;
+  }
 
   // Cast worker to a version of its original type, but fixed to correctly
   // indicate that getNextJob() can return undefined and accepts a `block`
