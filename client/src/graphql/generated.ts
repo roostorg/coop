@@ -4048,6 +4048,12 @@ export type GQLQueryUserHistoryArgs = {
   itemIdentifier: GQLItemIdentifierInput;
 };
 
+/** Users and roles to add to or remove from a queue's direct access. */
+export type GQLQueueAccessInput = {
+  readonly roleIds: ReadonlyArray<Scalars['ID']['input']>;
+  readonly userIds: ReadonlyArray<Scalars['ID']['input']>;
+};
+
 export type GQLQueueDoesNotExistError = GQLError & {
   readonly __typename: 'QueueDoesNotExistError';
   readonly detail?: Maybe<Scalars['String']['output']>;
@@ -5191,6 +5197,12 @@ export type GQLUpdateLocationBankInput = {
 export type GQLUpdateManualReviewQueueInput = {
   readonly actionIdsToHide: ReadonlyArray<Scalars['ID']['input']>;
   readonly actionIdsToUnhide: ReadonlyArray<Scalars['ID']['input']>;
+  /**
+   * Access to grant. Existing access is kept. If the same user or role ID is
+   * also in removeAccess, the request is rejected with BAD_USER_INPUT and
+   * nothing is saved. Cannot be combined with userIds or roleIds.
+   */
+  readonly addAccess?: InputMaybe<GQLQueueAccessInput>;
   readonly autoCloseJobs: Scalars['Boolean']['input'];
   readonly clearReportsDisposition?: InputMaybe<GQLMrtClearReportsDisposition>;
   readonly clearReportsScope?: InputMaybe<GQLMrtClearReportsScope>;
@@ -5201,8 +5213,24 @@ export type GQLUpdateManualReviewQueueInput = {
   readonly id: Scalars['ID']['input'];
   readonly jobSortType?: InputMaybe<GQLJobSortType>;
   readonly name?: InputMaybe<Scalars['String']['input']>;
-  readonly roleIds: ReadonlyArray<Scalars['ID']['input']>;
-  readonly userIds: ReadonlyArray<Scalars['ID']['input']>;
+  /**
+   * Access to remove. Access that isn't listed is kept. If the same user or
+   * role ID is also in addAccess, the request is rejected with BAD_USER_INPUT
+   * and nothing is saved. Cannot be combined with userIds or roleIds.
+   */
+  readonly removeAccess?: InputMaybe<GQLQueueAccessInput>;
+  /**
+   * Replaces all roles with access. When omitted, roles are only changed by
+   * addAccess and removeAccess.
+   * @deprecated Use `addAccess` and `removeAccess` instead.
+   */
+  readonly roleIds?: InputMaybe<ReadonlyArray<Scalars['ID']['input']>>;
+  /**
+   * Replaces all users with direct access, and also grants the caller access.
+   * When omitted, users are only changed by addAccess and removeAccess.
+   * @deprecated Use `addAccess` and `removeAccess` instead.
+   */
+  readonly userIds?: InputMaybe<ReadonlyArray<Scalars['ID']['input']>>;
 };
 
 export type GQLUpdateManualReviewQueueQueueResponse =

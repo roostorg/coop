@@ -33,6 +33,7 @@ import {
   type GQLQueryResolvers,
   type GQLThreadAppealManualReviewJobPayloadResolvers,
   type GQLThreadManualReviewJobPayloadResolvers,
+  type GQLUpdateManualReviewQueueInput,
   type GQLUserAppealManualReviewJobPayloadResolvers,
   type GQLUserManualReviewJobPayloadResolvers,
 } from '../generated.js';
@@ -493,12 +494,40 @@ const typeDefs = /* GraphQL */ `
     clearReportsTriggerActionIds: [ID!]
   }
 
+  "Users and roles to add to or remove from a queue's direct access."
+  input QueueAccessInput {
+    userIds: [ID!]!
+    roleIds: [ID!]!
+  }
+
   input UpdateManualReviewQueueInput {
+    """
+    Access to grant. Existing access is kept. If the same user or role ID is
+    also in removeAccess, the request is rejected with BAD_USER_INPUT and
+    nothing is saved. Cannot be combined with userIds or roleIds.
+    """
+    addAccess: QueueAccessInput
+    """
+    Access to remove. Access that isn't listed is kept. If the same user or
+    role ID is also in addAccess, the request is rejected with BAD_USER_INPUT
+    and nothing is saved. Cannot be combined with userIds or roleIds.
+    """
+    removeAccess: QueueAccessInput
     id: ID!
     name: String
     description: String
-    userIds: [ID!]!
-    roleIds: [ID!]!
+    """
+    Replaces all users with direct access, and also grants the caller access.
+    When omitted, users are only changed by addAccess and removeAccess.
+    """
+    userIds: [ID!]
+      @deprecated(reason: "Use \`addAccess\` and \`removeAccess\` instead.")
+    """
+    Replaces all roles with access. When omitted, roles are only changed by
+    addAccess and removeAccess.
+    """
+    roleIds: [ID!]
+      @deprecated(reason: "Use \`addAccess\` and \`removeAccess\` instead.")
     actionIdsToHide: [ID!]!
     actionIdsToUnhide: [ID!]!
     autoCloseJobs: Boolean!
@@ -2402,6 +2431,28 @@ const Query: GQLQueryResolvers = {
   },
 };
 
+function assertAccessChangesAreUnambiguous(
+  input: GQLUpdateManualReviewQueueInput,
+) {
+  const { addAccess, removeAccess, userIds, roleIds } = input;
+  if (
+    (addAccess != null || removeAccess != null) &&
+    (userIds != null || roleIds != null)
+  ) {
+    throw userInputError(
+      'userIds and roleIds cannot be combined with addAccess or removeAccess',
+    );
+  }
+  if (
+    addAccess?.userIds.some((id) => removeAccess?.userIds.includes(id)) ||
+    addAccess?.roleIds.some((id) => removeAccess?.roleIds.includes(id))
+  ) {
+    throw userInputError(
+      'The same ID cannot be in both addAccess and removeAccess',
+    );
+  }
+}
+
 const Mutation: GQLMutationResolvers = {
   async dequeueManualReviewJob(_, { queueId }, context) {
     const user = requireAuthenticatedUser(context);
@@ -2622,6 +2673,8 @@ const Mutation: GQLMutationResolvers = {
       id: queueId,
       name,
       description,
+      addAccess,
+      removeAccess,
       userIds,
       roleIds,
       actionIdsToHide,
@@ -2632,6 +2685,7 @@ const Mutation: GQLMutationResolvers = {
       clearReportsScope,
       clearReportsTriggerActionIds,
     } = params.input;
+    assertAccessChangesAreUnambiguous(params.input);
     try {
       const queue =
         await context.services.ManualReviewToolService.updateManualReviewQueue({
@@ -2639,10 +2693,11 @@ const Mutation: GQLMutationResolvers = {
           orgId: user.orgId,
           description,
           name: name ?? undefined,
-          // Include the user who's creating the queue as having permission to see
-          // the queue
-          userIds: [...userIds, user.id],
-          roleIds,
+          addAccess: addAccess ?? undefined,
+          removeAccess: removeAccess ?? undefined,
+          // Replacement callers keep the editor's own direct grant.
+          userIds: userIds == null ? undefined : [...userIds, user.id],
+          roleIds: roleIds ?? undefined,
           actionIdsToHide,
           actionIdsToUnhide,
           autoCloseJobs,

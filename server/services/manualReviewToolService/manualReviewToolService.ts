@@ -1030,12 +1030,15 @@ export class ManualReviewToolService {
   }
 
   async updateManualReviewQueue(input: {
+    addAccess?: { userIds: readonly string[]; roleIds: readonly string[] };
+    removeAccess?: { userIds: readonly string[]; roleIds: readonly string[] };
     orgId: string;
     queueId: string;
     name?: string;
     description?: string | null;
-    userIds: readonly string[];
-    roleIds: readonly string[];
+    // When provided, replaces the queue's full set of direct users or roles.
+    userIds?: readonly string[];
+    roleIds?: readonly string[];
     actionIdsToHide: readonly string[];
     actionIdsToUnhide: readonly string[];
     autoCloseJobs?: boolean;

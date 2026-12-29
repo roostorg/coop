@@ -283,41 +283,26 @@ export default function ManualReviewQueueForm() {
   const queueQueryLoading = queueQueryParams.loading;
   const queueQueryError = queueQueryParams.error;
 
-  const sortedUsers = useMemo(() => {
-    const usersWithExplicitQueuePermission =
-      queueQueryParams.data?.manualReviewQueue?.explicitlyAssignedReviewers ??
-      [];
-
-    const userIdsWithPermission = usersWithExplicitQueuePermission.map(
-      (it) => it.id,
-    );
-
-    return orgUsers
-      .filter(
-        (it) =>
-          userIdsWithPermission.includes(it.id) ||
-          userIdsWhoCanReviewEveryQueue.includes(it.id),
-      )
-      .sort((a, b) => {
-        if (
-          userIdsWhoCanReviewEveryQueue.includes(a.id) &&
-          !userIdsWhoCanReviewEveryQueue.includes(b.id)
-        ) {
-          return 1;
-        } else if (
-          !userIdsWhoCanReviewEveryQueue.includes(a.id) &&
-          userIdsWhoCanReviewEveryQueue.includes(b.id)
-        ) {
-          return -1;
-        } else {
-          return a.firstName.localeCompare(b.firstName);
-        }
-      });
-  }, [
-    orgUsers,
-    queueQueryParams.data?.manualReviewQueue?.explicitlyAssignedReviewers,
-    userIdsWhoCanReviewEveryQueue,
-  ]);
+  // Only the queue's explicit assignments: global reviewers can see every queue
+  // without a grant, so including them would save them as direct grants.
+  const initialUsers = useMemo(
+    () => queue?.explicitlyAssignedReviewers.map((user) => user.id) ?? [],
+    [queue],
+  );
+  const initialRoles = queue?.assignedRoleIds;
+  const accessChanges = useMemo(
+    () => ({
+      addAccess: {
+        userIds: difference(moderatorsWithAccess, initialUsers),
+        roleIds: difference(rolesWithAccess, initialRoles ?? []),
+      },
+      removeAccess: {
+        userIds: difference(initialUsers, moderatorsWithAccess),
+        roleIds: difference(initialRoles ?? [], rolesWithAccess),
+      },
+    }),
+    [initialUsers, initialRoles, moderatorsWithAccess, rolesWithAccess],
+  );
 
   const accessValue = useMemo(
     () => [
@@ -366,8 +351,19 @@ export default function ManualReviewQueueForm() {
     if (!queue) {
       return;
     }
-    setModeratorsWithAccess(sortedUsers.map((it) => it.id));
-  }, [queue, sortedUsers]);
+    // Sort only the initial list. Later additions must stay last, since
+    // Backspace removes the last one.
+    const nameById = new Map(
+      orgUsers.map((it) => [it.id, `${it.firstName} ${it.lastName}`]),
+    );
+    setModeratorsWithAccess(
+      [...initialUsers].sort(
+        (a, b) =>
+          (nameById.get(a) ?? '').localeCompare(nameById.get(b) ?? '') ||
+          a.localeCompare(b),
+      ),
+    );
+  }, [queue, initialUsers, orgUsers]);
 
   if (queueQueryError || error) {
     // eslint-disable-next-line @typescript-eslint/only-throw-error
@@ -424,8 +420,7 @@ export default function ManualReviewQueueForm() {
             // We're intentionally casting the empty string to null for the backend.
             // eslint-disable-next-line @typescript-eslint/prefer-nullish-coalescing
             description: queueDescription || null,
-            userIds: moderatorsWithAccess,
-            roleIds: rolesWithAccess,
+            ...accessChanges,
             actionIdsToHide: difference(
               hiddenActionIds,
               initiallyHiddenActionIds,
@@ -454,13 +449,33 @@ export default function ManualReviewQueueForm() {
       hiddenActionIds,
       id,
       initiallyHiddenActionIds,
-      moderatorsWithAccess,
+      accessChanges,
       queueDescription,
       queueName,
-      rolesWithAccess,
       updateManualReviewQueue,
     ],
   );
+
+  const saveChanges = async () => {
+    const { userIds, roleIds } = accessChanges.removeAccess;
+    if (!userIds.length && !roleIds.length) return onUpdateQueue();
+    const removals = [
+      userIds.length
+        ? `${userIds.length} direct reviewer${userIds.length === 1 ? '' : 's'}`
+        : null,
+      roleIds.length
+        ? `${roleIds.length} role${roleIds.length === 1 ? '' : 's'}`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(' and ');
+    setModalInfo({
+      title: 'Remove queue access?',
+      body: `Remove ${removals} from this queue? Reviewers may still have access through other roles or direct assignments.`,
+      buttonText: 'Remove and Save',
+      onClickDone: onUpdateQueue,
+    });
+  };
 
   const hideModal = useCallback(() => setModalInfo(undefined), []);
   const onClickModalFooter = useCallback(() => {
@@ -569,7 +584,7 @@ export default function ManualReviewQueueForm() {
                 description: userIsAdmin
                   ? `This user is ${titleCaseEnumStringWithArticle(
                       user.role!,
-                    )} and can therefore see every queue, so you can't remove them from individual queues`
+                    )} and can therefore see every queue, so they don't need to be assigned to individual queues`
                   : undefined,
                 key: user.id,
                 index,
@@ -756,7 +771,11 @@ export default function ManualReviewQueueForm() {
         <CoopButton
           title={id == null ? 'Create Queue' : 'Save Changes'}
           loading={createMutationLoading || updateMutationLoading}
-          disabled={queueName == null || clearReportsConfigInvalid}
+          disabled={
+            queueName == null ||
+            clearReportsConfigInvalid ||
+            (!isCreateForm && !queue)
+          }
           disabledTooltipTitle={
             queueName == null
               ? 'Please provide a name for the queue.'
@@ -765,7 +784,7 @@ export default function ManualReviewQueueForm() {
                 : undefined
           }
           disabledTooltipPlacement="bottom"
-          onClick={id == null ? onCreateQueue : onUpdateQueue}
+          onClick={id == null ? onCreateQueue : saveChanges}
         />
       </div>
       <CoopModal
