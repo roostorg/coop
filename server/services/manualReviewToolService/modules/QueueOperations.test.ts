@@ -979,7 +979,34 @@ describe('QueueOperations', () => {
       expect(await mrtService.getAssignedRoleIdsForQueue(key)).toEqual([
         roleId,
       ]);
-      // The replacement fields each leave the other kind of access alone.
+    },
+  );
+
+  testWithRoleAssignableQueue()(
+    'replacing only users or only roles leaves the other kind of access alone',
+    async ({ org, creator, moderator, mrtService, kyselyPg }) => {
+      const roleId = await getRoleId(kyselyPg, org.id, UserRole.MODERATOR);
+      const queue = await createQueueWithRoles(mrtService, org, creator, []);
+      await seedQueueAssignments(kyselyPg, {
+        queueId: queue.id,
+        userIds: [creator.id, moderator.id],
+        roleIds: [roleId],
+      });
+      const key = { orgId: org.id, queueId: queue.id };
+      const settings = {
+        ...key,
+        autoCloseJobs: queue.autoCloseJobs,
+        actionIdsToHide: [],
+        actionIdsToUnhide: [],
+      };
+      const users = async () =>
+        (
+          await mrtService.getUsersWhoCanSeeQueue({
+            ...key,
+            userId: creator.id,
+          })
+        ).map((it) => it.userId);
+
       await mrtService.updateManualReviewQueue({
         ...settings,
         userIds: [creator.id],

@@ -4045,7 +4045,7 @@ export type GQLQueryUserHistoryArgs = {
   itemIdentifier: GQLItemIdentifierInput;
 };
 
-/** Users and roles that have direct access to a queue. */
+/** Users and roles to add to or remove from a queue's direct access. */
 export type GQLQueueAccessInput = {
   readonly roleIds: ReadonlyArray<Scalars['ID']['input']>;
   readonly userIds: ReadonlyArray<Scalars['ID']['input']>;
@@ -5194,8 +5194,9 @@ export type GQLUpdateManualReviewQueueInput = {
   readonly actionIdsToHide: ReadonlyArray<Scalars['ID']['input']>;
   readonly actionIdsToUnhide: ReadonlyArray<Scalars['ID']['input']>;
   /**
-   * Access to grant. Existing access is kept. Cannot be combined with userIds
-   * or roleIds.
+   * Access to grant. Existing access is kept. If the same user or role ID is
+   * also in removeAccess, the request is rejected with BAD_USER_INPUT and
+   * nothing is saved. Cannot be combined with userIds or roleIds.
    */
   readonly addAccess?: InputMaybe<GQLQueueAccessInput>;
   readonly autoCloseJobs: Scalars['Boolean']['input'];
@@ -5209,8 +5210,9 @@ export type GQLUpdateManualReviewQueueInput = {
   readonly jobSortType?: InputMaybe<GQLJobSortType>;
   readonly name?: InputMaybe<Scalars['String']['input']>;
   /**
-   * Access to remove. Access that isn't listed is kept. An ID cannot be in both
-   * addAccess and removeAccess. Cannot be combined with userIds or roleIds.
+   * Access to remove. Access that isn't listed is kept. If the same user or
+   * role ID is also in addAccess, the request is rejected with BAD_USER_INPUT
+   * and nothing is saved. Cannot be combined with userIds or roleIds.
    */
   readonly removeAccess?: InputMaybe<GQLQueueAccessInput>;
   /**
