@@ -20,7 +20,7 @@ Moderator managers and admins can create and edit queues for your organization.
 
 ![Creating a queue in Coop, showing fields for name and hidden actions](../images/create-queue.png)
 
-When creating or editing a queue, you can configure **Reviewer Access** to determine which moderators can access and work jobs in that queue. **Hidden Actions** determines which actions are not available to moderators in this queue; this is useful for restricting what decisions reviewers can make in a given context, e.g. hiding permanent bans in a first-pass triage queue.
+When creating or editing a queue, you can configure **Reviewer Access** to determine which moderators can access and work jobs in that queue. Coop asks for confirmation before saving an edit that removes a reviewer or role. **Hidden Actions** determines which actions are not available to moderators in this queue; this is useful for restricting what decisions reviewers can make in a given context, e.g. hiding permanent bans in a first-pass triage queue.
 
 [Routing Rules](automated-enforcement.md#routing-rules) determine which incoming jobs are directed to which queue.
 
