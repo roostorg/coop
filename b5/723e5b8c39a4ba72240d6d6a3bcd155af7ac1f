@@ -1,0 +1,29 @@
+server/services/manualReviewToolService/modules/QueueOperations.ts
+  s_63a89f7e0aef5f::t_eff6ad5aec7ef1 336
+  s_63a89f7e0aef5f::t_8eed6f675d593e 2794-2802
+  s_63a89f7e0aef5f::t_4851b5b488ad88 265-268,275-282,298-300,334-335,337-346
+server/utils/keyedResourceRegistry.ts
+  s_63a89f7e0aef5f::t_a4f9793edf1f7a 117
+  s_63a89f7e0aef5f::t_25bc81fb89809a 70-74,78,110-116,118
+server/services/manualReviewToolService/modules/QueueOperations.test.ts
+  s_63a89f7e0aef5f::t_09bf6697f8b9b1 1595-1596,1607-1608,1610
+  s_63a89f7e0aef5f::t_e833c29ba34e67 1879-1881
+server/utils/keyedResourceRegistry.test.ts
+  s_63a89f7e0aef5f::t_25d60f659cd631 159,162,173,192,207,215
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b5723e5b8c39a4ba72240d6d6a3bcd155af7ac1f",
+  "prompts": {},
+  "sessions": {
+    "s_63a89f7e0aef5f": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "4da457f0-d4e6-4cd2-a6aa-62b159c76cb1",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Juan Mrad <juansmrad@gmail.com>"
+    }
+  }
+}
