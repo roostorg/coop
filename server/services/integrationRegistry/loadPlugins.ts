@@ -25,6 +25,8 @@ export type PluginManifestMap = Map<string, IntegrationManifestEntry>;
 export type PluginEntry = Readonly<{
   packageSpec: string;
   integrationId: string;
+  /** Absolute path of the package entry, resolved relative to the config file. */
+  resolvedPath: string;
 }>;
 
 export type LoadPluginsResult = Readonly<{
@@ -186,7 +188,7 @@ function findPackageRoot(startDir: string): string {
 /**
  * Loads each enabled integration package from config, validates as
  * CoopIntegrationPlugin, and returns manifest map and list of plugin entries
- * (packageSpec + integrationId) for later signal loading.
+ * (packageSpec, integrationId and resolvedPath) for later signal loading.
  * Skips entries with enabled: false. Throws on invalid plugin or duplicate id.
  * Package specs in config (e.g. "../coop-integration-example") are resolved
  * relative to the directory containing the config file, so the server works
@@ -330,7 +332,11 @@ export function loadPlugins(
       );
     }
     map.set(id, serverEntry);
-    pluginEntries.push({ packageSpec, integrationId: id });
+    pluginEntries.push({
+      packageSpec,
+      integrationId: id,
+      resolvedPath: entryPath,
+    });
   }
 
   return {
