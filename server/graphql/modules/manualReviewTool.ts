@@ -4,6 +4,7 @@ import _ from 'lodash';
 import { itemSubmissionWithTypeIdentifierToItemSubmission } from '../../services/itemProcessingService/index.js';
 import { actionableRelatedActions } from '../../services/manualReviewToolService/index.js';
 import { NCMECIncidentType as NCMECIncidentTypeValues } from '../../services/ncmecService/index.js';
+import { UserPermission } from '../../services/userManagementService/index.js';
 import {
   asyncIterableToArray,
   filterNullOrUndefined,
@@ -2798,17 +2799,24 @@ const Mutation: GQLMutationResolvers = {
   },
   async releaseJobLock(_, { input }, context) {
     const user = requireAuthenticatedUser(context);
-    try {
-      await context.services.ManualReviewToolService.releaseJobLock({
-        orgId: user.orgId,
-        jobId: input.jobId,
-        queueId: input.queueId,
-        lockToken: input.lockToken,
-      });
-      return true;
-    } catch (e) {
+    await assertQueueIsReviewable(
+      { id: input.queueId, orgId: user.orgId },
+      context,
+    );
+    const service = context.services.ManualReviewToolService;
+    if (
+      input.lockToken !== user.id ||
+      (!user.getPermissions().includes(UserPermission.MANAGE_ORG) &&
+        (await service.getHideSkipButtonForNonAdmins(user.orgId)))
+    ) {
       return false;
     }
+    return service.releaseJobLock({
+      orgId: user.orgId,
+      jobId: input.jobId,
+      queueId: input.queueId,
+      lockToken: user.id,
+    });
   },
   async setJobPriorityWeights(_, params, context) {
     const user = requireAuthenticatedUser(context);

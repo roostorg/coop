@@ -249,7 +249,8 @@ export default function ReviewConsoleTab() {
                 Hide Skip Button for Non-Admins
               </Text>
               <Text className="text-gray-500 mt-[.31rem] text-[0.8125rem]">
-                Non-admins must work jobs in order and may not skip a job
+                Non-admins must work jobs in order and may not skip or return a
+                job
               </Text>
             </div>
             <Switch checked={hideSkip} onCheckedChange={setHideSkip} />
