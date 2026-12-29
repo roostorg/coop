@@ -18,7 +18,7 @@ export default class KeyedResourceRegistry<
   K,
   V extends { close(): Promise<unknown> },
 > {
-  readonly #entries = new Map<string, Promise<V>>();
+  readonly #entries = new Map<string, { key: K; entry: Promise<V> }>();
   readonly #create: (key: K) => Promise<V>;
   readonly #keyToString: (key: K) => string;
   #closed = false;
@@ -42,19 +42,19 @@ export default class KeyedResourceRegistry<
     const id = this.#keyToString(key);
     const existing = this.#entries.get(id);
     if (existing !== undefined) {
-      return existing;
+      return existing.entry;
     }
 
     const created = this.#create(key).catch((err: unknown) => {
       // Don't cache a rejection: a transient failure to build the resource
       // shouldn't poison the key for the lifetime of the process.
-      if (this.#entries.get(id) === created) {
+      if (this.#entries.get(id)?.entry === created) {
         this.#entries.delete(id);
       }
       throw err;
     });
 
-    this.#entries.set(id, created);
+    this.#entries.set(id, { key, entry: created });
     return created;
   }
 
@@ -67,8 +67,11 @@ export default class KeyedResourceRegistry<
    */
   async remove(key: K): Promise<void> {
     const id = this.#keyToString(key);
-    const entry = this.#entries.get(id);
-    if (entry === undefined) {
+    await this.#removeIfCurrent(id, this.#entries.get(id)?.entry);
+  }
+
+  async #removeIfCurrent(id: string, entry: Promise<V> | undefined) {
+    if (entry === undefined || this.#entries.get(id)?.entry !== entry) {
       return;
     }
     this.#entries.delete(id);
@@ -85,11 +88,11 @@ export default class KeyedResourceRegistry<
    */
   async close(): Promise<void> {
     this.#closed = true;
-    const entries = [...this.#entries.values()];
+    const records = [...this.#entries.values()];
     this.#entries.clear();
 
     const results = await Promise.allSettled(
-      entries.map(async (entry) => {
+      records.map(async ({ entry }) => {
         const resource = await entry.catch(() => undefined);
         await resource?.close();
       }),
@@ -99,9 +102,20 @@ export default class KeyedResourceRegistry<
     if (failures.length > 0) {
       throw new AggregateError(
         failures.map((it) => it.reason),
-        `Failed to close ${failures.length} of ${entries.length} resources`,
+        `Failed to close ${failures.length} of ${records.length} resources`,
       );
     }
+  }
+
+  /**
+   * Captures the current entries for an asynchronous sweep. Removing a
+   * snapshot entry never closes a replacement created under the same key.
+   */
+  snapshot(): { key: K; remove: () => Promise<void> }[] {
+    return Array.from(this.#entries, ([id, { key, entry }]) => ({
+      key,
+      remove: async () => this.#removeIfCurrent(id, entry),
+    }));
   }
 
   /** Number of live entries. Exposed for tests and diagnostics. */
