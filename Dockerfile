@@ -7,7 +7,10 @@
 # Docker's cache will let us skip installs when the dependencies haven't changed.
 # We build on debian because it has fewer dependency issues than Alpine for our
 # native modules, and we don't really care about the larger image size.
-FROM node:26.15.1-trixie-slim AS server_base
+#
+# Stages that run Node use the build machine's platform: Node 26 crashes
+# intermittently under QEMU, which multi-platform builds use for the others.
+FROM --platform=$BUILDPLATFORM node:26.15.1-trixie-slim AS server_base
 WORKDIR /app
 
 RUN npm install -g pnpm@11.28.2
@@ -26,12 +29,16 @@ WORKDIR /app/server
 FROM server_base AS build_backend
 RUN pnpm run build
 
-FROM node:26.15.1-trixie-slim AS backend_prod_deps
+FROM --platform=$BUILDPLATFORM node:26.15.1-trixie-slim AS backend_prod_deps
 WORKDIR /app
 RUN npm install -g pnpm@11.28.2
 COPY ["pnpm-lock.yaml", "pnpm-workspace.yaml", "package.json", "./"]
 COPY ["server/package.json", "./server/"]
-RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --filter server --prod --frozen-lockfile --ignore-scripts && \
+# --cpu picks the target's prebuilt native packages. Install scripts still run
+# on the build platform, so a production dependency that compiles or downloads a
+# binary in one needs separate cross-platform handling.
+ARG TARGETARCH
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --filter server --prod --cpu "$(echo "$TARGETARCH" | sed s/amd64/x64/)" --frozen-lockfile --ignore-scripts && \
     pnpm rebuild --filter server
 
 # make a shared layer that can be the base for worker and api images.

@@ -1,4 +1,7 @@
-FROM node:26.15.1-trixie-slim AS client_base
+# The client builds to static files, so build it on the build machine's platform:
+# Node 26 crashes intermittently under QEMU, which multi-platform builds use for
+# the others.
+FROM --platform=$BUILDPLATFORM node:26.15.1-trixie-slim AS client_base
 WORKDIR /app
 
 # ARG is used to get the release id into the ENV from the command line, and then
