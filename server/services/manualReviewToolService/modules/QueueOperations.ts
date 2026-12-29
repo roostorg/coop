@@ -5,6 +5,7 @@ import { Queue, Worker, type Job } from 'bullmq';
 import { type Cluster } from 'ioredis';
 import type IORedis from 'ioredis';
 import { type Kysely, type Transaction } from 'kysely';
+import lodash from 'lodash';
 import pLimit from 'p-limit';
 import { type Opaque, type ReadonlyDeep } from 'type-fest';
 import { v1 as uuidv1 } from 'uuid';
@@ -305,12 +306,10 @@ export default class QueueOperations {
           // Query primary (matching checkQueueExists) in bounded batches so
           // replica lag cannot cause newly created queues to be treated as
           // orphaned, and large queue counts stay under Postgres parameter limits.
-          for (
-            let i = 0;
-            i < uniqueQueueIds.length;
-            i += QUEUE_LOOKUP_BATCH_SIZE
-          ) {
-            const batch = uniqueQueueIds.slice(i, i + QUEUE_LOOKUP_BATCH_SIZE);
+          for (const batch of lodash.chunk(
+            uniqueQueueIds,
+            QUEUE_LOOKUP_BATCH_SIZE,
+          )) {
             const liveRows = await this.pgQuery
               .selectFrom('manual_review_tool.manual_review_queues')
               .select(['id', 'org_id'])
