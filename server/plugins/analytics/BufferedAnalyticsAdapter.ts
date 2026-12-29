@@ -1,3 +1,5 @@
+import _ from 'lodash';
+
 import { logErrorJson } from '../../utils/logging.js';
 import type { IAnalyticsAdapter } from './IAnalyticsAdapter.js';
 import type {
@@ -16,13 +18,13 @@ export interface BufferedAnalyticsOptions {
 }
 
 /**
- * Buffers analytics rows per table and writes each table in one insert per
- * flush, because stores like ClickHouse pay a fixed cost per insert.
+ * Buffers analytics rows per table and writes them in batches, because stores
+ * like ClickHouse pay a fixed cost per insert.
  *
  * `writeEvents` resolves once the rows are buffered. A write with
  * `batchTimeout: 0`, and any write after `close()`, goes straight to the
- * wrapped adapter. Failed flushes are logged, not thrown, since the writers
- * have already returned.
+ * wrapped adapter. Rows that can't be written are logged and dropped, not
+ * thrown, since the writers have already returned.
  */
 export class BufferedAnalyticsAdapter implements IAnalyticsAdapter {
   readonly name: string;
@@ -34,6 +36,7 @@ export class BufferedAnalyticsAdapter implements IAnalyticsAdapter {
   private bufferedRows = 0;
   private timer: NodeJS.Timeout | undefined;
   private inFlight: Promise<void> | undefined;
+  private queuedFlush: Promise<void> | undefined;
   private closed = false;
 
   constructor(
@@ -54,17 +57,7 @@ export class BufferedAnalyticsAdapter implements IAnalyticsAdapter {
     if (events.length === 0) {
       return;
     }
-    if (options?.batchTimeout === 0) {
-      return this.inner.writeEvents(table, events, options);
-    }
-
-    while (
-      this.bufferedRows > 0 &&
-      this.bufferedRows + events.length > this.maxBufferedRows
-    ) {
-      await this.flush();
-    }
-    if (this.closed) {
+    if (this.closed || options?.batchTimeout === 0) {
       return this.inner.writeEvents(table, events, options);
     }
 
@@ -75,7 +68,10 @@ export class BufferedAnalyticsAdapter implements IAnalyticsAdapter {
     this.buffers.set(table, buffer);
     this.bufferedRows += events.length;
 
-    if (buffer.length >= this.maxBatchRows) {
+    // Wait only after buffering, so the flush in close() covers this write.
+    if (this.bufferedRows >= this.maxBufferedRows) {
+      await this.flush();
+    } else if (buffer.length >= this.maxBatchRows) {
       this.flushInBackground();
     } else {
       this.timer ??= setTimeout(
@@ -85,18 +81,10 @@ export class BufferedAnalyticsAdapter implements IAnalyticsAdapter {
     }
   }
 
-  /** Resolves once every row buffered before the call has been written. */
+  /** Resolves once every row buffered before the call is written or dropped. */
   async flush(): Promise<void> {
-    while (this.inFlight) {
-      await this.inFlight;
-    }
-    if (this.bufferedRows === 0) {
-      return;
-    }
-    this.inFlight = this.writeBuffered().finally(() => {
-      this.inFlight = undefined;
-    });
-    await this.inFlight;
+    this.queuedFlush ??= this.flushAfterCurrent();
+    await this.queuedFlush;
   }
 
   async close(): Promise<void> {
@@ -119,6 +107,14 @@ export class BufferedAnalyticsAdapter implements IAnalyticsAdapter {
     });
   }
 
+  /** Callers share one queued flush, so a slow insert can't build up a backlog. */
+  private async flushAfterCurrent(): Promise<void> {
+    await Promise.allSettled([this.inFlight]);
+    this.queuedFlush = undefined;
+    this.inFlight = this.writeBuffered();
+    await this.inFlight;
+  }
+
   private async writeBuffered(): Promise<void> {
     clearTimeout(this.timer);
     this.timer = undefined;
@@ -128,16 +124,46 @@ export class BufferedAnalyticsAdapter implements IAnalyticsAdapter {
 
     await Promise.all(
       batches.map(async ([table, rows]) => {
-        try {
-          await this.inner.writeEvents(table, rows);
-        } catch (error) {
-          // eslint-disable-next-line no-restricted-syntax
-          logErrorJson({
-            message: `analytics.buffered_write_failed table=${table} rows=${rows.length}`,
-            error,
-          });
+        // One insert per call, so a retry covers only the insert that failed.
+        for (const batch of _.chunk(rows, this.maxBatchRows)) {
+          try {
+            await this.inner.writeEvents(table, batch);
+          } catch (error) {
+            await this.retryInHalves(table, batch, error);
+          }
         }
       }),
     );
+  }
+
+  /** Narrows a failed batch to its bad row; gives up if both halves fail. */
+  private async retryInHalves(
+    table: string,
+    rows: readonly AnalyticsEventInput[],
+    error: unknown,
+  ): Promise<void> {
+    if (rows.length > 1) {
+      const halves = _.chunk(rows, Math.ceil(rows.length / 2));
+      const results = await Promise.all(
+        halves.map(async (half) =>
+          this.inner.writeEvents(table, half).then(
+            () => undefined,
+            (halfError: unknown) => ({ rows: half, error: halfError }),
+          ),
+        ),
+      );
+      const failures = _.compact(results);
+      if (failures.length === 0) {
+        return;
+      }
+      if (failures.length === 1) {
+        return this.retryInHalves(table, failures[0].rows, failures[0].error);
+      }
+    }
+    // eslint-disable-next-line no-restricted-syntax
+    logErrorJson({
+      message: `analytics.buffered_write_failed table=${table} rows=${rows.length}`,
+      error,
+    });
   }
 }

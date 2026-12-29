@@ -199,7 +199,6 @@ class AnalyticsAdapterBridge implements IDataWarehouseAnalytics {
   }
 
   async close(): Promise<void> {
-    await this.adapter.flush();
     await this.adapter.close();
   }
 }

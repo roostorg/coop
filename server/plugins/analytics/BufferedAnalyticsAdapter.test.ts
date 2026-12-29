@@ -1,3 +1,4 @@
+import _ from 'lodash';
 import { vi } from 'vitest';
 
 import { BufferedAnalyticsAdapter } from './BufferedAnalyticsAdapter.js';
@@ -8,6 +9,14 @@ const options = { flushIntervalMs: 1000, maxBatchRows: 4, maxBufferedRows: 6 };
 
 function rows(count: number, from = 0): AnalyticsEventInput[] {
   return Array.from({ length: count }, (_, i) => ({ id: from + i }));
+}
+
+function blocker() {
+  let release!: () => void;
+  const blocked = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { blocked, release };
 }
 
 function setup(writeEvents?: NoOpAnalyticsAdapter['writeEvents']) {
@@ -30,6 +39,7 @@ describe('BufferedAnalyticsAdapter', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('writes each table once per flush interval', async () => {
@@ -44,6 +54,14 @@ describe('BufferedAnalyticsAdapter', () => {
     expect(written()).toEqual([
       ['A', 3],
       ['B', 1],
+    ]);
+
+    await adapter.writeEvents('A', rows(2));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(written()).toEqual([
+      ['A', 3],
+      ['B', 1],
+      ['A', 2],
     ]);
   });
 
@@ -66,30 +84,33 @@ describe('BufferedAnalyticsAdapter', () => {
   });
 
   it('makes writers wait for a flush once maxBufferedRows is reached', async () => {
-    const { adapter, written } = setup();
+    const { blocked, release } = blocker();
+    const { adapter, written } = setup(async () => blocked);
     await adapter.writeEvents('A', rows(3));
-    await adapter.writeEvents('B', rows(3));
 
-    await adapter.writeEvents('C', rows(1));
+    let settled = false;
+    const write = adapter.writeEvents('B', rows(3)).then(() => {
+      settled = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(settled).toBe(false);
 
+    release();
+    await write;
     expect(written()).toEqual([
       ['A', 3],
       ['B', 3],
     ]);
-    await adapter.flush();
-    expect(written()).toContainEqual(['C', 1]);
   });
 
   it('flush waits for a flush already in flight and writes rows buffered since', async () => {
-    let release!: () => void;
-    const blocked = new Promise<void>((resolve) => {
-      release = resolve;
-    });
+    const { blocked, release } = blocker();
     const { adapter, written } = setup(async (table) => {
       if (table === 'A') await blocked;
     });
     await adapter.writeEvents('A', rows(1));
     const first = adapter.flush();
+    await vi.advanceTimersByTimeAsync(0);
     await adapter.writeEvents('B', rows(1));
 
     let settled = false;
@@ -107,39 +128,91 @@ describe('BufferedAnalyticsAdapter', () => {
     ]);
   });
 
-  it('logs a failed table write without failing other tables or flush', async () => {
+  it('goes back to interval batching after a burst during a slow write', async () => {
+    const { adapter, written } = setup(
+      async () => new Promise((resolve) => setTimeout(resolve, 100)),
+    );
+    await adapter.writeEvents('A', rows(4));
+    await vi.advanceTimersByTimeAsync(0);
+    await adapter.writeEvents('A', rows(4));
+    await adapter.writeEvents('A', rows(1));
+    await vi.advanceTimersByTimeAsync(100);
+    await adapter.writeEvents('A', rows(1));
+    await vi.advanceTimersByTimeAsync(500);
+
+    expect(written()).toEqual([
+      ['A', 4],
+      ['A', 4],
+      ['A', 1],
+    ]);
+  });
+
+  it('drops and logs only the bad row of a failed batch', async () => {
     const consoleError = vi
       .spyOn(console, 'error')
       .mockImplementation(() => {});
-    const { adapter, written } = setup(async (table) => {
-      if (table === 'A') throw new Error('bad row');
+    let stored: unknown[] = [];
+    const { adapter, written } = setup(async (_table, events) => {
+      const ids = events.map((it) => it.id);
+      if (ids.includes(2)) throw new Error('bad row');
+      stored = [...stored, ...ids];
     });
-    await adapter.writeEvents('A', rows(1));
-    await adapter.writeEvents('B', rows(1));
+    await adapter.writeEvents('A', rows(5));
 
     await expect(adapter.flush()).resolves.toBeUndefined();
-    expect(written()).toEqual([
-      ['A', 1],
-      ['B', 1],
-    ]);
+    expect(_.sortBy(stored)).toEqual([0, 1, 3, 4]);
+    expect(written()).not.toContainEqual(['A', 5]);
     expect(consoleError).toHaveBeenCalledOnce();
     expect(consoleError.mock.calls[0][0]).toContain(
       'analytics.buffered_write_failed table=A rows=1',
     );
-    consoleError.mockRestore();
   });
 
-  it('writes through a write that was waiting on a full buffer when close started', async () => {
-    const { adapter, written, close } = setup();
+  it('stops retrying once both halves fail, without failing other tables', async () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    const { adapter, written } = setup(async (table) => {
+      if (table === 'A') throw new Error('table is missing');
+    });
     await adapter.writeEvents('A', rows(3));
-    await adapter.writeEvents('B', rows(3));
+    await adapter.writeEvents('B', rows(1));
 
-    const blockedWrite = adapter.writeEvents('C', rows(1));
-    await adapter.close();
-    await blockedWrite;
+    await expect(adapter.flush()).resolves.toBeUndefined();
+    expect(written()).toEqual([
+      ['A', 3],
+      ['B', 1],
+      ['A', 2],
+      ['A', 1],
+    ]);
+    expect(consoleError).toHaveBeenCalledOnce();
+    expect(consoleError.mock.calls[0][0]).toContain(
+      'analytics.buffered_write_failed table=A rows=3',
+    );
+  });
 
-    expect(written()).toContainEqual(['C', 1]);
-    expect(close).toHaveBeenCalledOnce();
+  it('writes rows from waiting writers before closing the wrapped adapter', async () => {
+    const { blocked, release } = blocker();
+    let stored = 0;
+    let storedAtClose = 0;
+    const { adapter, close } = setup(async (_table, events) => {
+      await blocked;
+      stored += events.length;
+    });
+    close.mockImplementation(async () => {
+      storedAtClose = stored;
+    });
+    const writes = [
+      adapter.writeEvents('A', rows(6)),
+      adapter.writeEvents('B', rows(6)),
+      adapter.writeEvents('C', rows(1)),
+      adapter.close(),
+    ];
+
+    release();
+    await Promise.all(writes);
+
+    expect(storedAtClose).toBe(13);
   });
 
   it('drains before closing and writes through afterwards', async () => {
