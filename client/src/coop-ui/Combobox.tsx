@@ -403,42 +403,44 @@ function MultiCombobox({
           className={cn(
             fieldClasses,
             comboboxSizes[size],
-            'flex-wrap',
             disabled && 'cursor-not-allowed opacity-50',
             className,
           )}
         >
-          {selectedItems.map((item, index) => (
-            <span
-              key={item.value}
-              {...getSelectedItemProps({ selectedItem: item, index })}
-              className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            >
-              {item.label}
-              <button
-                type="button"
-                disabled={disabled}
-                aria-label={`Remove ${item.label}`}
-                onClick={(event) => {
-                  event.stopPropagation();
-                  removeSelectedItem(item);
-                }}
+          {/* Capped so many selections scroll instead of growing the field. */}
+          <div className="flex max-h-16 min-w-0 flex-1 flex-wrap items-center gap-1 overflow-y-auto">
+            {selectedItems.map((item, index) => (
+              <span
+                key={item.value}
+                {...getSelectedItemProps({ selectedItem: item, index })}
+                className="inline-flex items-center gap-1 rounded-md bg-gray-100 px-2 py-0.5 text-xs font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               >
-                <X className="h-3 w-3" aria-hidden />
-              </button>
-            </span>
-          ))}
-          <input
-            {...getInputProps(
-              getDropdownProps({
-                preventKeyAction: isOpen,
-                disabled,
-                placeholder: selectedItems.length ? undefined : placeholder,
-                ...accessibleName,
-              }),
-            )}
-            className={inputClasses}
-          />
+                {item.label}
+                <button
+                  type="button"
+                  disabled={disabled}
+                  aria-label={`Remove ${item.label}`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    removeSelectedItem(item);
+                  }}
+                >
+                  <X className="h-3 w-3" aria-hidden />
+                </button>
+              </span>
+            ))}
+            <input
+              {...getInputProps(
+                getDropdownProps({
+                  preventKeyAction: isOpen,
+                  disabled,
+                  placeholder: selectedItems.length ? undefined : placeholder,
+                  ...accessibleName,
+                }),
+              )}
+              className={inputClasses}
+            />
+          </div>
           <button
             type="button"
             {...getToggleButtonProps({ disabled })}
