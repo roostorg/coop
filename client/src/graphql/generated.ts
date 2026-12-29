@@ -3032,6 +3032,10 @@ export type GQLMutationRotateApiKeyArgs = {
   input: GQLRotateApiKeyInput;
 };
 
+export type GQLMutationRotateWebhookSigningKeyArgs = {
+  algorithm?: GQLWebhookSigningAlgorithm;
+};
+
 export type GQLMutationRunRetroactionArgs = {
   input: GQLRunRetroactionInput;
 };
@@ -3561,6 +3565,10 @@ export type GQLOrg = {
   readonly users: ReadonlyArray<GQLUser>;
   readonly usersWhoCanReviewEveryQueue: ReadonlyArray<GQLUser>;
   readonly websiteUrl: Scalars['String']['output'];
+};
+
+export type GQLOrgPublicSigningKeyArgs = {
+  algorithm?: GQLWebhookSigningAlgorithm;
 };
 
 export type GQLOrgSignalsArgs = {
@@ -5616,6 +5624,13 @@ export const GQLValueComparator = {
 
 export type GQLValueComparator =
   (typeof GQLValueComparator)[keyof typeof GQLValueComparator];
+export const GQLWebhookSigningAlgorithm = {
+  MlDsa_44: 'ML_DSA_44',
+  Rsa: 'RSA',
+} as const;
+
+export type GQLWebhookSigningAlgorithm =
+  (typeof GQLWebhookSigningAlgorithm)[keyof typeof GQLWebhookSigningAlgorithm];
 export type GQLWindowConfiguration = {
   readonly __typename: 'WindowConfiguration';
   readonly hopMs: Scalars['Int']['output'];
@@ -5749,6 +5764,7 @@ export type GQLApiAuthQuery = {
     readonly __typename: 'Org';
     readonly id: string;
     readonly publicSigningKey: string;
+    readonly mlDsaPublicSigningKey: string;
   } | null;
   readonly me?: {
     readonly __typename: 'User';
@@ -5790,7 +5806,7 @@ export type GQLRotateApiKeyMutation = {
 };
 
 export type GQLRotateWebhookSigningKeyMutationVariables = Exact<{
-  [key: string]: never;
+  algorithm: GQLWebhookSigningAlgorithm;
 }>;
 
 export type GQLRotateWebhookSigningKeyMutation = {
@@ -27652,6 +27668,7 @@ export const GQLApiAuthDocument = gql`
     myOrg {
       id
       publicSigningKey
+      mlDsaPublicSigningKey: publicSigningKey(algorithm: ML_DSA_44)
     }
     me {
       id
@@ -27815,8 +27832,8 @@ export type GQLRotateApiKeyMutationOptions = Apollo.BaseMutationOptions<
   GQLRotateApiKeyMutationVariables
 >;
 export const GQLRotateWebhookSigningKeyDocument = gql`
-  mutation RotateWebhookSigningKey {
-    rotateWebhookSigningKey {
+  mutation RotateWebhookSigningKey($algorithm: WebhookSigningAlgorithm!) {
+    rotateWebhookSigningKey(algorithm: $algorithm) {
       ... on RotateWebhookSigningKeySuccessResponse {
         publicSigningKey
       }
@@ -27849,6 +27866,7 @@ export type GQLRotateWebhookSigningKeyMutationFn = Apollo.MutationFunction<
  * @example
  * const [gqlRotateWebhookSigningKeyMutation, { data, loading, error }] = useGQLRotateWebhookSigningKeyMutation({
  *   variables: {
+ *      algorithm: // value for 'algorithm'
  *   },
  * });
  */

@@ -15,51 +15,33 @@ You can rotate individual API keys at any time from the same page.
 
 ## Verifying incoming requests from Coop
 
-To verify that an incoming request to your Action APIs (or other webhooks) was sent by Coop, you can check the request signature. Coop signs each HTTP request it sends to your endpoints and includes the signature in a header. You use a **webhook signature verification key** (public key) to verify that signature.
+Coop signs the raw request body of each webhook twice. Both headers contain standard Base64 signatures. HTTP header names are case-insensitive.
 
-- Your **webhook signature verification key** is shown in **Settings** → **API Keys** under "Webhook Signature Verification Key". You can generate a new key there when needed; after rotation, update your verification logic with the new public key.
+| Header              | Algorithm                                      | Status      |
+| ------------------- | ---------------------------------------------- | ----------- |
+| `Coop-Signature-V2` | ML-DSA-44 (FIPS 204, pure mode, empty context) | Recommended |
+| `Coop-Signature`    | RSA-2048, RSASSA-PKCS1-v1_5 with SHA-256       | Deprecated  |
+
+### Migrating from RSA
+
+Copy the ML-DSA-44 public key from **Settings** → **API Keys** → **Webhook verification keys**. Update your webhook receivers to verify `Coop-Signature-V2` with that key. Once you confirm verification works, reject requests with a missing or invalid V2 signature, even if the RSA signature is valid.
 
 ### Validating requests with the signature header
 
-Coop sends the signature in a `Coop-Signature` header (or `coop-signature` depending on the client). To validate an incoming HTTP request:
-
-1. **Hash the request body** using SHA-256. Use the raw request body (binary) as the input to the hash.
-2. **Base64-decode** the value in the `Coop-Signature` header to obtain the raw binary signature.
-3. **Verify the signature** using your public key. Coop uses **RSASSA-PKCS1-v1_5** with **SHA-256**: decrypt/verify the signature with your public key and confirm it matches the hash from step 1. Use your language’s crypto library (e.g. Web Crypto, OpenSSL, or standard crypto packages) for RSASSA-PKCS1-v1_5 verification.
-
-### Example (JavaScript / Node)
+Verify the Base64-decoded V2 signature against the exact bytes you received.
 
 ```javascript
-// Your public signing key in PEM format (from Settings → API Keys)
-const pem = `-----BEGIN PUBLIC KEY-----
-...your key...
------END PUBLIC KEY-----`;
+import { createPublicKey, verify } from 'node:crypto';
 
-const pemHeader = '-----BEGIN PUBLIC KEY-----';
-const pemFooter = '-----END PUBLIC KEY-----';
-const publicKeyPem = pem.substring(
-  pemHeader.length,
-  pem.length - pemFooter.length,
-);
-
-const publicKeyBuffer = Buffer.from(publicKeyPem, 'base64');
-const requestBodyBuffer = Buffer.from(req.body, 'utf8');
-const signature = Buffer.from(req.headers['coop-signature'], 'base64');
-
-const publicKey = await crypto.subtle.importKey(
-  'spki',
-  publicKeyBuffer,
-  { name: 'RSASSA-PKCS1-v1_5', hash: { name: 'SHA-256' } },
-  false,
-  ['verify'],
-);
-
-const isValid = await crypto.subtle.verify(
-  'RSASSA-PKCS1-v1_5',
-  publicKey,
-  signature,
-  requestBodyBuffer,
-);
+function verifyWebhook(headers, rawBody, pem) {
+  const value = headers['coop-signature-v2'];
+  if (typeof value !== 'string') return false;
+  const key = createPublicKey(pem);
+  const signature = Buffer.from(value, 'base64');
+  return (
+    key.asymmetricKeyType === 'ml-dsa-44' &&
+    signature.toString('base64') === value &&
+    verify(null, rawBody, key, signature)
+  );
+}
 ```
-
-Adjust header name (`coop-signature` vs `Coop-Signature`) and body encoding to match how your server receives the request.

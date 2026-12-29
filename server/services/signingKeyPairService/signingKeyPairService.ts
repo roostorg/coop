@@ -1,8 +1,14 @@
 import crypto from 'node:crypto';
+import { promisify } from 'node:util';
 import { type ReadonlyDeep } from 'type-fest';
 
 import { inject } from '../../iocContainer/utils.js';
 import { cached, type Cached } from '../../utils/caching.js';
+
+const generateKeyPair = promisify(crypto.generateKeyPair);
+const signMlDsa = promisify(crypto.sign);
+export type Algorithm = 'RSA' | 'ML_DSA_44';
+type PublicKey = crypto.webcrypto.CryptoKey | crypto.KeyObject;
 
 /**
  * This service generates + stores key pairs for request signing, which it can
@@ -17,13 +23,11 @@ import { cached, type Cached } from '../../utils/caching.js';
 const ROTATED_KEY_TTL_MS = 10_000;
 const recentlyRotatedPublicKeys = new Map<
   string,
-  { key: crypto.webcrypto.CryptoKey; expiresAt: number }
+  { key: PublicKey; expiresAt: number }
 >();
 
 class SigningKeyPairService {
-  private fetchPrivateKey: Cached<
-    (key: SigningKeyId) => Promise<crypto.webcrypto.CryptoKey>
-  >;
+  private fetchPrivateKey: Cached<SigningKeyPairStorage['fetchPrivateKey']>;
 
   constructor(private readonly store: SigningKeyPairStorage) {
     this.fetchPrivateKey = cached({
@@ -45,36 +49,34 @@ class SigningKeyPairService {
     );
   }
 
-  /**
-   * Generates and stores the private + public key for the org. Returns a
-   * crypto.webcrypto.CryptoKey object for the public key, which contains details that would be
-   * needed to actually verify a signature made using the corresponding private
-   * key.
-   *
-   * @param orgId The org for which to generate a key pair.
-   * @returns The generated public key that could be used by the org.
-   */
   public async createAndStoreSigningKeys(orgId: string) {
     const keyPair = await this.createSigningKeys();
-    await this.store.storeKeyPair({ orgId }, keyPair);
+    const mlDsa = await generateKeyPair('ml-dsa-44');
+    await this.store.storeKeyPair({ orgId }, keyPair, mlDsa.privateKey);
     return keyPair.publicKey;
   }
 
   /**
-   * Generates a new key pair, overwrites the stored pair for the org, and
-   * invalidates any cached private key so the new key is used for signing.
-   * Use this to rotate the webhook signature verification key.
+   * Replaces only the selected algorithm's key pair and clears the local
+   * signing key cache for the organization.
    *
    * @param orgId The org for which to rotate the key pair.
-   * @returns The new public key (for exporting to PEM and showing once to the user).
+   * @param algorithm The webhook signing algorithm to rotate.
+   * @returns The new public key for the selected algorithm.
    */
-  public async rotateSigningKeys(orgId: string) {
-    const keyPair = await this.createSigningKeys();
-    await this.store.storeKeyPair({ orgId }, keyPair);
+  public async rotateSigningKeys(orgId: string, algorithm: Algorithm) {
+    let keyPair;
+    if (algorithm === 'RSA') {
+      keyPair = await this.createSigningKeys();
+      await this.store.rotateKeyPair({ orgId }, keyPair);
+    } else {
+      keyPair = await generateKeyPair('ml-dsa-44');
+      await this.store.rotateKeyPair({ orgId }, keyPair.privateKey);
+    }
     if (this.fetchPrivateKey.invalidate) {
       await this.fetchPrivateKey.invalidate({ orgId });
     }
-    recentlyRotatedPublicKeys.set(orgId, {
+    recentlyRotatedPublicKeys.set(`${orgId}:${algorithm}`, {
       key: keyPair.publicKey,
       expiresAt: Date.now() + ROTATED_KEY_TTL_MS,
     });
@@ -86,21 +88,28 @@ class SigningKeyPairService {
    * we return the new key from memory so the next read is correct even when
    * storage (e.g. AWS Secrets Manager) is eventually consistent.
    */
-  public async getSignatureVerificationInfo(orgId: string) {
-    const entry = recentlyRotatedPublicKeys.get(orgId);
+  public async getSignatureVerificationInfo(
+    orgId: string,
+    algorithm: Algorithm,
+  ) {
+    const cacheKey = `${orgId}:${algorithm}`;
+    const entry = recentlyRotatedPublicKeys.get(cacheKey);
     if (entry) {
       if (Date.now() < entry.expiresAt) {
         return entry.key;
       }
-      recentlyRotatedPublicKeys.delete(orgId);
+      recentlyRotatedPublicKeys.delete(cacheKey);
     }
-    return this.store.fetchPublicKey({ orgId });
+    return this.store.fetchPublicKey({ orgId }, algorithm);
   }
 
   public async sign(orgId: string, data: ArrayBuffer) {
     // This will throw a NotFoundError if no key is found for the org
-    const privateKey = await this.fetchPrivateKey({ orgId });
+    const { privateKey, mlDsaPrivateKey } = await this.fetchPrivateKey({
+      orgId,
+    });
     return {
+      signatureV2: await signMlDsa(null, new Uint8Array(data), mlDsaPrivateKey),
       signature: await crypto.subtle.sign(
         'RSASSA-PKCS1-v1_5',
         // We're relying on the `sign()` function to not mutate the key it's
@@ -125,9 +134,17 @@ export type SigningKeyPairStorage = {
   storeKeyPair(
     keyId: SigningKeyId,
     keyPair: crypto.webcrypto.CryptoKeyPair,
+    mlDsaPrivateKey: crypto.KeyObject,
   ): Promise<void>;
-  fetchPublicKey(keyId: SigningKeyId): Promise<crypto.webcrypto.CryptoKey>;
-  fetchPrivateKey(keyId: SigningKeyId): Promise<crypto.webcrypto.CryptoKey>;
+  rotateKeyPair(
+    keyId: SigningKeyId,
+    key: crypto.webcrypto.CryptoKeyPair | crypto.KeyObject,
+  ): Promise<void>;
+  fetchPublicKey(keyId: SigningKeyId, algorithm: Algorithm): Promise<PublicKey>;
+  fetchPrivateKey(keyId: SigningKeyId): Promise<{
+    privateKey: crypto.webcrypto.CryptoKey;
+    mlDsaPrivateKey: crypto.KeyObject;
+  }>;
 };
 
 // Intentionally an object to support future extensions where each

@@ -6,7 +6,7 @@ Enable Coop to fetch [Items](../user/concepts.md#item) and their details from yo
 
 To use this API, your platform must provide a Partial Items API endpoint that can receive POST requests from Coop. When Coop needs to get information about a particular item from your platform, it sends a POST request to the endpoint with the requested item's unique ID.
 
-To verify that an incoming request actually came from Coop, check the `Coop-Signature` header. See [API Keys & Authentication](../development/api-auth.md#verifying-incoming-requests-from-coop) for the signature verification algorithm and a code example.
+Verify `Coop-Signature-V2` using your ML-DSA-44 public key. See [API Keys & Authentication](../development/api-auth.md#verifying-incoming-requests-from-coop) for a code example.
 
 You can configure the Partial Items API endpoint URL and any required headers (including any additional authentication, such as an API key) under [Settings](../user/administration.md#partial-items).
 
@@ -18,7 +18,8 @@ Here's an example of a POST request that Coop would send to this endpoint:
 curl --request POST \
     --url https://your-platform.example.com/partial-items \
     --header 'Content-Type: application/json' \
-    --header 'Coop-Signature: t=1234567890,v1=5f7d8e9...' \
+    --header 'Coop-Signature-V2: <base64 ML-DSA-44 signature>' \
+    --header 'Coop-Signature: <deprecated base64 RSA signature>' \
     --data '{
         "items": [
             {
