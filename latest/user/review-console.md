@@ -46,6 +46,13 @@ Each job shows the decisions available to the reviewer. By default, every queue 
 
 Policies are visible to reviewers directly in the job view so they can reference enforcement guidelines without leaving the review flow.
 
+### Leaving a job without a decision
+
+- **Skip**: record a skip and open the next job. The skipped job goes back to the queue for other reviewers, and you won't be given it again for 30 minutes.
+- **Return Job**: put the job back in the queue and go to the queues page. No skip is recorded, and any reviewer, including you, can pick the job up again.
+
+Admins can hide both from non-admins with **Hide Skip Button for Non-Admins** under **Settings → Review Console**. NCMEC jobs show **Skip** regardless of this setting.
+
 ### Comments
 
 Moderators can add internal comments to any job to communicate with teammates—flagging a concern, requesting a second opinion, or documenting context for future reference. Comments are visible only to members of your organization and are never shown to the reported user or the reporter.

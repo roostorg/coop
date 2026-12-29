@@ -80,7 +80,7 @@ You can create and manage your Policies in the **Policies** dashboard, and you c
 
 ## Jobs
 
-Jobs are created when a Report is routed to a Queue in the Review Console. Each Job displays information about the Report, the reported Item, and the Item's Author. Jobs can be skipped (leaving them in the queue), or a Decision can be made by the reviewer. Decisions include _Ignore_ (do not action) _Enqueue to NCMEC_ (if configured), _Move_ to another queue, and all available Actions for the queue.
+Jobs are created when a Report is routed to a Queue in the Review Console. Each Job displays information about the Report, the reported Item, and the Item's Author. Jobs can be [skipped or returned](review-console.md#leaving-a-job-without-a-decision) (leaving them in the queue), or a Decision can be made by the reviewer. Decisions include _Ignore_ (do not action) _Enqueue to NCMEC_ (if configured), _Move_ to another queue, and all available Actions for the queue.
 
 ## Reports
 

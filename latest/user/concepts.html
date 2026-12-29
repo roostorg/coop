@@ -40,7 +40,7 @@
             const path_to_root = "../";
             const default_light_theme = "roost";
             const default_dark_theme = "roost";
-            window.path_to_searchindex_js = "../searchindex-c961da29.js";
+            window.path_to_searchindex_js = "../searchindex-e7ef0a48.js";
         </script>
         <!-- Start loading toc.js asap -->
         <script src="../toc-56703e14.js"></script>
@@ -244,7 +244,7 @@
 <p>It is often useful (and in some cases required, i.e. by the EU’s Digital Services Act) to tie every Action you take to one or more specific Policies. For example, you could <em>Delete</em> a comment under your <em>Hate Speech</em> policy, or you could <em>Delete</em> it under your <em>Spam</em> policy. Coop allows you to track those differences and measure how many Actions you’ve taken for each Policy. That way, you can see how effectively you’re enforcing each Policy over time, identify Policies for which your enforcement is poor or degrading, and report performance metrics to your leadership (or to regulators, i.e. in the form of a DSA Transparency Report).</p>
 <p>You can create and manage your Policies in the <strong>Policies</strong> dashboard, and you can fetch them programmatically through the <a href="../api/policies.html">Policies API</a>. Policies added in Coop’s UI are also visible to reviewers directly in the <a href="review-console.html#job-view">Job view</a> of the Review Console.</p>
 <h2 id="jobs"><a class="header" href="#jobs">Jobs</a></h2>
-<p>Jobs are created when a Report is routed to a Queue in the Review Console. Each Job displays information about the Report, the reported Item, and the Item’s Author. Jobs can be skipped (leaving them in the queue), or a Decision can be made by the reviewer. Decisions include <em>Ignore</em> (do not action) <em>Enqueue to NCMEC</em> (if configured), <em>Move</em> to another queue, and all available Actions for the queue.</p>
+<p>Jobs are created when a Report is routed to a Queue in the Review Console. Each Job displays information about the Report, the reported Item, and the Item’s Author. Jobs can be <a href="review-console.html#leaving-a-job-without-a-decision">skipped or returned</a> (leaving them in the queue), or a Decision can be made by the reviewer. Decisions include <em>Ignore</em> (do not action) <em>Enqueue to NCMEC</em> (if configured), <em>Move</em> to another queue, and all available Actions for the queue.</p>
 <h2 id="reports"><a class="header" href="#reports">Reports</a></h2>
 <p>Reports are created when a user on your platform flags an Item. The Report API is used for manual review, whether it’s in response to a user flag or just to trigger manual labeling. When a user flags an Item on your platform and you send it to the Report API, Coop sends it to the Review Console so that your moderators can review it and decide what to do with it.</p>
 <p>Read more about <a href="reports.html">reports</a>.</p>
