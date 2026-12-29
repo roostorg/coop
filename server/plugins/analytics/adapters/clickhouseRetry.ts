@@ -25,6 +25,11 @@ export function isTransientNetworkError(err: unknown): boolean {
   return typeof message === 'string' && message.includes('socket hang up');
 }
 
+/** @clickhouse/client rejects with a bare `Timeout error.`, without a code. */
+export function isClientTimeoutError(err: unknown): boolean {
+  return err instanceof Error && err.message === 'Timeout error.';
+}
+
 export function withClickhouseInsertRetries<Args extends unknown[]>(
   fn: (this: void, ...args: Args) => Promise<void>,
 ): (...args: Args) => Promise<void> {

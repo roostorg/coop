@@ -1,6 +1,7 @@
 import _ from 'lodash';
 
 import { logErrorJson } from '../../utils/logging.js';
+import { isClientTimeoutError } from './adapters/clickhouseRetry.js';
 import type { IAnalyticsAdapter } from './IAnalyticsAdapter.js';
 import type {
   AnalyticsEventInput,
@@ -142,7 +143,8 @@ export class BufferedAnalyticsAdapter implements IAnalyticsAdapter {
     rows: readonly AnalyticsEventInput[],
     error: unknown,
   ): Promise<void> {
-    if (rows.length > 1) {
+    // A timed-out insert may still have been stored; retrying could repeat it.
+    if (rows.length > 1 && !isClientTimeoutError(error)) {
       const halves = _.chunk(rows, Math.ceil(rows.length / 2));
       const results = await Promise.all(
         halves.map(async (half) =>

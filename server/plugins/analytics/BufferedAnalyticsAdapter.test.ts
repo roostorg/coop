@@ -191,6 +191,20 @@ describe('BufferedAnalyticsAdapter', () => {
     );
   });
 
+  it('does not retry a timed-out write, which may have been stored', async () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => {});
+    const { adapter, written } = setup(async () => {
+      throw new Error('Timeout error.');
+    });
+    await adapter.writeEvents('A', rows(3));
+
+    await expect(adapter.flush()).resolves.toBeUndefined();
+    expect(written()).toEqual([['A', 3]]);
+    expect(consoleError).toHaveBeenCalledOnce();
+  });
+
   it('writes rows from waiting writers before closing the wrapped adapter', async () => {
     const { blocked, release } = blocker();
     let stored = 0;
