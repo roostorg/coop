@@ -75,6 +75,10 @@ export class UserStrikeService {
       where: [['org_id', '=', orgId]],
       groupBy: ['org_id', 'user_identifier'],
     });
+    // With no matching strikes, Scylla returns a single SUM row with a null user.
+    if (strikes.at(0)?.user_identifier == null) {
+      return [];
+    }
     return strikes.map((it) => ({
       user_identifier: scyllaItemIdentifierToItemIdentifier(it.user_identifier),
       strike_count: it.user_strike_count,

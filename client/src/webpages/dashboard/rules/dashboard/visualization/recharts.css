@@ -1,15 +1,12 @@
-.recharts-legend-item {
+.rules-insights-chart .recharts-legend-item,
+.rules-insights-chart .recharts-legend-item-text {
   vertical-align: middle;
 }
 
-.recharts-legend-item-text {
-  vertical-align: middle;
-}
-
-.recharts-default-legend {
+.rules-insights-chart .recharts-default-legend {
   padding: 32px;
 }
 
-.recharts-legend-wrapper {
+.rules-insights-chart .recharts-legend-wrapper {
   bottom: -20px !important;
 }

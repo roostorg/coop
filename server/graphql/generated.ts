@@ -397,6 +397,7 @@ export type GQLApiKey = {
   readonly isActive: Scalars['Boolean']['output'];
   readonly lastUsedAt?: Maybe<Scalars['String']['output']>;
   readonly name: Scalars['String']['output'];
+  readonly permissions: ReadonlyArray<Scalars['String']['output']>;
 };
 
 export type GQLApiKeyMutationError = GQLError & {
@@ -407,6 +408,12 @@ export type GQLApiKeyMutationError = GQLError & {
   readonly status: Scalars['Int']['output'];
   readonly title: Scalars['String']['output'];
   readonly type: ReadonlyArray<Scalars['String']['output']>;
+};
+
+export type GQLApiKeyPermissionDefinition = {
+  readonly __typename?: 'ApiKeyPermissionDefinition';
+  readonly description: Scalars['String']['output'];
+  readonly value: Scalars['String']['output'];
 };
 
 export const GQLAppealDecision = {
@@ -817,6 +824,7 @@ export type GQLCreateActionInput = {
 export type GQLCreateApiKeyInput = {
   readonly description?: InputMaybe<Scalars['String']['input']>;
   readonly name: Scalars['String']['input'];
+  readonly permissions: ReadonlyArray<Scalars['String']['input']>;
 };
 
 export type GQLCreateApiKeyResponse =
@@ -2501,6 +2509,8 @@ export type GQLManualReviewQueue = {
   readonly explicitlyAssignedReviewers: ReadonlyArray<GQLUser>;
   readonly hiddenActionIds: ReadonlyArray<Scalars['ID']['output']>;
   readonly id: Scalars['ID']['output'];
+  /** Active jobs held by reviewers, excluded from pendingJobCount. */
+  readonly inReviewJobCount: Scalars['Int']['output'];
   readonly isAppealsQueue: Scalars['Boolean']['output'];
   readonly isDefaultQueue: Scalars['Boolean']['output'];
   readonly jobSortType: GQLJobSortType;
@@ -3576,6 +3586,7 @@ export type GQLOrg = {
    */
   readonly failedNcmecSubmissions: ReadonlyArray<GQLNcmecFailedSubmission>;
   readonly hasAppealsEnabled: Scalars['Boolean']['output'];
+  readonly hasHashBanksEnabled: Scalars['Boolean']['output'];
   readonly hasNCMECReportingEnabled: Scalars['Boolean']['output'];
   readonly hasPartialItemsEndpoint: Scalars['Boolean']['output'];
   readonly hasReportingRulesEnabled: Scalars['Boolean']['output'];
@@ -3805,6 +3816,7 @@ export type GQLQuery = {
   readonly allRuleInsights?: Maybe<GQLAllRuleInsights>;
   /** @deprecated Use `apiKeys` instead. */
   readonly apiKey: Scalars['String']['output'];
+  readonly apiKeyPermissions: ReadonlyArray<GQLApiKeyPermissionDefinition>;
   readonly apiKeys: ReadonlyArray<GQLApiKey>;
   readonly appealSettings?: Maybe<GQLAppealSettings>;
   readonly availableIntegrations: ReadonlyArray<GQLIntegrationMetadata>;
@@ -3858,14 +3870,14 @@ export type GQLQuery = {
   readonly org?: Maybe<GQLOrg>;
   readonly partialItems: GQLPartialItemsResponse;
   readonly passwordRequirements: GQLPasswordRequirements;
-  /** Server-owned grouping + ordering for the role-editor UI. Gated on MANAGE_ROLES. */
+  /** Server-owned grouping and ordering for the role editor. */
   readonly permissionGroups: ReadonlyArray<GQLPermissionGroup>;
   readonly policy?: Maybe<GQLPolicy>;
   readonly recentModerationActivity: GQLModerationActivityPage;
   readonly recentUserStrikeActions: ReadonlyArray<GQLRecentUserStrikeActions>;
   readonly reportingInsights: GQLReportingInsights;
   readonly reportingRule?: Maybe<GQLReportingRule>;
-  /** All system roles for the invoking admin's org. Gated on MANAGE_ROLES. */
+  /** All system roles for the caller's organization. */
   readonly rolesForOrg: ReadonlyArray<GQLRole>;
   readonly rule?: Maybe<GQLRule>;
   readonly spotTestRule: GQLRuleExecutionResult;
@@ -4904,6 +4916,7 @@ export const GQLSignalType = {
   TextSimilarityScore: 'TEXT_SIMILARITY_SCORE',
   UserScore: 'USER_SCORE',
   UserStrikeValue: 'USER_STRIKE_VALUE',
+  VideoClipMatch: 'VIDEO_CLIP_MATCH',
   ZentropiLabeler: 'ZENTROPI_LABELER',
 } as const;
 
@@ -5184,6 +5197,7 @@ export type GQLUpdateApiKeyInput = {
   readonly description?: InputMaybe<Scalars['String']['input']>;
   readonly id: Scalars['ID']['input'];
   readonly name: Scalars['String']['input'];
+  readonly permissions?: InputMaybe<ReadonlyArray<Scalars['String']['input']>>;
 };
 
 export type GQLUpdateApiKeyResponse =
@@ -6230,6 +6244,7 @@ export type GQLResolversTypes = {
   AllRuleInsights: ResolverTypeWrapper<GQLAllRuleInsights>;
   ApiKey: ResolverTypeWrapper<GQLApiKey>;
   ApiKeyMutationError: ResolverTypeWrapper<GQLApiKeyMutationError>;
+  ApiKeyPermissionDefinition: ResolverTypeWrapper<GQLApiKeyPermissionDefinition>;
   AppealDecision: GQLAppealDecision;
   AppealEnqueueSourceInfo: ResolverTypeWrapper<GQLAppealEnqueueSourceInfo>;
   AppealSettings: ResolverTypeWrapper<GQLAppealSettings>;
@@ -7128,6 +7143,7 @@ export type GQLResolversParentTypes = {
   AllRuleInsights: GQLAllRuleInsights;
   ApiKey: GQLApiKey;
   ApiKeyMutationError: GQLApiKeyMutationError;
+  ApiKeyPermissionDefinition: GQLApiKeyPermissionDefinition;
   AppealEnqueueSourceInfo: GQLAppealEnqueueSourceInfo;
   AppealSettings: GQLAppealSettings;
   AppealSettingsInput: GQLAppealSettingsInput;
@@ -7773,6 +7789,17 @@ export type GQLPublicResolverDirectiveResolver<
   Args = GQLPublicResolverDirectiveArgs,
 > = DirectiveResolverFn<Result, Parent, ContextType, Args>;
 
+export type GQLRequiresPermissionsDirectiveArgs = {
+  anyOf: ReadonlyArray<GQLUserPermission>;
+};
+
+export type GQLRequiresPermissionsDirectiveResolver<
+  Result,
+  Parent,
+  ContextType = Context,
+  Args = GQLRequiresPermissionsDirectiveArgs,
+> = DirectiveResolverFn<Result, Parent, ContextType, Args>;
+
 export type GQLAcceptAppealDecisionComponentResolvers<
   ContextType = Context,
   ParentType extends GQLResolversParentTypes['AcceptAppealDecisionComponent'] =
@@ -8172,6 +8199,11 @@ export type GQLApiKeyResolvers<
     ContextType
   >;
   name?: Resolver<GQLResolversTypes['String'], ParentType, ContextType>;
+  permissions?: Resolver<
+    ReadonlyArray<GQLResolversTypes['String']>,
+    ParentType,
+    ContextType
+  >;
 };
 
 export type GQLApiKeyMutationErrorResolvers<
@@ -8202,6 +8234,15 @@ export type GQLApiKeyMutationErrorResolvers<
     ContextType
   >;
   __isTypeOf?: IsTypeOfResolverFn<ParentType, ContextType>;
+};
+
+export type GQLApiKeyPermissionDefinitionResolvers<
+  ContextType = Context,
+  ParentType extends GQLResolversParentTypes['ApiKeyPermissionDefinition'] =
+    GQLResolversParentTypes['ApiKeyPermissionDefinition'],
+> = {
+  description?: Resolver<GQLResolversTypes['String'], ParentType, ContextType>;
+  value?: Resolver<GQLResolversTypes['String'], ParentType, ContextType>;
 };
 
 export type GQLAppealEnqueueSourceInfoResolvers<
@@ -11295,6 +11336,11 @@ export type GQLManualReviewQueueResolvers<
     ContextType
   >;
   id?: Resolver<GQLResolversTypes['ID'], ParentType, ContextType>;
+  inReviewJobCount?: Resolver<
+    GQLResolversTypes['Int'],
+    ParentType,
+    ContextType
+  >;
   isAppealsQueue?: Resolver<
     GQLResolversTypes['Boolean'],
     ParentType,
@@ -12926,6 +12972,11 @@ export type GQLOrgResolvers<
     ParentType,
     ContextType
   >;
+  hasHashBanksEnabled?: Resolver<
+    GQLResolversTypes['Boolean'],
+    ParentType,
+    ContextType
+  >;
   hasNCMECReportingEnabled?: Resolver<
     GQLResolversTypes['Boolean'],
     ParentType,
@@ -13469,6 +13520,11 @@ export type GQLQueryResolvers<
     ContextType
   >;
   apiKey?: Resolver<GQLResolversTypes['String'], ParentType, ContextType>;
+  apiKeyPermissions?: Resolver<
+    ReadonlyArray<GQLResolversTypes['ApiKeyPermissionDefinition']>,
+    ParentType,
+    ContextType
+  >;
   apiKeys?: Resolver<
     ReadonlyArray<GQLResolversTypes['ApiKey']>,
     ParentType,
@@ -16239,6 +16295,7 @@ export type GQLResolvers<ContextType = Context> = {
   AllRuleInsights?: GQLAllRuleInsightsResolvers<ContextType>;
   ApiKey?: GQLApiKeyResolvers<ContextType>;
   ApiKeyMutationError?: GQLApiKeyMutationErrorResolvers<ContextType>;
+  ApiKeyPermissionDefinition?: GQLApiKeyPermissionDefinitionResolvers<ContextType>;
   AppealEnqueueSourceInfo?: GQLAppealEnqueueSourceInfoResolvers<ContextType>;
   AppealSettings?: GQLAppealSettingsResolvers<ContextType>;
   AutomaticCloseDecisionComponent?: GQLAutomaticCloseDecisionComponentResolvers<ContextType>;
@@ -16578,4 +16635,9 @@ export type GQLResolvers<ContextType = Context> = {
 
 export type GQLDirectiveResolvers<ContextType = Context> = {
   publicResolver?: GQLPublicResolverDirectiveResolver<any, any, ContextType>;
+  requiresPermissions?: GQLRequiresPermissionsDirectiveResolver<
+    any,
+    any,
+    ContextType
+  >;
 };

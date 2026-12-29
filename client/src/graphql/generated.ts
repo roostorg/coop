@@ -326,6 +326,7 @@ export type GQLApiKey = {
   readonly isActive: Scalars['Boolean']['output'];
   readonly lastUsedAt?: Maybe<Scalars['String']['output']>;
   readonly name: Scalars['String']['output'];
+  readonly permissions: ReadonlyArray<Scalars['String']['output']>;
 };
 
 export type GQLApiKeyMutationError = GQLError & {
@@ -336,6 +337,12 @@ export type GQLApiKeyMutationError = GQLError & {
   readonly status: Scalars['Int']['output'];
   readonly title: Scalars['String']['output'];
   readonly type: ReadonlyArray<Scalars['String']['output']>;
+};
+
+export type GQLApiKeyPermissionDefinition = {
+  readonly __typename: 'ApiKeyPermissionDefinition';
+  readonly description: Scalars['String']['output'];
+  readonly value: Scalars['String']['output'];
 };
 
 export const GQLAppealDecision = {
@@ -746,6 +753,7 @@ export type GQLCreateActionInput = {
 export type GQLCreateApiKeyInput = {
   readonly description?: InputMaybe<Scalars['String']['input']>;
   readonly name: Scalars['String']['input'];
+  readonly permissions: ReadonlyArray<Scalars['String']['input']>;
 };
 
 export type GQLCreateApiKeyResponse =
@@ -2430,6 +2438,8 @@ export type GQLManualReviewQueue = {
   readonly explicitlyAssignedReviewers: ReadonlyArray<GQLUser>;
   readonly hiddenActionIds: ReadonlyArray<Scalars['ID']['output']>;
   readonly id: Scalars['ID']['output'];
+  /** Active jobs held by reviewers, excluded from pendingJobCount. */
+  readonly inReviewJobCount: Scalars['Int']['output'];
   readonly isAppealsQueue: Scalars['Boolean']['output'];
   readonly isDefaultQueue: Scalars['Boolean']['output'];
   readonly jobSortType: GQLJobSortType;
@@ -3505,6 +3515,7 @@ export type GQLOrg = {
    */
   readonly failedNcmecSubmissions: ReadonlyArray<GQLNcmecFailedSubmission>;
   readonly hasAppealsEnabled: Scalars['Boolean']['output'];
+  readonly hasHashBanksEnabled: Scalars['Boolean']['output'];
   readonly hasNCMECReportingEnabled: Scalars['Boolean']['output'];
   readonly hasPartialItemsEndpoint: Scalars['Boolean']['output'];
   readonly hasReportingRulesEnabled: Scalars['Boolean']['output'];
@@ -3734,6 +3745,7 @@ export type GQLQuery = {
   readonly allRuleInsights?: Maybe<GQLAllRuleInsights>;
   /** @deprecated Use `apiKeys` instead. */
   readonly apiKey: Scalars['String']['output'];
+  readonly apiKeyPermissions: ReadonlyArray<GQLApiKeyPermissionDefinition>;
   readonly apiKeys: ReadonlyArray<GQLApiKey>;
   readonly appealSettings?: Maybe<GQLAppealSettings>;
   readonly availableIntegrations: ReadonlyArray<GQLIntegrationMetadata>;
@@ -3787,14 +3799,14 @@ export type GQLQuery = {
   readonly org?: Maybe<GQLOrg>;
   readonly partialItems: GQLPartialItemsResponse;
   readonly passwordRequirements: GQLPasswordRequirements;
-  /** Server-owned grouping + ordering for the role-editor UI. Gated on MANAGE_ROLES. */
+  /** Server-owned grouping and ordering for the role editor. */
   readonly permissionGroups: ReadonlyArray<GQLPermissionGroup>;
   readonly policy?: Maybe<GQLPolicy>;
   readonly recentModerationActivity: GQLModerationActivityPage;
   readonly recentUserStrikeActions: ReadonlyArray<GQLRecentUserStrikeActions>;
   readonly reportingInsights: GQLReportingInsights;
   readonly reportingRule?: Maybe<GQLReportingRule>;
-  /** All system roles for the invoking admin's org. Gated on MANAGE_ROLES. */
+  /** All system roles for the caller's organization. */
   readonly rolesForOrg: ReadonlyArray<GQLRole>;
   readonly rule?: Maybe<GQLRule>;
   readonly spotTestRule: GQLRuleExecutionResult;
@@ -4833,6 +4845,7 @@ export const GQLSignalType = {
   TextSimilarityScore: 'TEXT_SIMILARITY_SCORE',
   UserScore: 'USER_SCORE',
   UserStrikeValue: 'USER_STRIKE_VALUE',
+  VideoClipMatch: 'VIDEO_CLIP_MATCH',
   ZentropiLabeler: 'ZENTROPI_LABELER',
 } as const;
 
@@ -5113,6 +5126,7 @@ export type GQLUpdateApiKeyInput = {
   readonly description?: InputMaybe<Scalars['String']['input']>;
   readonly id: Scalars['ID']['input'];
   readonly name: Scalars['String']['input'];
+  readonly permissions?: InputMaybe<ReadonlyArray<Scalars['String']['input']>>;
 };
 
 export type GQLUpdateApiKeyResponse =
@@ -5653,11 +5667,17 @@ export type GQLApiKeysQueryVariables = Exact<{ [key: string]: never }>;
 
 export type GQLApiKeysQuery = {
   readonly __typename: 'Query';
+  readonly apiKeyPermissions: ReadonlyArray<{
+    readonly __typename: 'ApiKeyPermissionDefinition';
+    readonly value: string;
+    readonly description: string;
+  }>;
   readonly apiKeys: ReadonlyArray<{
     readonly __typename: 'ApiKey';
     readonly id: string;
     readonly name: string;
     readonly description?: string | null;
+    readonly permissions: ReadonlyArray<string>;
     readonly createdAt: string;
     readonly lastUsedAt?: string | null;
   }>;
@@ -5699,6 +5719,7 @@ export type GQLUpdateApiKeyMutation = {
           readonly id: string;
           readonly name: string;
           readonly description?: string | null;
+          readonly permissions: ReadonlyArray<string>;
         };
       };
 };
@@ -5760,6 +5781,7 @@ export type GQLRotateApiKeyMutation = {
           readonly id: string;
           readonly name: string;
           readonly description?: string | null;
+          readonly permissions: ReadonlyArray<string>;
           readonly createdAt: string;
           readonly lastUsedAt?: string | null;
           readonly createdBy?: string | null;
@@ -6147,6 +6169,7 @@ export type GQLDashboardOrgQuery = {
     readonly hasReportingRulesEnabled: boolean;
     readonly hasNCMECReportingEnabled: boolean;
     readonly hasAppealsEnabled: boolean;
+    readonly hasHashBanksEnabled: boolean;
   } | null;
   readonly me?: {
     readonly __typename: 'User';
@@ -11331,11 +11354,28 @@ export type GQLManualReviewQueuesQuery = {
       readonly id: string;
       readonly name: string;
       readonly description?: string | null;
-      readonly pendingJobCount: number;
-      readonly oldestJobCreatedAt?: Date | string | null;
       readonly isDefaultQueue: boolean;
       readonly isAppealsQueue: boolean;
       readonly jobSortType: GQLJobSortType;
+    }>;
+  } | null;
+};
+
+export type GQLManualReviewQueueCountsQueryVariables = Exact<{
+  [key: string]: never;
+}>;
+
+export type GQLManualReviewQueueCountsQuery = {
+  readonly __typename: 'Query';
+  readonly me?: {
+    readonly __typename: 'User';
+    readonly id: string;
+    readonly reviewableQueues: ReadonlyArray<{
+      readonly __typename: 'ManualReviewQueue';
+      readonly id: string;
+      readonly pendingJobCount: number;
+      readonly inReviewJobCount: number;
+      readonly oldestJobCreatedAt?: Date | string | null;
     }>;
   } | null;
 };
@@ -27325,10 +27365,15 @@ export const GQLActionFragmentFragmentDoc = gql`
 `;
 export const GQLApiKeysDocument = gql`
   query ApiKeys {
+    apiKeyPermissions {
+      value
+      description
+    }
     apiKeys {
       id
       name
       description
+      permissions
       createdAt
       lastUsedAt
     }
@@ -27486,6 +27531,7 @@ export const GQLUpdateApiKeyDocument = gql`
           id
           name
           description
+          permissions
         }
       }
       ... on ApiKeyMutationError {
@@ -27699,6 +27745,7 @@ export const GQLRotateApiKeyDocument = gql`
           id
           name
           description
+          permissions
           createdAt
           lastUsedAt
           createdBy
@@ -29489,6 +29536,7 @@ export const GQLDashboardOrgDocument = gql`
       hasReportingRulesEnabled
       hasNCMECReportingEnabled
       hasAppealsEnabled
+      hasHashBanksEnabled
     }
     me {
       id
@@ -34946,8 +34994,6 @@ export const GQLManualReviewQueuesDocument = gql`
         id
         name
         description
-        pendingJobCount
-        oldestJobCreatedAt
         isDefaultQueue
         isAppealsQueue
         jobSortType
@@ -35045,6 +35091,110 @@ export type GQLManualReviewQueuesSuspenseQueryHookResult = ReturnType<
 export type GQLManualReviewQueuesQueryResult = Apollo.QueryResult<
   GQLManualReviewQueuesQuery,
   GQLManualReviewQueuesQueryVariables
+>;
+export const GQLManualReviewQueueCountsDocument = gql`
+  query ManualReviewQueueCounts {
+    me {
+      id
+      reviewableQueues {
+        id
+        pendingJobCount
+        inReviewJobCount
+        oldestJobCreatedAt
+      }
+    }
+  }
+`;
+
+/**
+ * __useGQLManualReviewQueueCountsQuery__
+ *
+ * To run a query within a React component, call `useGQLManualReviewQueueCountsQuery` and pass it any options that fit your needs.
+ * When your component renders, `useGQLManualReviewQueueCountsQuery` returns an object from Apollo Client that contains loading, error, and data properties
+ * you can use to render your UI.
+ *
+ * @param baseOptions options that will be passed into the query, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options;
+ *
+ * @example
+ * const { data, loading, error } = useGQLManualReviewQueueCountsQuery({
+ *   variables: {
+ *   },
+ * });
+ */
+export function useGQLManualReviewQueueCountsQuery(
+  baseOptions?: Apollo.QueryHookOptions<
+    GQLManualReviewQueueCountsQuery,
+    GQLManualReviewQueueCountsQueryVariables
+  >,
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useQuery<
+    GQLManualReviewQueueCountsQuery,
+    GQLManualReviewQueueCountsQueryVariables
+  >(GQLManualReviewQueueCountsDocument, options);
+}
+export function useGQLManualReviewQueueCountsLazyQuery(
+  baseOptions?: Apollo.LazyQueryHookOptions<
+    GQLManualReviewQueueCountsQuery,
+    GQLManualReviewQueueCountsQueryVariables
+  >,
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useLazyQuery<
+    GQLManualReviewQueueCountsQuery,
+    GQLManualReviewQueueCountsQueryVariables
+  >(GQLManualReviewQueueCountsDocument, options);
+}
+// @ts-ignore
+export function useGQLManualReviewQueueCountsSuspenseQuery(
+  baseOptions?: Apollo.SuspenseQueryHookOptions<
+    GQLManualReviewQueueCountsQuery,
+    GQLManualReviewQueueCountsQueryVariables
+  >,
+): Apollo.UseSuspenseQueryResult<
+  GQLManualReviewQueueCountsQuery,
+  GQLManualReviewQueueCountsQueryVariables
+>;
+export function useGQLManualReviewQueueCountsSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        GQLManualReviewQueueCountsQuery,
+        GQLManualReviewQueueCountsQueryVariables
+      >,
+): Apollo.UseSuspenseQueryResult<
+  GQLManualReviewQueueCountsQuery | undefined,
+  GQLManualReviewQueueCountsQueryVariables
+>;
+export function useGQLManualReviewQueueCountsSuspenseQuery(
+  baseOptions?:
+    | Apollo.SkipToken
+    | Apollo.SuspenseQueryHookOptions<
+        GQLManualReviewQueueCountsQuery,
+        GQLManualReviewQueueCountsQueryVariables
+      >,
+) {
+  const options =
+    baseOptions === Apollo.skipToken
+      ? baseOptions
+      : { ...defaultOptions, ...baseOptions };
+  return Apollo.useSuspenseQuery<
+    GQLManualReviewQueueCountsQuery,
+    GQLManualReviewQueueCountsQueryVariables
+  >(GQLManualReviewQueueCountsDocument, options);
+}
+export type GQLManualReviewQueueCountsQueryHookResult = ReturnType<
+  typeof useGQLManualReviewQueueCountsQuery
+>;
+export type GQLManualReviewQueueCountsLazyQueryHookResult = ReturnType<
+  typeof useGQLManualReviewQueueCountsLazyQuery
+>;
+export type GQLManualReviewQueueCountsSuspenseQueryHookResult = ReturnType<
+  typeof useGQLManualReviewQueueCountsSuspenseQuery
+>;
+export type GQLManualReviewQueueCountsQueryResult = Apollo.QueryResult<
+  GQLManualReviewQueueCountsQuery,
+  GQLManualReviewQueueCountsQueryVariables
 >;
 export const GQLRoutingRulesDocument = gql`
   query RoutingRules {
@@ -47347,6 +47497,7 @@ export const namedOperations = {
     ManualReviewQueue: 'ManualReviewQueue',
     ManualReviewQueueJobsPreview: 'ManualReviewQueueJobsPreview',
     ManualReviewQueues: 'ManualReviewQueues',
+    ManualReviewQueueCounts: 'ManualReviewQueueCounts',
     RoutingRules: 'RoutingRules',
     getResolvedJobsForUser: 'getResolvedJobsForUser',
     getSkippedJobsForUser: 'getSkippedJobsForUser',

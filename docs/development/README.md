@@ -29,9 +29,9 @@ To get Coop running:
 
    ```
    0.40.4
-   Found '.nvmrc' with version <24.22.1>
-   v24.22.1 is already installed.
-   Now using node v24.22.1 (npm v11.19.1)
+   Found '.nvmrc' with version <26.15.1>
+   v26.15.1 is already installed.
+   Now using node v26.15.1 (npm v11.21.3)
    Docker version 29.4.3, build 055a478
    ```
 
@@ -143,7 +143,7 @@ docs: explain local development setup
 feat(api)!: require a queue identifier
 ```
 
-For breaking changes, put `!` immediately before the colon and explain the impact and migration steps in the PR description. Preserve that explanation in the squash commit body, preferably with a `BREAKING CHANGE: <explanation>` footer.
+For breaking changes, put `!` immediately before the colon and explain the impact and migration steps in the PR description. CI compares GraphQL schemas and fails unmarked breaking changes. Preserve the explanation in the squash commit body, preferably with a `BREAKING CHANGE: <explanation>` footer.
 
 ### Blocking a merge
 

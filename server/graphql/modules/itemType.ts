@@ -455,31 +455,34 @@ const typeDefs = /* GraphQL */ `
     | CannotDeleteDefaultUserError
 
   type Query {
-    itemType(id: ID!, version: String): ItemType
+    itemType(id: ID!, version: String): ItemType @requiresPermissions(anyOf: [])
     itemTypes(identifiers: [ItemTypeIdentifierInput!]!): [ItemType!]!
+      @requiresPermissions(anyOf: [])
     partialItems(input: [ItemIdentifierInput!]!): PartialItemsResponse!
+      @requiresPermissions(anyOf: [])
   }
 
   type Mutation {
     createContentItemType(
       input: CreateContentItemTypeInput!
-    ): MutateContentItemTypeResponse!
+    ): MutateContentItemTypeResponse! @requiresPermissions(anyOf: [])
     updateContentItemType(
       input: UpdateContentItemTypeInput!
-    ): MutateContentItemTypeResponse!
+    ): MutateContentItemTypeResponse! @requiresPermissions(anyOf: [])
     createThreadItemType(
       input: CreateThreadItemTypeInput!
-    ): MutateThreadItemTypeResponse!
+    ): MutateThreadItemTypeResponse! @requiresPermissions(anyOf: [])
     updateThreadItemType(
       input: UpdateThreadItemTypeInput!
-    ): MutateThreadItemTypeResponse!
+    ): MutateThreadItemTypeResponse! @requiresPermissions(anyOf: [])
     createUserItemType(
       input: CreateUserItemTypeInput!
-    ): MutateUserItemTypeResponse!
+    ): MutateUserItemTypeResponse! @requiresPermissions(anyOf: [])
     updateUserItemType(
       input: UpdateUserItemTypeInput!
-    ): MutateUserItemTypeResponse!
+    ): MutateUserItemTypeResponse! @requiresPermissions(anyOf: [])
     deleteItemType(id: ID!): DeleteItemTypeResponse!
+      @requiresPermissions(anyOf: [])
   }
 `;
 

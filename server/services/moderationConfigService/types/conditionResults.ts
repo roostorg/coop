@@ -45,7 +45,7 @@ export type ConditionResult =
   | ({ outcome: ConditionFailureOutcome; }
         & ConditionFailureMetadata
         & WithUndefined<ConditionCompletionMetadata>
-        & ConditionResultCommonMetadata)
+        & ConditionResultCommonMetadata);
 
 export type ConditionWithResult =
   LeafConditionWithResult | ConditionSetWithResult;

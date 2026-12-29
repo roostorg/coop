@@ -9,7 +9,7 @@ const typeDefs = /* GraphQL */ `
   }
 
   type Query {
-    reportingInsights: ReportingInsights!
+    reportingInsights: ReportingInsights! @requiresPermissions(anyOf: [])
   }
 `;
 

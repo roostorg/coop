@@ -130,9 +130,46 @@ See `SignalEvaluationContext` in `@roostorg/coop-types` for the full shape.
 - Threads include up to `maxThreadMessages` messages from the 90 days before
   the item, 20 by default. Each message is read from storage for every
   evaluation that runs your signal, so ask for only as many as your model uses.
+  Coop attempts to store each submission before running rules, whether it
+  arrives through `POST /api/v1/items/async/` or the legacy
+  `POST /api/v1/content/`. Stored submissions are kept for 30 days, the default
+  TTL of the `item_submission_by_thread` table. On `/content`, Coop waits at
+  most 1 second for the write. A failed or slow write does not block rules, but
+  that submission can then be missing from the thread context of later
+  submissions.
 - Coop doesn't trim message text. Apply your own size limits before sending
   context to your backend.
 - User items are passed by ID and type only, never their data.
 - No context is loaded for an integration the organization hasn't configured.
 
 Evaluation context requires `@roostorg/coop-types >= 3.0.0`.
+
+### Which field is scored (`inputFieldName`)
+
+When a rule runs a plugin signal on a content field and Coop loads evaluation
+context for that signal (see [Evaluation context](#evaluation-context-contextneeds)),
+`input.inputFieldName` holds that field's name. A signal for which Coop loads
+no context does not receive it. A signal that scores a conversation can use it
+to read the same field from each earlier message:
+
+```ts
+async run(input) {
+  const field = input.inputFieldName ?? 'text';
+  const earlier = (input.context?.thread?.messages ?? [])
+    .map((message) => message.data[field])
+    .filter((value): value is string => typeof value === 'string');
+  // ...
+}
+```
+
+Earlier messages in the thread can belong to a different item type than the
+item being scored, so `message.data[field]` can be missing. When the scored
+field has type `ARRAY` or `MAP`, its value is an array or an object, and the
+`typeof value === 'string'` filter in the example drops it.
+
+`inputFieldName` is also absent when the rule scores something other than a
+single content field: a derived field, a combined Coop input such as
+**All text**, or the user ID. A signal that reads earlier messages therefore
+needs a default field name, as in the example above.
+
+`inputFieldName` requires `@roostorg/coop-types >= 3.1.0`.

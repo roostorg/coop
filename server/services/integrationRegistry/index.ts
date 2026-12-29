@@ -20,7 +20,7 @@ export type IntegrationRegistry = Readonly<{
   getAvailableIntegrations(): AvailableIntegration[];
   has(id: string): boolean;
   getConfigurableIds(): readonly string[];
-  /** Plugin (packageSpec, integrationId) entries for loading plugin signals. */
+  /** Plugin (packageSpec, integrationId, resolvedPath) entries for loading plugin signals. */
   getPluginEntries(): readonly PluginEntry[];
   /** Absolute path to main plugin logo (manifest.logoPath). */
   getPluginLogoFilePath(integrationId: string): string | undefined;

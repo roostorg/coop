@@ -1,6 +1,5 @@
 import { Button } from '@/coop-ui/Button';
 import { fireEvent, render, screen } from '@testing-library/react';
-import React from 'react';
 
 import {
   Popover,

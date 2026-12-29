@@ -4,7 +4,6 @@
  */
 
 import { createRequire } from 'module';
-import path from 'path';
 import { isCoopIntegrationPlugin } from '@roostorg/coop-types';
 
 import { setOwn } from '../../../utils/misc.js';
@@ -22,7 +21,8 @@ export type PluginSignalsByType = Record<
 >;
 
 /**
- * For each plugin entry, requires the package, calls createSignals(context) if
+ * For each plugin entry, requires the package from the path that loadPlugins
+ * resolved (so both loaders share one module instance), calls createSignals(context) if
  * present, wraps each returned descriptor in PluginSignalAdapter, and returns
  * a map of signalTypeId -> adapter. Uses getByIntegrationId for credential lookup.
  */
@@ -30,14 +30,14 @@ export function loadPluginSignals(
   pluginEntries: readonly PluginEntry[],
   signalAuthService: SignalAuthService,
 ): PluginSignalsByType {
-  const require = createRequire(path.join(process.cwd(), 'package.json'));
+  const require = createRequire(import.meta.url);
   const byType: PluginSignalsByType = {};
 
-  for (const { packageSpec, integrationId } of pluginEntries) {
+  for (const { packageSpec, integrationId, resolvedPath } of pluginEntries) {
     let plugin: unknown;
     try {
-      // eslint-disable-next-line security/detect-non-literal-require -- package spec from integrations config (deployment-controlled), not user input
-      plugin = require(packageSpec);
+      // eslint-disable-next-line security/detect-non-literal-require -- absolute path resolved by loadPlugins from the integrations config (deployment-controlled), not user input
+      plugin = require(resolvedPath);
     } catch (err: unknown) {
       throw new Error(
         `Failed to load integration package "${packageSpec}" for signals: ${err instanceof Error ? err.message : String(err)}`,

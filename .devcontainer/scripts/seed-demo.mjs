@@ -259,12 +259,48 @@ async function createRule(input) {
   return expectSuccess(createContentRule, `Rule ${input.name}`).data.id;
 }
 
-async function rotateApiKey() {
-  const { rotateApiKey } = await graphql(
+const API_KEY_NAME = 'Demo data';
+
+// A working secret for the demo's API key. A key's secret is only returned when
+// the key is created or rotated, so the key an earlier run created is rotated;
+// only an active key can be. The key may do just what the seeder uses it for.
+async function demoApiKey() {
+  const { apiKeys } = await graphql(/* GraphQL */ `
+    query DemoApiKeys {
+      apiKeys {
+        id
+        name
+        isActive
+      }
+    }
+  `);
+  const existing = apiKeys.find((k) => k.name === API_KEY_NAME && k.isActive);
+
+  if (existing) {
+    const { rotateApiKey } = await graphql(
+      /* GraphQL */ `
+        mutation DemoRotateApiKey($input: RotateApiKeyInput!) {
+          rotateApiKey(input: $input) {
+            ... on RotateApiKeySuccessResponse {
+              apiKey
+            }
+            ... on Error {
+              title
+              detail
+            }
+          }
+        }
+      `,
+      { input: { id: existing.id } },
+    );
+    return expectSuccess(rotateApiKey, 'API key').apiKey;
+  }
+
+  const { createApiKey } = await graphql(
     /* GraphQL */ `
-      mutation DemoRotateApiKey($input: RotateApiKeyInput!) {
-        rotateApiKey(input: $input) {
-          ... on RotateApiKeySuccessResponse {
+      mutation DemoCreateApiKey($input: CreateApiKeyInput!) {
+        createApiKey(input: $input) {
+          ... on CreateApiKeySuccessResponse {
             apiKey
           }
           ... on Error {
@@ -274,9 +310,15 @@ async function rotateApiKey() {
         }
       }
     `,
-    { input: { name: 'Demo data', description: 'Used by the demo seeder' } },
+    {
+      input: {
+        name: API_KEY_NAME,
+        description: 'Used by the demo seeder',
+        permissions: ['items:write', 'reports:write'],
+      },
+    },
   );
-  return expectSuccess(rotateApiKey, 'API key').apiKey;
+  return expectSuccess(createApiKey, 'API key').apiKey;
 }
 
 async function rest(path, apiKey, body) {
@@ -431,7 +473,7 @@ async function main() {
     }),
   );
 
-  const apiKey = await rotateApiKey();
+  const apiKey = await demoApiKey();
   const now = Date.now();
   const authorId = (i) => `demo-user-${(i % 5) + 1}`;
   const postItem = (i) => ({

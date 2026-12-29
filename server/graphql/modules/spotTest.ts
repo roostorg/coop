@@ -4,11 +4,12 @@ import { RuleEnvironment } from '../../rule_engine/RuleEngine.js';
 import { rawItemSubmissionToItemSubmission } from '../../services/itemProcessingService/index.js';
 import { jsonStringify } from '../../utils/encoding.js';
 import type { GQLQueryResolvers } from '../generated.js';
-import { unauthenticatedError } from '../utils/errors.js';
+import { requireAuthenticatedUser } from '../utils/authorization.js';
 
 const typeDefs = /* GraphQL */ `
   extend type Query {
     spotTestRule(ruleId: ID!, item: SpotTestItemInput!): RuleExecutionResult!
+      @requiresPermissions(anyOf: [])
   }
 
   input SpotTestItemInput {
@@ -18,12 +19,9 @@ const typeDefs = /* GraphQL */ `
 `;
 
 const Query: GQLQueryResolvers = {
-  async spotTestRule(_, { ruleId, item }, { services, dataSources, getUser }) {
-    const user = getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
+  async spotTestRule(_, { ruleId, item }, context) {
+    const { services, dataSources } = context;
+    const user = requireAuthenticatedUser(context);
     const [itemTypes, rule] = await Promise.all([
       services.ModerationConfigService.getItemTypes({
         orgId: user.orgId,

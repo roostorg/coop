@@ -1,6 +1,6 @@
 import { Tag } from 'antd';
 import { Hash } from 'lucide-react';
-import React, { MouseEvent, useCallback, useMemo, useState } from 'react';
+import { MouseEvent, useCallback, useMemo, useState } from 'react';
 import { Helmet } from 'react-helmet-async';
 import { useNavigate } from 'react-router';
 
@@ -81,7 +81,7 @@ export default function HashBanksDashboard() {
   }, []);
 
   const { data: permissionsData } = useGQLPermissionsQuery();
-  const canDeleteBanks = userHasPermissions(permissionsData?.me?.permissions, [
+  const canEditBanks = userHasPermissions(permissionsData?.me?.permissions, [
     GQLUserPermission.MutateLiveRules,
   ]);
 
@@ -91,12 +91,12 @@ export default function HashBanksDashboard() {
         <RowMutations
           onEdit={(event: MouseEvent) => editBank(id, event)}
           onDelete={(event: MouseEvent) => showModal(id, event)}
-          canDelete={canDeleteBanks}
+          canDelete={canEditBanks}
           deleteDisabledTooltipTitle="To delete Hash Banks, ask your organization's admin to upgrade your role to Rules Manager or Admin."
         />
       );
     },
-    [canDeleteBanks, editBank, showModal],
+    [canEditBanks, editBank, showModal],
   );
 
   const columns = useMemo(
@@ -222,6 +222,8 @@ export default function HashBanksDashboard() {
       buttonTitle="Create Hash Banks"
       dashboardName="Hash Banks"
       icon={<Hash className="w-24 h-24" />}
+      buttonDisabled={!canEditBanks}
+      disabledTooltipTitle="To create Hash Banks, ask your organization's admin to upgrade your role to Rules Manager or Admin."
     />
   );
 

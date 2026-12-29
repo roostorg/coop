@@ -175,6 +175,15 @@ describe('User Strike Service', () => {
   );
 
   testWithStrikes(
+    'returns no strike counts for an org without strikes',
+    async ({ userStrikeService }) => {
+      expect(
+        await userStrikeService.getAllUserStrikeCountsForOrg(uid()),
+      ).toEqual([]);
+    },
+  );
+
+  testWithStrikes(
     'Should properly calculate strike values using getAllUserStrikeCountsForOrg',
     async ({ userStrikeService }) => {
       const fakeTypeId = uid();

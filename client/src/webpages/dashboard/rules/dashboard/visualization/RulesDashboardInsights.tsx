@@ -759,7 +759,7 @@ export default function RulesDashboardInsights() {
       }
     })();
     return (
-      <div className="flex mt-9 mb-4 min-h-[400px]">
+      <div className="rules-insights-chart flex mt-9 mb-4 min-h-[400px]">
         {chart}
         {totalActionedSubmissionsInLookback === 0 ? null : (
           <RulesDashboardInsightsStats

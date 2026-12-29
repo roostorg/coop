@@ -8,43 +8,13 @@ import createUser from '../../test/fixtureHelpers/createUser.js';
 import { makeTransactionalTestWithFixture } from '../../test/harness/transactionalTest.js';
 import { disableConsoleLogging } from '../../test/setupMockedServer.js';
 import { type GQLCreateApiKeySuccessResponse } from '../generated.js';
-import {
-  Mutation as MutationResolvers,
-  Query as QueryResolvers,
-  resolvers,
-  typeDefs,
-} from './apiKey.js';
+import typeDefs from '../schema.js';
+import { authorizeSchema } from '../utils/authorization.js';
+import { resolvers } from './apiKey.js';
 
-const Query = QueryResolvers as {
-  apiKey: (
-    parent: unknown,
-    args: Record<string, never>,
-    ctx: unknown,
-  ) => Promise<string>;
-};
-
-const Mutation = MutationResolvers as {
-  rotateApiKey: (
-    parent: unknown,
-    args: { input: { id: string } },
-    ctx: unknown,
-  ) => Promise<unknown>;
-  rotateWebhookSigningKey: (
-    parent: unknown,
-    args: Record<string, never>,
-    ctx: unknown,
-  ) => Promise<unknown>;
-};
+const schema = authorizeSchema(makeExecutableSchema({ typeDefs, resolvers }));
 
 describe('apiKey resolvers', () => {
-  const schema = makeExecutableSchema({
-    typeDefs: [
-      typeDefs,
-      `interface Error { title: String! status: Int! type: [String!]! pointer: String detail: String requestId: String }`,
-    ],
-    resolvers,
-  });
-
   function makeCtx(permissions: readonly UserPermission[]) {
     const getActiveApiKeyForOrg = vi.fn(async () => ({ key: 'secret' }));
     const rotateApiKey = vi.fn();
@@ -95,7 +65,9 @@ describe('apiKey resolvers', () => {
           source,
           variableValues: {
             input: {
-              ...(operation === 'updateApiKey' ? { id: 'key-1' } : {}),
+              ...(operation === 'updateApiKey'
+                ? { id: 'key-1' }
+                : { permissions: [] }),
               name,
               description,
             },
@@ -147,8 +119,14 @@ describe('apiKey resolvers', () => {
           expect(result.errors).toBeUndefined();
           expect(service).toHaveBeenCalledWith(
             ...(operation === 'createApiKey'
-              ? ['org-1', expectedName, expectedDescription, 'user-1']
-              : ['key-1', 'org-1', expectedName, expectedDescription]),
+              ? ['org-1', expectedName, expectedDescription, 'user-1', []]
+              : [
+                  'key-1',
+                  'org-1',
+                  expectedName,
+                  expectedDescription,
+                  undefined,
+                ]),
           );
         },
       );
@@ -167,7 +145,7 @@ describe('apiKey resolvers', () => {
     };
 
     it.each([
-      ['createApiKey', '(input: { name: "Reports" })'],
+      ['createApiKey', '(input: { name: "Reports", permissions: [] })'],
       ['updateApiKey', '(input: { id: "key-1", name: "Reports" })'],
       ['deleteApiKey', '(id: "key-1")'],
       ['rotateApiKey', '(input: { id: "key-1" })'],
@@ -208,7 +186,7 @@ describe('apiKey resolvers', () => {
     it.each([
       [
         'createApiKey',
-        '(input: { name: "Reports" })',
+        '(input: { name: "Reports", permissions: [] })',
         'CreateApiKeySuccessResponse',
         { apiKey: 'secret', record },
       ],
@@ -306,33 +284,163 @@ describe('apiKey resolvers', () => {
     });
 
     const operations = [
+      '{ apiKey }',
       '{ apiKeys { id name } }',
-      'mutation { createApiKey(input: { name: "Reports" }) { __typename } }',
+      'mutation { createApiKey(input: { permissions: [], name: "Reports" }) { __typename } }',
       'mutation { deleteApiKey(id: "key-2") { __typename } }',
       'mutation { updateApiKey(input: { id: "key-2", name: "Renamed" }) { __typename } }',
+      'mutation { rotateApiKey(input: { id: "key-2" }) { __typename } }',
+      'mutation { rotateWebhookSigningKey { __typename } }',
     ];
 
     it.each(operations)('requires an administrator for %s', async (source) => {
-      const { ctx } = makeCtx([UserPermission.VIEW_MRT]);
+      const {
+        ctx,
+        getActiveApiKeyForOrg,
+        rotateApiKey,
+        rotateWebhookSigningKey,
+      } = makeCtx([UserPermission.VIEW_MRT]);
       const forbidden = await graphql({ schema, source, contextValue: ctx });
-      expect(forbidden.errors?.[0].message).toBe(
-        'User does not have permission to manage API keys',
-      );
+      expect(forbidden.errors?.[0].extensions.code).toBe('FORBIDDEN');
       const unauthenticated = await graphql({
         schema,
         source,
         contextValue: { ...ctx, getUser: () => null },
       });
-      expect(unauthenticated.errors?.[0].message).toBe(
-        'Authenticated user required',
+      expect(unauthenticated.errors?.[0].extensions.code).toBe(
+        'UNAUTHENTICATED',
       );
+      expect(getActiveApiKeyForOrg).not.toHaveBeenCalled();
+      expect(rotateApiKey).not.toHaveBeenCalled();
+      expect(rotateWebhookSigningKey).not.toHaveBeenCalled();
     });
+
+    testWithOrg(
+      'creates keys with exactly the given permissions',
+      async ({ deps, execute, org }) => {
+        for (const permissions of [
+          [],
+          ['items:write', 'actions:execute'],
+          ['items:read', 'reports:write'],
+        ]) {
+          const result = await execute(
+            `mutation Create($permissions: [String!]!) {
+              createApiKey(input: { name: "Integration", permissions: $permissions }) {
+                ... on CreateApiKeySuccessResponse {
+                  apiKey
+                  record { permissions }
+                }
+              }
+            }`,
+            { permissions },
+          );
+          expect(result.errors).toBeUndefined();
+          const created = result.data!
+            .createApiKey as GQLCreateApiKeySuccessResponse;
+          expect(created.record.permissions).toEqual(permissions);
+          expect(
+            await deps.ApiKeyService.validateApiKey(created.apiKey),
+          ).toEqual({
+            orgId: org.id,
+            permissions,
+          });
+        }
+      },
+    );
+
+    for (const operation of ['createApiKey', 'updateApiKey'] as const) {
+      testWithOrg(
+        `returns invalid input for unknown permissions in ${operation}`,
+        async ({ deps, execute, org }) => {
+          const { record } = await deps.ApiKeyService.createApiKey(
+            org.id,
+            'Reports',
+            null,
+            null,
+            ['items:read'],
+          );
+          const before = await deps.ApiKeyService.getApiKeysForOrg(org.id);
+          const result = await execute(
+            `mutation Save($input: ${operation === 'createApiKey' ? 'CreateApiKeyInput' : 'UpdateApiKeyInput'}!) {
+              ${operation}(input: $input) {
+                __typename
+                ... on ApiKeyMutationError { status type title }
+              }
+            }`,
+            {
+              input: {
+                ...(operation === 'updateApiKey' ? { id: record.id } : {}),
+                name: 'Changed',
+                permissions: ['unknown:permission'],
+              },
+            },
+          );
+          expect(result.errors).toBeUndefined();
+          expect(result.data?.[operation]).toEqual({
+            __typename: 'ApiKeyMutationError',
+            status: 400,
+            type: ['/errors/invalid-user-input'],
+            title: 'Unknown API key permission: "unknown:permission"',
+          });
+          expect(await deps.ApiKeyService.getApiKeysForOrg(org.id)).toEqual(
+            before,
+          );
+        },
+      );
+    }
+
+    testWithOrg(
+      'edits permissions without changing the secret and preserves them when omitted',
+      async ({ deps, execute, org, foreignKey }) => {
+        const { apiKey, record } = await deps.ApiKeyService.createApiKey(
+          org.id,
+          'Reports',
+          null,
+          null,
+          ['items:read'],
+        );
+        const update = `mutation Update($id: ID!, $permissions: [String!]) {
+          updateApiKey(input: { id: $id, name: "Reports", permissions: $permissions }) {
+            ... on UpdateApiKeySuccessResponse { record { id permissions } }
+            ... on ApiKeyMutationError { status }
+          }
+        }`;
+        for (const permissions of [
+          ['reports:write', 'reports:write'],
+          undefined,
+          [],
+        ]) {
+          const expected =
+            permissions === undefined
+              ? ['reports:write']
+              : [...new Set(permissions)];
+          const result = await execute(update, { id: record.id, permissions });
+          expect(result.errors).toBeUndefined();
+          expect(result.data!.updateApiKey).toEqual({
+            record: { id: record.id, permissions: expected },
+          });
+          expect(await deps.ApiKeyService.validateApiKey(apiKey)).toEqual({
+            orgId: org.id,
+            permissions: expected,
+          });
+        }
+        const foreign = await execute(update, {
+          id: foreignKey.record.id,
+          permissions: ['items:write'],
+        });
+        expect(foreign.errors).toBeUndefined();
+        expect(foreign.data!.updateApiKey).toEqual({ status: 404 });
+        expect(
+          await deps.ApiKeyService.validateApiKey(foreignKey.apiKey),
+        ).toEqual({ orgId: foreignKey.record.orgId, permissions: [] });
+      },
+    );
 
     testWithOrg(
       'creates, edits, and deletes only keys in the authenticated organization',
       async ({ deps, execute, org, apiKey, user, foreignKey }) => {
         const created = await execute(`mutation {
-            createApiKey(input: { name: "Reports", description: "Report ingestion" }) {
+            createApiKey(input: { permissions: [], name: "Reports", description: "Report ingestion" }) {
               ... on CreateApiKeySuccessResponse {
                 apiKey
                 record { id name description isActive createdAt lastUsedAt createdBy }
@@ -351,7 +459,10 @@ describe('apiKey resolvers', () => {
           lastUsedAt: null,
           createdBy: user.id,
         });
-        expect(await deps.ApiKeyService.validateApiKey(secret)).toBe(org.id);
+        expect(await deps.ApiKeyService.validateApiKey(secret)).toEqual({
+          orgId: org.id,
+          permissions: [],
+        });
 
         const listed = await execute(
           '{ apiKeys { id name description isActive createdAt lastUsedAt createdBy } }',
@@ -406,9 +517,9 @@ describe('apiKey resolvers', () => {
           __typename: 'ApiKeyMutationError',
           status: 404,
         });
-        expect(await deps.ApiKeyService.validateApiKey(foreignKey.apiKey)).toBe(
-          foreignKey.record.orgId,
-        );
+        expect(
+          await deps.ApiKeyService.validateApiKey(foreignKey.apiKey),
+        ).toEqual({ orgId: foreignKey.record.orgId, permissions: [] });
 
         const deleted = await execute(
           'mutation Delete($id: ID!) { deleteApiKey(id: $id) { __typename ... on DeleteApiKeySuccessResponse { id } ... on ApiKeyMutationError { status } } }',
@@ -420,7 +531,9 @@ describe('apiKey resolvers', () => {
           id: record.id,
         });
         expect(await deps.ApiKeyService.validateApiKey(secret)).toBeNull();
-        expect(await deps.ApiKeyService.validateApiKey(apiKey)).toBe(org.id);
+        expect(await deps.ApiKeyService.validateApiKey(apiKey)).toMatchObject({
+          orgId: org.id,
+        });
 
         const stored = await deps.KyselyPg.selectFrom('public.api_keys')
           .select('id')
@@ -474,82 +587,17 @@ describe('apiKey resolvers', () => {
     );
   });
 
-  describe('Query.apiKey', () => {
-    it('throws unauthenticatedError when caller is not authenticated', async () => {
-      const { ctx, getActiveApiKeyForOrg } = makeCtx([
-        UserPermission.MANAGE_ORG,
-      ]);
-      const unauthenticatedCtx = { ...ctx, getUser: () => null };
-      await expect(Query.apiKey({}, {}, unauthenticatedCtx)).rejects.toThrow(
-        'Authenticated user required',
-      );
-      expect(getActiveApiKeyForOrg).not.toHaveBeenCalled();
+  it('returns the existence indicator when caller has MANAGE_ORG', async () => {
+    const { ctx, getActiveApiKeyForOrg } = makeCtx([UserPermission.MANAGE_ORG]);
+    const result = await graphql({
+      schema,
+      source: '{ apiKey }',
+      contextValue: ctx,
     });
-
-    it('throws forbiddenError when caller lacks MANAGE_ORG', async () => {
-      const { ctx, getActiveApiKeyForOrg } = makeCtx([UserPermission.VIEW_MRT]);
-      await expect(Query.apiKey({}, {}, ctx)).rejects.toThrow(
-        'User does not have permission to view the org API key',
-      );
-      expect(getActiveApiKeyForOrg).not.toHaveBeenCalled();
+    expect(result.errors).toBeUndefined();
+    expect(result.data).toEqual({
+      apiKey: 'API key exists (hidden for security)',
     });
-
-    it('returns the existence indicator when caller has MANAGE_ORG', async () => {
-      const { ctx, getActiveApiKeyForOrg } = makeCtx([
-        UserPermission.MANAGE_ORG,
-      ]);
-      await expect(Query.apiKey({}, {}, ctx)).resolves.toBe(
-        'API key exists (hidden for security)',
-      );
-      expect(getActiveApiKeyForOrg).toHaveBeenCalledWith('org-1');
-    });
-  });
-
-  describe('Mutation.rotateApiKey', () => {
-    it('throws unauthenticatedError when caller is not authenticated', async () => {
-      const { ctx, rotateApiKey } = makeCtx([UserPermission.MANAGE_ORG]);
-      const unauthenticatedCtx = { ...ctx, getUser: () => null };
-      await expect(
-        Mutation.rotateApiKey(
-          {},
-          { input: { id: 'key-2' } },
-          unauthenticatedCtx,
-        ),
-      ).rejects.toThrow('Authenticated user required');
-      expect(rotateApiKey).not.toHaveBeenCalled();
-    });
-
-    it('throws forbiddenError when caller lacks MANAGE_ORG', async () => {
-      const { ctx, rotateApiKey } = makeCtx([UserPermission.VIEW_MRT]);
-      await expect(
-        Mutation.rotateApiKey({}, { input: { id: 'key-2' } }, ctx),
-      ).rejects.toThrow('User does not have permission to rotate the API key');
-      expect(rotateApiKey).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('Mutation.rotateWebhookSigningKey', () => {
-    it('throws unauthenticatedError when caller is not authenticated', async () => {
-      const { ctx, rotateWebhookSigningKey } = makeCtx([
-        UserPermission.MANAGE_ORG,
-      ]);
-      const unauthenticatedCtx = { ...ctx, getUser: () => null };
-      await expect(
-        Mutation.rotateWebhookSigningKey({}, {}, unauthenticatedCtx),
-      ).rejects.toThrow('Authenticated user required');
-      expect(rotateWebhookSigningKey).not.toHaveBeenCalled();
-    });
-
-    it('throws forbiddenError when caller lacks MANAGE_ORG', async () => {
-      const { ctx, rotateWebhookSigningKey } = makeCtx([
-        UserPermission.VIEW_MRT,
-      ]);
-      await expect(
-        Mutation.rotateWebhookSigningKey({}, {}, ctx),
-      ).rejects.toThrow(
-        'User does not have permission to rotate the webhook signing key',
-      );
-      expect(rotateWebhookSigningKey).not.toHaveBeenCalled();
-    });
+    expect(getActiveApiKeyForOrg).toHaveBeenCalledWith('org-1');
   });
 });

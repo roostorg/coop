@@ -223,7 +223,11 @@ export default function MergedReportsComponent(props: {
         ) : (
           '—'
         ),
-        reason,
+        reason: (
+          <span className="min-w-0 whitespace-pre-line [overflow-wrap:anywhere]">
+            {reason}
+          </span>
+        ),
         reportTime: parseDatetimeToReadableStringInCurrentTimeZone(
           report.reportedAt,
         ),
