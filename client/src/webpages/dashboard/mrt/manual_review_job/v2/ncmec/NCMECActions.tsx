@@ -18,7 +18,7 @@ export const NCMECDecision = makeEnumLike([
   'Move to Different Queue',
 ]);
 
-type SkipDecisionType = 'Skip';
+type LeaveJobType = 'Skip' | 'Return Job';
 
 export type NCMECDecisionType = keyof typeof NCMECDecision;
 
@@ -43,6 +43,11 @@ export default function NCMECActions(props: {
   moveToQueueMenuVisible: boolean;
   setMoveToQueueMenuVisible: (visible: boolean) => void;
   skipToNextJob: () => void;
+  // Undefined when the reviewer may not return the job.
+  returnJob: (() => Promise<void>) | undefined;
+  busy: boolean;
+  returnModalVisible: boolean;
+  setReturnModalVisible: (visible: boolean) => void;
   disableKeyboardShortcuts: boolean;
 }) {
   const {
@@ -55,6 +60,10 @@ export default function NCMECActions(props: {
     moveToQueueMenuVisible,
     setMoveToQueueMenuVisible,
     skipToNextJob,
+    returnJob,
+    busy,
+    returnModalVisible,
+    setReturnModalVisible,
     disableKeyboardShortcuts,
   } = props;
   const [queueSearchString, setQueueSearchString] = useState<
@@ -110,7 +119,7 @@ export default function NCMECActions(props: {
   );
 
   const onClick = useCallback(
-    (decision: NCMECDecisionType | SkipDecisionType) => {
+    (decision: NCMECDecisionType | LeaveJobType) => {
       switch (decision) {
         case 'Send':
           setSendReportModalVisible(true);
@@ -128,6 +137,9 @@ export default function NCMECActions(props: {
         case 'Skip':
           setShowSkipConfirmation(true);
           break;
+        case 'Return Job':
+          setReturnModalVisible(true);
+          break;
       }
     },
     [
@@ -138,10 +150,11 @@ export default function NCMECActions(props: {
       setSendReportModalVisible,
       submitDecision,
       setShowSkipConfirmation,
+      setReturnModalVisible,
     ],
   );
 
-  const color = (decision: NCMECDecisionType | SkipDecisionType) => {
+  const color = (decision: NCMECDecisionType | LeaveJobType) => {
     switch (decision) {
       case 'Send':
         return 'text-white bg-coop-alert-red hover:bg-coop-alert-red-hover';
@@ -150,6 +163,7 @@ export default function NCMECActions(props: {
       case 'Move to Different Queue':
         return 'text-white bg-primary hover:bg-indigo-300';
       case 'Skip':
+      case 'Return Job':
         return 'text-slate-500 bg-slate-200 hover:bg-slate-300';
     }
   };
@@ -171,7 +185,7 @@ export default function NCMECActions(props: {
   );
 
   const button = useCallback(
-    (decision: NCMECDecisionType | SkipDecisionType) => {
+    (decision: NCMECDecisionType | LeaveJobType) => {
       const isDisabled = decision === 'Send' && !canSendReport;
       const button = (
         <div
@@ -281,9 +295,41 @@ export default function NCMECActions(props: {
       >
         Are you sure you want to skip this job?
       </CoopModal>
+      {returnJob && (
+        <CoopModal
+          title="Return Job"
+          visible={returnModalVisible}
+          footer={[
+            {
+              title: 'Cancel',
+              onClick: () => setReturnModalVisible(false),
+              type: 'secondary',
+              disabled: busy,
+            },
+            {
+              title: 'Return',
+              onClick: async () => {
+                await returnJob();
+                setReturnModalVisible(false);
+              },
+              type: 'primary',
+              loading: busy,
+              disabled: busy,
+            },
+          ]}
+          // Not dismissible mid-request: it covers the decision buttons, which
+          // must not be used on a job that is being returned.
+          onClose={() => {
+            if (!busy) setReturnModalVisible(false);
+          }}
+        >
+          Return this job to the queue? Your selections won't be saved.
+        </CoopModal>
+      )}
       <div className="relative flex items-center gap-4">
         {[...decisions.map((decision) => button(decision))]}
-        {button('Skip' satisfies SkipDecisionType)}
+        {button('Skip' satisfies LeaveJobType)}
+        {returnJob && button('Return Job' satisfies LeaveJobType)}
       </div>
     </div>
   );

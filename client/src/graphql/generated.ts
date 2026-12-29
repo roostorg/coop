@@ -4048,6 +4048,12 @@ export type GQLQueryUserHistoryArgs = {
   itemIdentifier: GQLItemIdentifierInput;
 };
 
+/** Users and roles to add to or remove from a queue's direct access. */
+export type GQLQueueAccessInput = {
+  readonly roleIds: ReadonlyArray<Scalars['ID']['input']>;
+  readonly userIds: ReadonlyArray<Scalars['ID']['input']>;
+};
+
 export type GQLQueueDoesNotExistError = GQLError & {
   readonly __typename: 'QueueDoesNotExistError';
   readonly detail?: Maybe<Scalars['String']['output']>;
@@ -5191,6 +5197,12 @@ export type GQLUpdateLocationBankInput = {
 export type GQLUpdateManualReviewQueueInput = {
   readonly actionIdsToHide: ReadonlyArray<Scalars['ID']['input']>;
   readonly actionIdsToUnhide: ReadonlyArray<Scalars['ID']['input']>;
+  /**
+   * Access to grant. Existing access is kept. If the same user or role ID is
+   * also in removeAccess, the request is rejected with BAD_USER_INPUT and
+   * nothing is saved. Cannot be combined with userIds or roleIds.
+   */
+  readonly addAccess?: InputMaybe<GQLQueueAccessInput>;
   readonly autoCloseJobs: Scalars['Boolean']['input'];
   readonly clearReportsDisposition?: InputMaybe<GQLMrtClearReportsDisposition>;
   readonly clearReportsScope?: InputMaybe<GQLMrtClearReportsScope>;
@@ -5201,8 +5213,24 @@ export type GQLUpdateManualReviewQueueInput = {
   readonly id: Scalars['ID']['input'];
   readonly jobSortType?: InputMaybe<GQLJobSortType>;
   readonly name?: InputMaybe<Scalars['String']['input']>;
-  readonly roleIds: ReadonlyArray<Scalars['ID']['input']>;
-  readonly userIds: ReadonlyArray<Scalars['ID']['input']>;
+  /**
+   * Access to remove. Access that isn't listed is kept. If the same user or
+   * role ID is also in addAccess, the request is rejected with BAD_USER_INPUT
+   * and nothing is saved. Cannot be combined with userIds or roleIds.
+   */
+  readonly removeAccess?: InputMaybe<GQLQueueAccessInput>;
+  /**
+   * Replaces all roles with access. When omitted, roles are only changed by
+   * addAccess and removeAccess.
+   * @deprecated Use `addAccess` and `removeAccess` instead.
+   */
+  readonly roleIds?: InputMaybe<ReadonlyArray<Scalars['ID']['input']>>;
+  /**
+   * Replaces all users with direct access, and also grants the caller access.
+   * When omitted, users are only changed by addAccess and removeAccess.
+   * @deprecated Use `addAccess` and `removeAccess` instead.
+   */
+  readonly userIds?: InputMaybe<ReadonlyArray<Scalars['ID']['input']>>;
 };
 
 export type GQLUpdateManualReviewQueueQueueResponse =
@@ -16211,6 +16239,15 @@ export type GQLSubmitManualReviewDecisionMutation = {
         readonly status: number;
         readonly type: ReadonlyArray<string>;
       };
+};
+
+export type GQLReleaseJobLockMutationVariables = Exact<{
+  input: GQLReleaseJobLockInput;
+}>;
+
+export type GQLReleaseJobLockMutation = {
+  readonly __typename: 'Mutation';
+  readonly releaseJobLock: boolean;
 };
 
 export type GQLLogSkipMutationVariables = Exact<{
@@ -36848,6 +36885,54 @@ export type GQLSubmitManualReviewDecisionMutationOptions =
     GQLSubmitManualReviewDecisionMutation,
     GQLSubmitManualReviewDecisionMutationVariables
   >;
+export const GQLReleaseJobLockDocument = gql`
+  mutation ReleaseJobLock($input: ReleaseJobLockInput!) {
+    releaseJobLock(input: $input)
+  }
+`;
+export type GQLReleaseJobLockMutationFn = Apollo.MutationFunction<
+  GQLReleaseJobLockMutation,
+  GQLReleaseJobLockMutationVariables
+>;
+
+/**
+ * __useGQLReleaseJobLockMutation__
+ *
+ * To run a mutation, you first call `useGQLReleaseJobLockMutation` within a React component and pass it any options that fit your needs.
+ * When your component renders, `useGQLReleaseJobLockMutation` returns a tuple that includes:
+ * - A mutate function that you can call at any time to execute the mutation
+ * - An object with fields that represent the current status of the mutation's execution
+ *
+ * @param baseOptions options that will be passed into the mutation, supported options are listed on: https://www.apollographql.com/docs/react/api/react-hooks/#options-2;
+ *
+ * @example
+ * const [gqlReleaseJobLockMutation, { data, loading, error }] = useGQLReleaseJobLockMutation({
+ *   variables: {
+ *      input: // value for 'input'
+ *   },
+ * });
+ */
+export function useGQLReleaseJobLockMutation(
+  baseOptions?: Apollo.MutationHookOptions<
+    GQLReleaseJobLockMutation,
+    GQLReleaseJobLockMutationVariables
+  >,
+) {
+  const options = { ...defaultOptions, ...baseOptions };
+  return Apollo.useMutation<
+    GQLReleaseJobLockMutation,
+    GQLReleaseJobLockMutationVariables
+  >(GQLReleaseJobLockDocument, options);
+}
+export type GQLReleaseJobLockMutationHookResult = ReturnType<
+  typeof useGQLReleaseJobLockMutation
+>;
+export type GQLReleaseJobLockMutationResult =
+  Apollo.MutationResult<GQLReleaseJobLockMutation>;
+export type GQLReleaseJobLockMutationOptions = Apollo.BaseMutationOptions<
+  GQLReleaseJobLockMutation,
+  GQLReleaseJobLockMutationVariables
+>;
 export const GQLLogSkipDocument = gql`
   mutation LogSkip($input: LogSkipInput!) {
     logSkip(input: $input)
@@ -47628,6 +47713,7 @@ export const namedOperations = {
     InvalidateReportsFromReporter: 'InvalidateReportsFromReporter',
     DequeueManualReviewJob: 'DequeueManualReviewJob',
     SubmitManualReviewDecision: 'SubmitManualReviewDecision',
+    ReleaseJobLock: 'ReleaseJobLock',
     LogSkip: 'LogSkip',
     AddJobComment: 'AddJobComment',
     DeleteJobComment: 'DeleteJobComment',

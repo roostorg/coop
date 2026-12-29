@@ -20,7 +20,7 @@ Moderator managers and admins can create and edit queues for your organization.
 
 ![Creating a queue in Coop, showing fields for name and hidden actions](../images/create-queue.png)
 
-When creating or editing a queue, you can configure **Reviewer Access** to determine which moderators can access and work jobs in that queue. **Hidden Actions** determines which actions are not available to moderators in this queue; this is useful for restricting what decisions reviewers can make in a given context, e.g. hiding permanent bans in a first-pass triage queue.
+When creating or editing a queue, you can configure **Reviewer Access** to determine which moderators can access and work jobs in that queue. Coop asks for confirmation before saving an edit that removes a reviewer or role. **Hidden Actions** determines which actions are not available to moderators in this queue; this is useful for restricting what decisions reviewers can make in a given context, e.g. hiding permanent bans in a first-pass triage queue.
 
 [Routing Rules](automated-enforcement.md#routing-rules) determine which incoming jobs are directed to which queue.
 
@@ -45,6 +45,13 @@ Each job shows the decisions available to the reviewer. By default, every queue 
 - **[Custom actions](administration.md#actions)** you have configured for the relevant item type, besides those hidden for the current queue
 
 Policies are visible to reviewers directly in the job view so they can reference enforcement guidelines without leaving the review flow.
+
+### Leaving a job without a decision
+
+- **Skip**: record a skip and open the next job. The skipped job goes back to the queue for other reviewers, and you won't be given it again for 30 minutes.
+- **Return Job**: put the job back in the queue and go to the queues page. No skip is recorded, and any reviewer, including you, can pick the job up again.
+
+Admins can hide both from non-admins with **Hide Skip Button for Non-Admins** under **Settings → Review Console**. NCMEC jobs show **Skip** regardless of this setting.
 
 ### Comments
 

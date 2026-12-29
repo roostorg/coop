@@ -18,7 +18,7 @@ const Query = resolvers.Query as Record<
   ResolverFn
 >;
 const Mutation = resolvers.Mutation as Record<
-  'dequeueManualReviewJob' | 'submitManualReviewDecision',
+  'dequeueManualReviewJob' | 'submitManualReviewDecision' | 'releaseJobLock',
   ResolverFn
 >;
 const ManualReviewQueue = resolvers.ManualReviewQueue as Record<
@@ -67,6 +67,8 @@ function makeCtx(opts: {
   });
   const getTotalPendingJobCountForQueues = vi.fn(async () => 7);
   const dequeueNextJob = vi.fn(async () => null);
+  const releaseJobLock = vi.fn(async () => true);
+  const getHideSkipButtonForNonAdmins = vi.fn(async () => false);
   const submitDecision = vi.fn(async () => ({ warnings: [] }));
   const getAllJobsForQueue = vi.fn(async () => []);
   const getJobsForQueue = vi.fn(async () => []);
@@ -107,6 +109,8 @@ function makeCtx(opts: {
         getQueueForOrgAndDangerouslyBypassPermissioning,
         getTotalPendingJobCountForQueues,
         dequeueNextJob,
+        releaseJobLock,
+        getHideSkipButtonForNonAdmins,
         submitDecision,
         getAllJobsForQueue,
         getJobsForQueue,
@@ -135,6 +139,8 @@ function makeCtx(opts: {
     getQueueForOrgAndDangerouslyBypassPermissioning,
     getTotalPendingJobCountForQueues,
     dequeueNextJob,
+    releaseJobLock,
+    getHideSkipButtonForNonAdmins,
     submitDecision,
     getAllJobsForQueue,
     getJobsForQueue,
@@ -380,6 +386,65 @@ describe('MRT queue/job resolvers are membership-scoped', () => {
       ).rejects.toMatchObject({ extensions: { code: 'UNAUTHENTICATED' } });
       expect(getReviewableQueuesForUser).not.toHaveBeenCalled();
     });
+  });
+
+  describe('Mutation.releaseJobLock', () => {
+    const input = { queueId: 'q-1', jobId: 'job-1', lockToken: 'user-1' };
+    it('requires current queue access', async () => {
+      const { ctx, releaseJobLock } = makeCtx({ reviewableQueueIds: [] });
+      await expect(Mutation.releaseJobLock({}, { input }, ctx)).rejects.toThrow(
+        'User does not have access to this queue',
+      );
+      expect(releaseJobLock).not.toHaveBeenCalled();
+    });
+    it("refuses another reviewer's lock", async () => {
+      const { ctx, releaseJobLock } = makeCtx({ reviewableQueueIds: ['q-1'] });
+      await expect(
+        Mutation.releaseJobLock(
+          {},
+          { input: { ...input, lockToken: 'other' } },
+          ctx,
+        ),
+      ).resolves.toBe(false);
+      expect(releaseJobLock).not.toHaveBeenCalled();
+    });
+    it.each([
+      { role: 'non-admins', permissions: [], released: false },
+      {
+        role: 'admins',
+        permissions: [UserPermission.MANAGE_ORG],
+        released: true,
+      },
+    ])(
+      'returns $released for $role when skipping is restricted',
+      async ({ permissions, released }) => {
+        const { ctx, releaseJobLock, getHideSkipButtonForNonAdmins } = makeCtx({
+          reviewableQueueIds: ['q-1'],
+          user: { id: 'user-1', orgId: 'org-1', permissions },
+        });
+        getHideSkipButtonForNonAdmins.mockResolvedValue(true);
+        await expect(Mutation.releaseJobLock({}, { input }, ctx)).resolves.toBe(
+          released,
+        );
+        expect(releaseJobLock).toHaveBeenCalledTimes(released ? 1 : 0);
+      },
+    );
+    it.each([true, false])(
+      'reports the actual release result: %s',
+      async (released) => {
+        const { ctx, releaseJobLock } = makeCtx({
+          reviewableQueueIds: ['q-1'],
+        });
+        releaseJobLock.mockResolvedValue(released);
+        await expect(Mutation.releaseJobLock({}, { input }, ctx)).resolves.toBe(
+          released,
+        );
+        expect(releaseJobLock).toHaveBeenCalledWith({
+          ...input,
+          orgId: 'org-1',
+        });
+      },
+    );
   });
 
   describe('Mutation.dequeueManualReviewJob', () => {

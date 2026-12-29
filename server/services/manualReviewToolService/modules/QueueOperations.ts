@@ -531,12 +531,15 @@ export default class QueueOperations {
   }
 
   async updateManualReviewQueue(input: {
+    addAccess?: { userIds: readonly string[]; roleIds: readonly string[] };
+    removeAccess?: { userIds: readonly string[]; roleIds: readonly string[] };
     orgId: string;
     queueId: string;
     name?: string;
     description?: string | null;
-    userIds: readonly string[];
-    roleIds: readonly string[];
+    // When provided, replaces the queue's full set of direct users or roles.
+    userIds?: readonly string[];
+    roleIds?: readonly string[];
     actionIdsToHide: readonly string[];
     actionIdsToUnhide: readonly string[];
     autoCloseJobs?: boolean;
@@ -553,6 +556,8 @@ export default class QueueOperations {
       description,
       userIds,
       roleIds,
+      addAccess,
+      removeAccess,
       actionIdsToHide,
       actionIdsToUnhide,
       autoCloseJobs,
@@ -562,74 +567,86 @@ export default class QueueOperations {
       clearReportsTriggerActionIds,
     } = input;
 
+    const userIdsToGrant = [...(userIds ?? []), ...(addAccess?.userIds ?? [])];
+    const roleIdsToGrant = [...(roleIds ?? []), ...(addAccess?.roleIds ?? [])];
+
     // Defense-in-depth org-scoping: the target queue and every user granted
     // access must belong to the caller's org. Reject before any write so a
     // cross-org queueId or userId can't mutate users_and_accessible_queues
     // rows belonging to another org.
     await assertUsersAndQueuesInOrg(this.pgQuery, {
       orgId,
-      userIds,
+      userIds: [...userIdsToGrant, ...(removeAccess?.userIds ?? [])],
       queueIds: [queueId],
     });
-    await assertRolesInOrg(this.pgQuery, { orgId, roleIds });
+    await assertRolesInOrg(this.pgQuery, {
+      orgId,
+      roleIds: [...roleIdsToGrant, ...(removeAccess?.roleIds ?? [])],
+    });
 
     return this.transactionWithRetry(async (transaction) => {
-      const [updatedQueue, _, __] = await Promise.all([
-        transaction
-          .updateTable('manual_review_tool.manual_review_queues')
-          .set(
-            removeUndefinedKeys({
-              name,
-              description: replaceEmptyStringWithNull(description),
-              auto_close_jobs: autoCloseJobs,
-              job_sort_type: jobSortType,
-              // null disables the feature and must survive removeUndefinedKeys.
-              clear_reports_disposition: clearReportsDisposition,
-              clear_reports_scope: clearReportsScope,
-            }),
-          )
-          .where('id', '=', queueId)
-          .where('org_id', '=', orgId)
-          .returning(PgQueueSelection)
-          .executeTakeFirstOrThrow(),
-        transaction
+      const updatedQueue = await transaction
+        .updateTable('manual_review_tool.manual_review_queues')
+        .set(
+          removeUndefinedKeys({
+            name,
+            description: replaceEmptyStringWithNull(description),
+            auto_close_jobs: autoCloseJobs,
+            job_sort_type: jobSortType,
+            // null disables the feature and must survive removeUndefinedKeys.
+            clear_reports_disposition: clearReportsDisposition,
+            clear_reports_scope: clearReportsScope,
+          }),
+        )
+        .where('id', '=', queueId)
+        .where('org_id', '=', orgId)
+        .returning(PgQueueSelection)
+        .executeTakeFirstOrThrow();
+
+      if (userIdsToGrant.length > 0) {
+        await transaction
           .insertInto('manual_review_tool.users_and_accessible_queues')
           .values(
-            userIds.map((userId) => ({
-              queue_id: queueId,
-              user_id: userId,
-            })),
+            userIdsToGrant.map((user_id) => ({ queue_id: queueId, user_id })),
           )
           .onConflict((oc) => oc.doNothing())
-          .executeTakeFirstOrThrow(),
-        transaction
-          .deleteFrom('manual_review_tool.users_and_accessible_queues')
-          .where('queue_id', '=', queueId)
-          .where('user_id', 'not in', userIds)
-          .executeTakeFirstOrThrow(),
-      ]);
-
-      if (roleIds.length > 0) {
+          .execute();
+      }
+      if (roleIdsToGrant.length > 0) {
         await transaction
           .insertInto('manual_review_tool.roles_and_accessible_queues')
           .values(
-            roleIds.map((roleId) => ({
-              queue_id: queueId,
-              role_id: roleId,
-            })),
+            roleIdsToGrant.map((role_id) => ({ queue_id: queueId, role_id })),
           )
           .onConflict((oc) => oc.doNothing())
           .execute();
-        await transaction
-          .deleteFrom('manual_review_tool.roles_and_accessible_queues')
-          .where('queue_id', '=', queueId)
-          .where('role_id', 'not in', roleIds)
-          .execute();
-      } else {
-        await transaction
-          .deleteFrom('manual_review_tool.roles_and_accessible_queues')
-          .where('queue_id', '=', queueId)
-          .execute();
+      }
+
+      const users = transaction
+        .deleteFrom('manual_review_tool.users_and_accessible_queues')
+        .where('queue_id', '=', queueId);
+      const roles = transaction
+        .deleteFrom('manual_review_tool.roles_and_accessible_queues')
+        .where('queue_id', '=', queueId);
+      if (removeAccess?.userIds.length) {
+        await users.where('user_id', 'in', removeAccess.userIds).execute();
+      }
+      if (removeAccess?.roleIds.length) {
+        await roles.where('role_id', 'in', removeAccess.roleIds).execute();
+      }
+      if (userIds) {
+        await (
+          userIdsToGrant.length
+            ? users.where('user_id', 'not in', userIdsToGrant)
+            : users
+        ).execute();
+      }
+      if (roleIds) {
+        await (
+          roleIdsToGrant.length
+            ? roles.where('role_id', 'not in', roleIdsToGrant)
+            : roles
+        ).execute();
       }
 
       await this.updateHiddenActionsForQueue({
@@ -2260,16 +2277,17 @@ export default class QueueOperations {
       const job = await this.#getJob(jobId, queue);
 
       if (!job) {
-        // Job not found, nothing to release
-        return;
+        return false;
       }
 
       // Move the job to delayed state with timestamp = now (0 delay)
       // This releases the lock and makes the job immediately available
       // The token parameter ensures only the holder of the lock can release it
       await job.moveToDelayed(Date.now(), lockToken);
+      return true;
     } catch (error: unknown) {
       this.tracer.logActiveSpanFailedIfAny(error);
+      return false;
     }
   }
 
@@ -2903,6 +2921,7 @@ async function assertUsersInOrg(
   opts: { orgId: string; userIds: readonly string[] },
 ) {
   const { orgId, userIds } = opts;
+  if (userIds.length === 0) return;
   const inOrgUsers = await db
     .selectFrom('public.users')
     .select('id')
