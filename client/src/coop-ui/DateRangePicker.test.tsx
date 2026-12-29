@@ -7,7 +7,6 @@ import {
   startOfDay,
   startOfHour,
 } from 'date-fns';
-import React from 'react';
 import { vi } from 'vitest';
 
 describe('DateRangePicker', () => {

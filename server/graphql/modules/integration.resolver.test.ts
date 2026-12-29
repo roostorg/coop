@@ -10,7 +10,10 @@ import {
 import { vi } from 'vitest';
 
 import { UserPermission } from '../../services/userManagementService/index.js';
-import { resolvers, typeDefs } from './integration.js';
+import { authorizedRootResolvers } from '../../test/authorizedRootResolvers.js';
+import { resolvers as integrationResolvers, typeDefs } from './integration.js';
+
+const resolvers = authorizedRootResolvers(integrationResolvers);
 
 describe('Zentropi integration input', () => {
   // Use the actual SDL so this catches input nullability regressions, not just
@@ -162,9 +165,7 @@ describe('integration resolvers', () => {
     };
     await expect(
       Query.integrationConfig({}, { name: 'OPEN_AI' }, ctx),
-    ).rejects.toThrow(
-      'User does not have permission to view integration configs',
-    );
+    ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
     expect(getConfigWithMetadata).not.toHaveBeenCalled();
   });
 
@@ -179,9 +180,7 @@ describe('integration resolvers', () => {
     };
     await expect(
       Mutation.setIntegrationConfig({}, { input: {} }, ctx),
-    ).rejects.toThrow(
-      'User does not have permission to update integration configs',
-    );
+    ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
     expect(setConfig).not.toHaveBeenCalled();
   });
 
@@ -202,9 +201,7 @@ describe('integration resolvers', () => {
         { input: { integrationId: 'fake', credential: {} } },
         ctx,
       ),
-    ).rejects.toThrow(
-      'User does not have permission to update integration configs',
-    );
+    ).rejects.toMatchObject({ extensions: { code: 'FORBIDDEN' } });
     expect(setConfigByIntegrationId).not.toHaveBeenCalled();
   });
 });

@@ -20,7 +20,7 @@ export type RecordedFetchHTTPCall = {
 export function makeStubFetchHTTP(
   reportId: string,
   fileId: string,
-  opts: { preservationUrl?: string } = {},
+  opts: { preservationUrl?: string; finishResponseCode?: string } = {},
 ): {
   fetchHTTP: FetchHTTP;
   calls: RecordedFetchHTTPCall[];
@@ -52,9 +52,9 @@ export function makeStubFetchHTTP(
       });
       return ok<T>(stream);
     }
-    // NCMEC CyberTip protocol — every XML endpoint returns responseCode=0.
-    // /submit, /upload, /fileinfo use `reportResponse`; /finish uses
-    // `reportDoneResponse`.
+    // NCMEC CyberTip protocol. /submit, /upload, and /fileinfo use
+    // `reportResponse` and return responseCode 0. /finish uses
+    // `reportDoneResponse` and defaults to 0 unless finishResponseCode is set.
     if (
       url.endsWith('/ispws/submit') ||
       url.endsWith('/ispws/upload') ||
@@ -73,7 +73,7 @@ export function makeStubFetchHTTP(
     if (url.endsWith('/ispws/finish')) {
       return ok<T>({
         reportDoneResponse: {
-          responseCode: { _text: '0' },
+          responseCode: { _text: opts.finishResponseCode ?? '0' },
           reportId: { _text: reportId },
           files: [{ fileId: { _text: fileId } }],
         },

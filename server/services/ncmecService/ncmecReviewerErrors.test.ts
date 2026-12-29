@@ -90,6 +90,20 @@ describe('summarizeNcmecErrorForReviewer', () => {
     ).toMatch(/rejected/i);
   });
 
+  it('classifies a responseCode-based finish rejection', () => {
+    expect(
+      summarizeNcmecErrorForReviewer(
+        new Error('NCMEC report finish failed: responseCode=5102'),
+      ),
+    ).toMatch(/rejected/i);
+  });
+
+  it('keeps an HTTP finish failure classified as a server error', () => {
+    expect(
+      summarizeNcmecErrorForReviewer(new Error('NCMEC report finish failed.')),
+    ).toMatch(/server error/i);
+  });
+
   it('falls back to UNKNOWN for unrecognized text', () => {
     expect(summarizeNcmecErrorForReviewer(new Error('boom'))).toMatch(
       /Unexpected error/,

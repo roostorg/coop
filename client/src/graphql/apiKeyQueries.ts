@@ -1,8 +1,71 @@
 import { gql } from '@apollo/client';
 
+export const API_KEYS_QUERY = gql`
+  query ApiKeys {
+    apiKeyPermissions {
+      value
+      description
+    }
+    apiKeys {
+      id
+      name
+      description
+      permissions
+      createdAt
+      lastUsedAt
+    }
+  }
+`;
+
+export const CREATE_API_KEY_MUTATION = gql`
+  mutation CreateApiKey($input: CreateApiKeyInput!) {
+    createApiKey(input: $input) {
+      ... on CreateApiKeySuccessResponse {
+        apiKey
+        record {
+          id
+        }
+      }
+      ... on ApiKeyMutationError {
+        detail
+      }
+    }
+  }
+`;
+
+export const UPDATE_API_KEY_MUTATION = gql`
+  mutation UpdateApiKey($input: UpdateApiKeyInput!) {
+    updateApiKey(input: $input) {
+      ... on UpdateApiKeySuccessResponse {
+        record {
+          id
+          name
+          description
+          permissions
+        }
+      }
+      ... on ApiKeyMutationError {
+        detail
+      }
+    }
+  }
+`;
+
+export const DELETE_API_KEY_MUTATION = gql`
+  mutation DeleteApiKey($id: ID!) {
+    deleteApiKey(id: $id) {
+      ... on DeleteApiKeySuccessResponse {
+        id
+      }
+      ... on ApiKeyMutationError {
+        detail
+      }
+    }
+  }
+`;
+
 export const API_AUTH_QUERY = gql`
   query ApiAuth {
-    apiKey
     myOrg {
       id
       publicSigningKey
@@ -23,7 +86,7 @@ export const ROTATE_API_KEY_MUTATION = gql`
           id
           name
           description
-          isActive
+          permissions
           createdAt
           lastUsedAt
           createdBy

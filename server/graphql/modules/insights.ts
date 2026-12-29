@@ -14,6 +14,7 @@ import type {
   GQLRuleExecutionResultResolvers,
   GQLRuleInsightsResolvers,
 } from '../generated.js';
+import { requireAuthenticatedUser } from '../utils/authorization.js';
 import { unauthenticatedError } from '../utils/errors.js';
 import { gqlErrorResult, gqlSuccessResult } from '../utils/gqlResult.js';
 
@@ -107,12 +108,14 @@ const typeDefs = /* GraphQL */ `
 
   type Query {
     getUserStrikeCountDistribution: [UserStrikeBucket!]!
+      @requiresPermissions(anyOf: [])
     getFullRuleResultForItem(
       input: GetFullResultForItemInput!
-    ): GetFullResultForItemResponse!
+    ): GetFullResultForItemResponse! @requiresPermissions(anyOf: [])
     getFullReportingRuleResultForItem(
       input: GetFullResultForItemInput!
     ): GetFullReportingRuleResultForItemResponse!
+      @requiresPermissions(anyOf: [])
   }
 
   union GetFullResultForItemResponse = RuleExecutionResult | NotFoundError
@@ -316,11 +319,7 @@ const ReportingRuleInsights: GQLReportingRuleInsightsResolvers = {
 
 const Query: GQLQueryResolvers = {
   async getUserStrikeCountDistribution(_, __, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
+    const user = requireAuthenticatedUser(context);
     const allUserStrikeCounts =
       await context.services.UserStrikeService.getAllUserStrikeCountsForOrg(
         user.orgId,
@@ -335,10 +334,7 @@ const Query: GQLQueryResolvers = {
     }));
   },
   async getFullRuleResultForItem(_, { input }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
+    const user = requireAuthenticatedUser(context);
     const { ruleId, item, date, lookback } = input;
     try {
       const [samples, rule] = await Promise.all([
@@ -385,11 +381,7 @@ const Query: GQLQueryResolvers = {
     }
   },
   async getFullReportingRuleResultForItem(_, { input }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Authenticated user required');
-    }
-
+    const user = requireAuthenticatedUser(context);
     const { ruleId, item, lookback } = input;
     try {
       const rules = await context.services.ReportingService.getReportingRules({

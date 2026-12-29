@@ -1,6 +1,5 @@
 import { ApolloServer } from '@apollo/server';
 import { makeExecutableSchema } from '@graphql-tools/schema';
-import { MapperKind, mapSchema } from '@graphql-tools/utils';
 import { GraphQLScalarType } from 'graphql';
 import { vi } from 'vitest';
 
@@ -9,7 +8,7 @@ import ContentAccessService, {
   type ContentAccessExtension,
 } from '../../services/contentAccessService.js';
 import typeDefs from '../schema.js';
-import { authSchemaWrapper } from '../utils/authorization.js';
+import { authorizeSchema } from '../utils/authorization.js';
 import { formatGraphQLError } from '../utils/formatError.js';
 import { resolvers as itemResolvers } from './itemType.js';
 import { resolvers as reviewResolvers } from './manualReviewTool.js';
@@ -37,24 +36,24 @@ const schema = makeExecutableSchema({
     typeDefs,
     `
     extend type Query {
-      active: ManualReviewJob
-      preview: ManualReviewJob
-      history: ManualReviewJob
-      appeal: ManualReviewJob
-      foreignJob: ManualReviewJob
-      item: ContentItem
-      oldItem: ContentItem
-      selectorItem: ContentItem
-      foreignItem: ContentItem
-      userItem: UserItem
-      threadItem: ThreadItem
-      comment: ManualReviewJobComment
-      decision: ManualReviewDecision
-      noReason: ManualReviewDecision
-      queue: ManualReviewQueue
-      requiredQueue: ManualReviewQueue!
-      healthy: String!
-      unexpectedFailure: String
+      active: ManualReviewJob @requiresPermissions(anyOf: [])
+      preview: ManualReviewJob @requiresPermissions(anyOf: [])
+      history: ManualReviewJob @requiresPermissions(anyOf: [])
+      appeal: ManualReviewJob @requiresPermissions(anyOf: [])
+      foreignJob: ManualReviewJob @requiresPermissions(anyOf: [])
+      item: ContentItem @requiresPermissions(anyOf: [])
+      oldItem: ContentItem @requiresPermissions(anyOf: [])
+      selectorItem: ContentItem @requiresPermissions(anyOf: [])
+      foreignItem: ContentItem @requiresPermissions(anyOf: [])
+      userItem: UserItem @requiresPermissions(anyOf: [])
+      threadItem: ThreadItem @requiresPermissions(anyOf: [])
+      comment: ManualReviewJobComment @requiresPermissions(anyOf: [])
+      decision: ManualReviewDecision @requiresPermissions(anyOf: [])
+      noReason: ManualReviewDecision @requiresPermissions(anyOf: [])
+      queue: ManualReviewQueue @requiresPermissions(anyOf: [])
+      requiredQueue: ManualReviewQueue! @requiresPermissions(anyOf: [])
+      healthy: String! @requiresPermissions(anyOf: [])
+      unexpectedFailure: String @requiresPermissions(anyOf: [])
     }
   `,
   ],
@@ -140,12 +139,8 @@ async function execute(query: string, contextValue = makeContext()) {
 
 describe('content access with production GraphQL types and Apollo formatter', () => {
   it('retains production root authentication when the extension is disabled', async () => {
-    const protectedSchema = mapSchema(schema, {
-      [MapperKind.QUERY_ROOT_FIELD]: (field, _, _typeName, currentSchema) =>
-        authSchemaWrapper(field, currentSchema),
-    });
     const server = new ApolloServer<ReturnType<typeof makeContext>>({
-      schema: protectedSchema,
+      schema: authorizeSchema(schema),
       formatError: formatGraphQLError,
     });
     try {

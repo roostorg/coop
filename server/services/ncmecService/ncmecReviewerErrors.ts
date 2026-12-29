@@ -47,6 +47,10 @@ const REVIEWER_PREFIX_RULES: readonly {
     prefix: 'NCMEC report submission failed: responseCode=',
     category: 'REJECTED',
   },
+  {
+    prefix: 'NCMEC report finish failed: responseCode=',
+    category: 'REJECTED',
+  },
   { prefix: 'NCMEC report finish failed', category: 'SERVER' },
 ];
 

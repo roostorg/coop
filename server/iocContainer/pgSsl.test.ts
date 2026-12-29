@@ -24,7 +24,9 @@ const fixture = (name: string) =>
 // for IP 127.0.0.1 signed by the fixture CA, then hangs up.
 async function startFakeTlsPostgres() {
   const secureContext = tls.createSecureContext({
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- test fixture path
     cert: readFileSync(fixture('server.pem')),
+    // eslint-disable-next-line security/detect-non-literal-fs-filename -- test fixture path
     key: readFileSync(fixture('server.key')),
   });
   let handshakes = 0;
@@ -189,6 +191,7 @@ describe('makePgSslOptions', () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'pgssl-'));
     try {
       const emptyCa = path.join(dir, 'ca.pem');
+      // eslint-disable-next-line security/detect-non-literal-fs-filename -- temp dir created by this test
       writeFileSync(emptyCa, '\n');
       expect(() =>
         makePgSslOptions({ enabled: true, caPath: emptyCa }),

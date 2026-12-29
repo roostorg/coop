@@ -11,6 +11,7 @@ In a checkout, run each script from the `server` directory through its
 | `get-invite-token.ts`    | `pnpm run get-invite`        |
 | `recover-mrt-queue.ts`   | `pnpm run recover-mrt-queue` |
 | `seed-clip-bank.ts`      | `pnpm run seed-clip-bank`    |
+| `seed-video-bank.ts`     | `pnpm run seed-video-bank`   |
 | `run-worker-or-job.ts`   | `pnpm run runWorkerOrJob`    |
 
 The server and worker images contain the compiled scripts, so inside a
@@ -259,4 +260,12 @@ Adds the images in a directory to a hash bank, hashing them with every signal HM
 
 ```bash
 pnpm run seed-clip-bank --org <orgId> --bank "<bank name>" --dir <directory> [--dry-run]
+```
+
+## seed-video-bank.ts
+
+Adds the videos in a directory to a hash bank, one bank item per key frame, for the Video similarity (CLIP) signal. Needs HMA with CLIP. See [Add videos to a bank](../../docs/integrations/hma-clip-video.md#add-videos-to-a-bank).
+
+```bash
+pnpm run seed-video-bank --org <orgId> --bank "<bank name>" --dir <directory> [--dry-run]
 ```

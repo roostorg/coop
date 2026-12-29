@@ -61,6 +61,18 @@ describe('String utils tests', () => {
         '567',
       ]);
     });
+
+    it('Ignores empty values from trailing or repeated commas', () => {
+      expect(splitByWhitespaceAndCommas('1,,2,\n3,\n')).toEqual([
+        '1',
+        '2',
+        '3',
+      ]);
+    });
+
+    it('Returns no values for blank input', () => {
+      expect(splitByWhitespaceAndCommas(' \n ')).toEqual([]);
+    });
   });
   describe('Title case strings', () => {
     it('Title case all lower case string', () => {

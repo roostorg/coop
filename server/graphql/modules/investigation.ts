@@ -33,6 +33,7 @@ import {
 } from '../generated.js';
 import { type Context } from '../resolvers.js';
 import { formatItemSubmissionForGQL } from '../types.js';
+import { requireAuthenticatedUser } from '../utils/authorization.js';
 import { unauthenticatedError } from '../utils/errors.js';
 import { gqlErrorResult, gqlSuccessResult } from '../utils/gqlResult.js';
 
@@ -44,16 +45,17 @@ const typeDefs = /* GraphQL */ `
   type Query {
     itemSubmissions(
       itemIdentifiers: [ItemIdentifierInput!]!
-    ): [ItemSubmissions!]!
+    ): [ItemSubmissions!]! @requiresPermissions(anyOf: [])
     latestItemSubmissions(itemIdentifiers: [ItemIdentifierInput!]!): [Item!]!
+      @requiresPermissions(anyOf: [])
     latestItemsCreatedBy(
       itemIdentifier: ItemIdentifierInput!
       oldestReturnedSubmissionDate: DateTime
       earliestReturnedSubmissionDate: DateTime
-    ): [ItemSubmissions!]!
+    ): [ItemSubmissions!]! @requiresPermissions(anyOf: [])
     latestItemsCreatedByWithThread(
       itemIdentifier: ItemIdentifierInput!
-    ): [ThreadWithMessages!]!
+    ): [ThreadWithMessages!]! @requiresPermissions(anyOf: [])
 
     # Reverse lookup of every item associated with a given IP address. Powers
     # the "other items from this IP" investigation view.
@@ -62,9 +64,10 @@ const typeDefs = /* GraphQL */ `
       limit: Int
       oldestReturnedSubmissionDate: DateTime
       earliestReturnedSubmissionDate: DateTime
-    ): [ItemSubmissions!]!
+    ): [ItemSubmissions!]! @requiresPermissions(anyOf: [])
 
     userHistory(itemIdentifier: ItemIdentifierInput!): UserHistoryResponse!
+      @requiresPermissions(anyOf: [])
 
     # This query enables the caller to get all item submissions for a given
     # item ID, while remaining agnostic to the item type. As such, we query
@@ -73,22 +76,22 @@ const typeDefs = /* GraphQL */ `
       itemId: ID!
       typeId: ID
       returnFirstResultOnly: Boolean
-    ): [ItemSubmissions!]!
+    ): [ItemSubmissions!]! @requiresPermissions(anyOf: [])
 
     itemWithHistory(
       itemIdentifier: ItemIdentifierInput!
       submissionTime: DateTime
-    ): ItemHistoryResponse!
+    ): ItemHistoryResponse! @requiresPermissions(anyOf: [])
 
     threadHistory(
       threadIdentifier: ItemIdentifierInput!
       endDate: DateTime
-    ): [ItemSubmissions!]!
+    ): [ItemSubmissions!]! @requiresPermissions(anyOf: [])
 
     itemActionHistory(
       itemIdentifier: ItemIdentifierInput!
       submissionTime: DateTime
-    ): [ItemAction!]!
+    ): [ItemAction!]! @requiresPermissions(anyOf: [])
   }
 
   type ItemHistoryResult {
@@ -374,11 +377,7 @@ export async function resolveItemsWithId(
 
 const Query: GQLQueryResolvers = {
   async itemSubmissions(_, { itemIdentifiers }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Unauthenticated User');
-    }
-
+    const user = requireAuthenticatedUser(context);
     const items = await Promise.all(
       itemIdentifiers.map(async (itemIdentifier) =>
         context.services.ItemInvestigationService.getItemByIdentifier({
@@ -397,11 +396,7 @@ const Query: GQLQueryResolvers = {
     }));
   },
   async latestItemSubmissions(_, { itemIdentifiers }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Unauthenticated User');
-    }
-
+    const user = requireAuthenticatedUser(context);
     const items = await Promise.all(
       itemIdentifiers.map(async (itemIdentifier) =>
         context.services.ItemInvestigationService.getItemByIdentifier({
@@ -416,11 +411,7 @@ const Query: GQLQueryResolvers = {
     );
   },
   async userHistory(_, { itemIdentifier }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Unauthenticated User');
-    }
-
+    const user = requireAuthenticatedUser(context);
     try {
       const userItem =
         await context.services.ItemInvestigationService.getItemByIdentifier({
@@ -455,11 +446,7 @@ const Query: GQLQueryResolvers = {
   },
   async itemWithHistory(_, { itemIdentifier, submissionTime }, context) {
     const { id: itemId, typeId } = itemIdentifier;
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Unauthenticated User');
-    }
-
+    const user = requireAuthenticatedUser(context);
     const item =
       await context.services.ItemInvestigationService.getItemByIdentifier({
         orgId: user.orgId,
@@ -496,10 +483,7 @@ const Query: GQLQueryResolvers = {
   },
 
   async threadHistory(_, { threadIdentifier, endDate }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Unauthenticated User');
-    }
+    const user = requireAuthenticatedUser(context);
     const threadSubmissions = await asyncIterableToArray(
       context.services.ItemInvestigationService.getThreadSubmissionsByTime({
         orgId: user.orgId,
@@ -533,10 +517,7 @@ const Query: GQLQueryResolvers = {
     },
     context,
   ) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Unauthenticated User');
-    }
+    const user = requireAuthenticatedUser(context);
     const items = await asyncIterableToArray(
       context.services.ItemInvestigationService.getItemSubmissionsByCreator({
         orgId: user.orgId,
@@ -573,11 +554,7 @@ const Query: GQLQueryResolvers = {
     },
     context,
   ) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Unauthenticated User');
-    }
-
+    const user = requireAuthenticatedUser(context);
     // Validate the IP server-side so we never run an index scan on arbitrary
     // attacker-controlled input. Return an empty result for anything that
     // isn't a well-formed IPv4/IPv6 address.
@@ -616,11 +593,7 @@ const Query: GQLQueryResolvers = {
   },
 
   async latestItemsCreatedByWithThread(__, { itemIdentifier }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Unauthenticated User');
-    }
-
+    const user = requireAuthenticatedUser(context);
     const items = await asyncIterableToArray(
       context.services.ItemInvestigationService.getItemSubmissionsByCreator({
         orgId: user.orgId,
@@ -726,10 +699,7 @@ const Query: GQLQueryResolvers = {
   // Parent arg is `__` so it doesn't shadow the lodash import, matching
   // `latestItemsCreatedByWithThread` above.
   async itemActionHistory(__, { itemIdentifier, submissionTime }, context) {
-    const user = context.getUser();
-    if (user == null) {
-      throw unauthenticatedError('Unauthenticated User');
-    }
+    const user = requireAuthenticatedUser(context);
     const history =
       await context.services.ItemInvestigationService.getItemActionHistory({
         orgId: user.orgId,
