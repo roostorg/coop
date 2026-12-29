@@ -2,7 +2,8 @@
 set -euo pipefail
 
 # Check that Dockerfiles and docker-compose.yaml match .nvmrc as the single
-# source of truth for the node version. Runs in CI and as a pre-commit hook.
+# source of truth for the node version, and that stages running Node build
+# natively. Runs in CI and as a pre-commit hook.
 
 expected=$(cat .nvmrc)
 files=(Dockerfile client/Dockerfile db/Dockerfile nodejs-instrumentation/Dockerfile docker-compose.yaml)
@@ -40,8 +41,23 @@ check_file() {
 for file in "${files[@]}"; do
   case "$file" in
     docker-compose.yaml) check_file "$file" '^[[:space:]]*image: node:' ;;
-    *) check_file "$file" '^[[:space:]]*FROM (--platform=[^ ]+ )?node:' ;;
+    *) check_file "$file" '^[[:space:]]*FROM[[:space:]]+(--platform=[^[:space:]]+[[:space:]]+)?node:' ;;
   esac
 done
+
+# Node 26 crashes intermittently under QEMU, so the stages that run it in the
+# published images must use the build machine's platform.
+check_native_stage() {
+  local file=$1 stage=$2
+  if ! grep -qE "^[[:space:]]*FROM[[:space:]]+--platform=\\\$BUILDPLATFORM[[:space:]]+node:[^[:space:]]+[[:space:]]+AS[[:space:]]+$stage[[:space:]]*$" "$file"; then
+    echo "Node platform check: $file stage $stage must use FROM --platform=\$BUILDPLATFORM" >&2
+    failed=1
+  fi
+}
+
+check_native_stage Dockerfile server_base
+check_native_stage Dockerfile backend_prod_deps
+check_native_stage client/Dockerfile client_base
+check_native_stage db/Dockerfile pnpm_base
 
 exit "$failed"
