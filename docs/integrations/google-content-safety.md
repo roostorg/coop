@@ -47,5 +47,5 @@ The higher the priority, the more likely the image may be abusive content. Howev
 
 - Up to 32 images can be sent at a time.
 - Image must be in one of the formats listed above.
-- Total JSON body can't exceed 10MB in size.
+- Total JSON body can't exceed 10MB in size. Coop downloads media up to 25MB, then rejects a request whose JSON body is over 10MB before calling the API.
 - **Maximum QPS**: 200.

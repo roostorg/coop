@@ -81,6 +81,12 @@ export class GoogleContentSafetyClient {
         return Buffer.from(image).toString('base64');
       }),
     };
+    const body = jsonStringify(reqBody);
+    if (Buffer.byteLength(body) > GOOGLE_CONTENT_SAFETY_MAX_REQUEST_BYTES) {
+      throw makeSignalPermanentError('Request too large', {
+        shouldErrorSpan: true,
+      });
+    }
 
     try {
       const response = await fetchWithTimeout(
@@ -89,7 +95,7 @@ export class GoogleContentSafetyClient {
         {
           method: 'post',
           headers: { 'Content-Type': 'application/json' },
-          body: jsonStringify(reqBody),
+          body,
         },
         this.timeoutMs,
       );
@@ -163,6 +169,8 @@ export type FetchGoogleContentSafetyScores = Bind2<
 
 const IMAGE_FETCH_TIMEOUT_MS = 10_000;
 const CONTENT_SAFETY_API_TIMEOUT_MS = 10_000;
+// Matches Coop's other megabyte limits (`5mb` is 5 * 1024 ** 2).
+const GOOGLE_CONTENT_SAFETY_MAX_REQUEST_BYTES = 10 * 1024 ** 2;
 
 export async function getGoogleContentSafetyScores(
   fetchHTTP: FetchHTTP,
