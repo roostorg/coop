@@ -102,11 +102,14 @@ function ComboboxPopover({
           >
             {children}
           </ul>
-          {isEmpty ? (
-            <div className="px-3 py-2 text-sm text-gray-500">
-              {emptyMessage}
-            </div>
-          ) : null}
+          {/* Mounted while open so screen readers pick up the message when it appears. */}
+          <div
+            role="status"
+            aria-live="polite"
+            className={isEmpty ? 'px-3 py-2 text-sm text-gray-500' : 'sr-only'}
+          >
+            {isEmpty ? emptyMessage : null}
+          </div>
         </PopoverPrimitive.Content>
       </PopoverPrimitive.Portal>
     </PopoverPrimitive.Root>
@@ -355,8 +358,10 @@ function MultiCombobox({
               : state.highlightedIndex,
             inputValue: '',
           };
+        case useCombobox.stateChangeTypes.InputKeyDownEscape:
         case useCombobox.stateChangeTypes.InputBlur:
-          // Tabbing away must not pick the highlighted option.
+          // Cancelling or tabbing away drops the search and must not pick the
+          // highlighted option.
           return { ...changes, selectedItem: null, inputValue: '' };
         default:
           return changes;
@@ -374,6 +379,7 @@ function MultiCombobox({
         case useCombobox.stateChangeTypes.InputChange:
           setQuery(inputValue ?? '');
           break;
+        case useCombobox.stateChangeTypes.InputKeyDownEscape:
         case useCombobox.stateChangeTypes.InputBlur:
           setQuery('');
           break;
@@ -386,7 +392,10 @@ function MultiCombobox({
   return (
     <ComboboxPopover
       isOpen={isOpen}
-      menuProps={getMenuProps(accessibleName, { suppressRefError: true })}
+      menuProps={getMenuProps(
+        { ...accessibleName, 'aria-multiselectable': true },
+        { suppressRefError: true },
+      )}
       isEmpty={items.length === 0}
       emptyMessage={emptyMessage}
       anchor={
@@ -448,7 +457,12 @@ function MultiCombobox({
               selected={value.includes(option.value)}
               highlighted={highlightedIndex === index}
               continuesBelow={hasNextSibling(items, index)}
-              itemProps={getItemProps({ item: option, index })}
+              itemProps={getItemProps({
+                item: option,
+                index,
+                // In a multi-select listbox, aria-selected means chosen, not highlighted.
+                'aria-selected': value.includes(option.value),
+              })}
             />
           ))
         : null}

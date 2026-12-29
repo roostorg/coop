@@ -1196,6 +1196,18 @@ function ManualReviewJobReviewImpl(props: {
                           event.preventDefault();
                         }
                       }}
+                      onKeyDown={(event) => {
+                        if (
+                          !selected ||
+                          !['Enter', ' ', 'ArrowDown'].includes(event.key)
+                        ) {
+                          return;
+                        }
+                        event.preventDefault();
+                        if (event.key !== 'ArrowDown') {
+                          event.currentTarget.click();
+                        }
+                      }}
                       className={`w-full self-stretch text-start cursor-pointer font-semibold p-3 ${
                         selected
                           ? 'bg-sky-100 text-sky-600'
