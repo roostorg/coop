@@ -40,7 +40,7 @@ check_file() {
 for file in "${files[@]}"; do
   case "$file" in
     docker-compose.yaml) check_file "$file" '^[[:space:]]*image: node:' ;;
-    *) check_file "$file" '^[[:space:]]*FROM node:' ;;
+    *) check_file "$file" '^[[:space:]]*FROM (--platform=[^ ]+ )?node:' ;;
   esac
 done
 

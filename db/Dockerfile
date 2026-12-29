@@ -1,4 +1,6 @@
-FROM node:26.15.1-trixie-slim AS pnpm_base
+# Stages that run Node use the build machine's platform: Node 26 crashes
+# intermittently under QEMU, which multi-platform builds use for the others.
+FROM --platform=$BUILDPLATFORM node:26.15.1-trixie-slim AS pnpm_base
 
 WORKDIR /app
 
@@ -22,7 +24,12 @@ RUN cd db && pnpm run build
 
 FROM pnpm_base AS prod_deps
 
-RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --filter coop-data-migrator --prod --frozen-lockfile --ignore-scripts && \
+# --cpu picks the target's prebuilt native packages. Install scripts still run
+# on the build platform, so a production dependency that compiles or downloads a
+# binary in one needs separate cross-platform handling.
+ARG TARGETARCH
+
+RUN --mount=type=cache,target=/root/.local/share/pnpm/store pnpm install --filter coop-data-migrator --prod --cpu "$(echo "$TARGETARCH" | sed s/amd64/x64/)" --frozen-lockfile --ignore-scripts && \
     pnpm rebuild --filter coop-data-migrator
 
 FROM node:26.15.1-trixie-slim AS base
