@@ -1,0 +1,19 @@
+client/src/coop-ui/Combobox.tsx
+  s_68d67d44bc9b8b::t_98d4937c739fb7 410-416,418-443
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ac42232157fdbe4b2518b4aebbeb02cb6f7a653a",
+  "prompts": {},
+  "sessions": {
+    "s_68d67d44bc9b8b": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "b87850c5-5ff0-4440-ad20-5a03fa229cd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Juan Mrad <juansmrad@gmail.com>"
+    }
+  }
+}
