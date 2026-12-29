@@ -392,6 +392,118 @@ describe('QueueOperations', () => {
     },
   );
 
+  testWithQueueAndActions()(
+    'counting jobs in review creates a missing Worker only when there are some',
+    async ({ org, queue, user, mrtService }) => {
+      const key = { orgId: org.id, queueId: queue.id };
+      const workers = mrtService['queueOps']['bullWorkers'];
+      await mrtService['queueOps']['addJob']({
+        ...key,
+        enqueueSourceInfo: { kind: 'REPORT' },
+        jobPayload: makeDummyMrtJobPayload(),
+      });
+
+      const initialSize = workers.size;
+      expect(await mrtService.getInReviewJobCountForExistingQueue(key)).toBe(0);
+      expect(workers.size).toBe(initialSize);
+
+      await mrtService.dequeueNextJob({ ...key, userId: user.id });
+      // A restarted server has jobs in review in Redis but no Worker.
+      await workers.remove(key);
+      expect(workers.size).toBe(initialSize);
+
+      expect(await mrtService.getInReviewJobCountForExistingQueue(key)).toBe(1);
+      expect(workers.size).toBe(initialSize + 1);
+    },
+  );
+
+  // Regression for #1789: after a restart the service has no Workers, and counting
+  // the jobs in review must create one, or the stalled-job checker never runs.
+  testWithQueueAndActions()(
+    'a restarted process creates the Worker for a queue with jobs in review',
+    async ({ org, queue, user, mrtService }) => {
+      const key = { orgId: org.id, queueId: queue.id };
+      await mrtService['queueOps']['addJob']({
+        ...key,
+        enqueueSourceInfo: { kind: 'REPORT' },
+        jobPayload: makeDummyMrtJobPayload(),
+      });
+      await mrtService.dequeueNextJob({ ...key, userId: user.id });
+
+      // A fresh QueueOperations on the same database and Redis, as a restarted process has.
+      const previous = mrtService['queueOps'];
+      const restarted = new QueueOperations(
+        previous['pgQuery'],
+        previous['pgQueryReadReplica'],
+        previous['moderationConfigService'],
+        previous['redis'],
+        previous['tracer'],
+        previous['meter'],
+      );
+      const restartedWorkers = restarted['bullWorkers'];
+      expect(restartedWorkers.size).toBe(0);
+
+      try {
+        expect(await restarted.getInReviewJobCountForExistingQueue(key)).toBe(
+          1,
+        );
+        expect(restartedWorkers.size).toBe(1);
+
+        // Counting again reuses the Worker.
+        expect(await restarted.getInReviewJobCountForExistingQueue(key)).toBe(
+          1,
+        );
+        expect(restartedWorkers.size).toBe(1);
+      } finally {
+        await restarted.close();
+      }
+    },
+  );
+
+  testWithQueueAndActions()(
+    'a restarted process returns abandoned jobs to pending',
+    async ({ org, queue, user, mrtService }) => {
+      const key = { orgId: org.id, queueId: queue.id };
+      const previous = mrtService['queueOps'];
+      await previous['addJob']({
+        ...key,
+        enqueueSourceInfo: { kind: 'REPORT' },
+        jobPayload: makeDummyMrtJobPayload(),
+      });
+      await mrtService.dequeueNextJob({ ...key, userId: user.id });
+      await previous['bullWorkers'].remove(key);
+
+      // Expire the lock, and mark the job as already seen by one stalled check
+      // so the next check recovers it without waiting out the interval.
+      const bullQueue = await previous['bullQueues'].get(key);
+      const [job] = await bullQueue.getActive();
+      const redis = previous['redis'];
+      await redis.del(`${bullQueue.toKey(job.id!)}:lock`);
+      await redis.del(bullQueue.toKey('stalled-check'));
+      await redis.sadd(bullQueue.toKey('stalled'), job.id!);
+
+      // A fresh QueueOperations on the same database and Redis, as a restarted process has.
+      const restarted = new QueueOperations(
+        previous['pgQuery'],
+        previous['pgQueryReadReplica'],
+        previous['moderationConfigService'],
+        redis,
+        previous['tracer'],
+        previous['meter'],
+      );
+      try {
+        expect(await restarted.getInReviewJobCountForExistingQueue(key)).toBe(
+          1,
+        );
+        await vi.waitFor(async () => {
+          expect(await restarted.getPendingJobCount(key)).toBe(1);
+        });
+      } finally {
+        await restarted.close();
+      }
+    },
+  );
+
   // Regression: this used to read the queue with getJobs([state], 0, 0),
   // which defaults to descending order and returns the *newest* job — the
   // dashboard's "Oldest Task Age" column showed the newest task's age.

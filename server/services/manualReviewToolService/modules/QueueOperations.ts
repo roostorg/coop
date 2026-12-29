@@ -179,8 +179,8 @@ const bullResourceKey = (key: QueueKey) => `${key.orgId}:${key.queueId}`;
  *
  * Each Worker holds one Redis connection of its own (BullMQ opens its
  * blocking connection even with `autorun` false) and one stalled-check timer,
- * so a process holds one connection per queue it has dequeued from. Queue
- * objects share the service's connection.
+ * so a process holds one connection per queue it has dequeued from or counted
+ * in-review jobs on. Queue objects share the service's connection.
  *
  * As part of handling that mismatch, this class exposes an API that solely
  * accepts and returns plain data values, as opposed to the stateful
@@ -2297,7 +2297,13 @@ export default class QueueOperations {
     queueId: string;
   }) {
     const queue = await this.bullQueues.get(opts);
-    return queue.getActiveCount();
+    const inReviewCount = await queue.getActiveCount();
+    // The queue's Worker runs the stalled-job checker, which returns jobs with
+    // expired locks to pending. Only queues with jobs in review need one.
+    if (inReviewCount > 0) {
+      await this.bullWorkers.get(opts);
+    }
+    return inReviewCount;
   }
 
   async getPendingJobCount(opts: { orgId: string; queueId: string }) {
