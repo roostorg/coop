@@ -379,21 +379,16 @@ describe('QueueOperations', () => {
     'claiming a job moves it from pending to in review',
     async ({ org, queue, user, mrtService }) => {
       const key = { orgId: org.id, queueId: queue.id };
-      const countKey = { ...key, isAppealsQueue: false };
       await mrtService['queueOps']['addJob']({
         ...key,
         enqueueSourceInfo: { kind: 'REPORT' },
         jobPayload: makeDummyMrtJobPayload(),
       });
       expect(await mrtService.getPendingJobCount(key)).toBe(1);
-      expect(
-        await mrtService.getInReviewJobCountForExistingQueue(countKey),
-      ).toBe(0);
+      expect(await mrtService.getInReviewJobCountForExistingQueue(key)).toBe(0);
       await mrtService.dequeueNextJob({ ...key, userId: user.id });
       expect(await mrtService.getPendingJobCount(key)).toBe(0);
-      expect(
-        await mrtService.getInReviewJobCountForExistingQueue(countKey),
-      ).toBe(1);
+      expect(await mrtService.getInReviewJobCountForExistingQueue(key)).toBe(1);
     },
   );
 
@@ -401,7 +396,6 @@ describe('QueueOperations', () => {
     'counting jobs in review creates a missing Worker only when there are some',
     async ({ org, queue, user, mrtService }) => {
       const key = { orgId: org.id, queueId: queue.id };
-      const countKey = { ...key, isAppealsQueue: false };
       const workers = mrtService['queueOps']['bullWorkers'];
       await mrtService['queueOps']['addJob']({
         ...key,
@@ -410,9 +404,7 @@ describe('QueueOperations', () => {
       });
 
       const initialSize = workers.size;
-      expect(
-        await mrtService.getInReviewJobCountForExistingQueue(countKey),
-      ).toBe(0);
+      expect(await mrtService.getInReviewJobCountForExistingQueue(key)).toBe(0);
       expect(workers.size).toBe(initialSize);
 
       await mrtService.dequeueNextJob({ ...key, userId: user.id });
@@ -420,21 +412,44 @@ describe('QueueOperations', () => {
       await workers.remove(key);
       expect(workers.size).toBe(initialSize);
 
-      expect(
-        await mrtService.getInReviewJobCountForExistingQueue(countKey),
-      ).toBe(1);
+      expect(await mrtService.getInReviewJobCountForExistingQueue(key)).toBe(1);
       expect(workers.size).toBe(initialSize + 1);
+    },
+  );
 
-      // Appeals queues register their Worker in their own registry.
-      const appealWorkers = mrtService['queueOps']['bullAppealWorkers'];
-      await workers.remove(key);
-      const appealSize = appealWorkers.size;
-      await mrtService.getInReviewJobCountForExistingQueue({
+  // Regression for #1789: after a restart the service has no Workers, and counting
+  // the jobs in review must create one, or the stalled-job checker never runs.
+  testWithQueueAndActions()(
+    'a restarted process creates the Worker for a queue with jobs in review',
+    async ({ org, queue, user, mrtService }) => {
+      const key = { orgId: org.id, queueId: queue.id };
+      await mrtService['queueOps']['addJob']({
         ...key,
-        isAppealsQueue: true,
+        enqueueSourceInfo: { kind: 'REPORT' },
+        jobPayload: makeDummyMrtJobPayload(),
       });
-      expect(appealWorkers.size).toBe(appealSize + 1);
-      expect(workers.size).toBe(initialSize);
+      await mrtService.dequeueNextJob({ ...key, userId: user.id });
+
+      // A fresh QueueOperations on the same database and Redis, as a restarted process has.
+      const previous = mrtService['queueOps'];
+      const restarted = new QueueOperations(
+        previous['pgQuery'],
+        previous['pgQueryReadReplica'],
+        previous['moderationConfigService'],
+        previous['redis'],
+        previous['tracer'],
+        previous['meter'],
+      );
+      const restartedWorkers = restarted['bullWorkers'];
+      expect(restartedWorkers.size).toBe(0);
+
+      expect(await restarted.getInReviewJobCountForExistingQueue(key)).toBe(1);
+      expect(restartedWorkers.size).toBe(1);
+
+      // Counting again reuses the Worker.
+      expect(await restarted.getInReviewJobCountForExistingQueue(key)).toBe(1);
+      expect(restartedWorkers.size).toBe(1);
+      await restarted.close();
     },
   );
 

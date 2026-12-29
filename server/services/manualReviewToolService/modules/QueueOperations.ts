@@ -179,8 +179,8 @@ const bullResourceKey = (key: QueueKey) => `${key.orgId}:${key.queueId}`;
  *
  * Each Worker holds one Redis connection of its own (BullMQ opens its
  * blocking connection even with `autorun` false) and one stalled-check timer,
- * so a process holds one connection per queue it has dequeued from. Queue
- * objects share the service's connection.
+ * so a process holds one connection per queue it has dequeued from or counted
+ * in-review jobs on. Queue objects share the service's connection.
  *
  * As part of handling that mismatch, this class exposes an API that solely
  * accepts and returns plain data values, as opposed to the stateful
@@ -2277,28 +2277,13 @@ export default class QueueOperations {
   async getInReviewJobCountForExistingQueue(opts: {
     orgId: string;
     queueId: string;
-    isAppealsQueue: boolean;
   }) {
-    const { orgId, queueId, isAppealsQueue } = opts;
-    const key = { orgId, queueId };
-    const queue = await this.bullQueues.get(key);
+    const queue = await this.bullQueues.get(opts);
     const inReviewCount = await queue.getActiveCount();
     // The queue's Worker runs the stalled-job checker, which returns jobs with
     // expired locks to pending. Only queues with jobs in review need one.
     if (inReviewCount > 0) {
-      // Appeals and standard queues each dequeue from their own registry.
-      const workers = isAppealsQueue
-        ? this.bullAppealWorkers
-        : this.bullWorkers;
-      await workers.get(key);
-      // The queue can be deleted while this runs. The check comes after the
-      // Worker is registered, so a later deletion removes it itself.
-      try {
-        await this.checkQueueExists(orgId, queueId);
-      } catch (error: unknown) {
-        await workers.remove(key);
-        throw error;
-      }
+      await this.bullWorkers.get(opts);
     }
     return inReviewCount;
   }

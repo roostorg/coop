@@ -1663,7 +1663,6 @@ export class ManualReviewToolService {
   async getInReviewJobCountForExistingQueue(opts: {
     orgId: string;
     queueId: string;
-    isAppealsQueue: boolean;
   }) {
     return this.queueOps.getInReviewJobCountForExistingQueue(opts);
   }

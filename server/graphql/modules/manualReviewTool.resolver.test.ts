@@ -618,7 +618,7 @@ describe('MRT queue/job resolvers are membership-scoped', () => {
       expect(getInReviewJobCountForExistingQueue).not.toHaveBeenCalled();
       await expect(
         ManualReviewQueue.inReviewJobCount(
-          { orgId: 'org-1', id: 'q-1', isAppealsQueue: false },
+          { orgId: 'org-1', id: 'q-1' },
           {},
           ctx,
         ),
@@ -626,7 +626,6 @@ describe('MRT queue/job resolvers are membership-scoped', () => {
       expect(getInReviewJobCountForExistingQueue).toHaveBeenCalledWith({
         orgId: 'org-1',
         queueId: 'q-1',
-        isAppealsQueue: false,
       });
     });
 
