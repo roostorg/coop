@@ -1,0 +1,19 @@
+server/services/manualReviewToolService/modules/QueueOperations.ts
+  s_63a89f7e0aef5f::t_acafc6b2d29b76 8,309-312
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9ca8e781349d12bc290dc3c6a8ab01bb91427479",
+  "prompts": {},
+  "sessions": {
+    "s_63a89f7e0aef5f": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "4da457f0-d4e6-4cd2-a6aa-62b159c76cb1",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Juan Mrad <juansmrad@gmail.com>"
+    }
+  }
+}
