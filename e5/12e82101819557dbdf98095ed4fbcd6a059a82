@@ -1,0 +1,29 @@
+client/src/coop-ui/RadioGroup.tsx
+  s_68d67d44bc9b8b::t_a98e2bd1f3ac5c 24
+client/src/coop-ui/DropdownMenu.tsx
+  s_68d67d44bc9b8b::t_859024cf9857b1 34
+client/src/webpages/dashboard/mrt/manual_review_job/ManualReviewJobReview.tsx
+  s_68d67d44bc9b8b::t_c9d8e542be7449 1199-1210
+client/src/coop-ui/Combobox.tsx
+  s_68d67d44bc9b8b::t_5973bb7d9da44c 361,363-364
+  s_68d67d44bc9b8b::t_907b422578feef 105-112
+  s_68d67d44bc9b8b::t_d0a019b33c823a 460-465
+  s_68d67d44bc9b8b::t_942e84423db330 382
+  s_68d67d44bc9b8b::t_cc4ce9f6469bde 395-398
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e512e82101819557dbdf98095ed4fbcd6a059a82",
+  "prompts": {},
+  "sessions": {
+    "s_68d67d44bc9b8b": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "b87850c5-5ff0-4440-ad20-5a03fa229cd0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Juan Mrad <juansmrad@gmail.com>"
+    }
+  }
+}
