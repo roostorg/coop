@@ -45,19 +45,16 @@ for file in "${files[@]}"; do
   esac
 done
 
-# Node 26 crashes intermittently under QEMU, so the stages that run it in the
-# published images must use the build machine's platform.
-check_native_stage() {
-  local file=$1 stage=$2
-  if ! grep -qE "^[[:space:]]*FROM[[:space:]]+--platform=\\\$BUILDPLATFORM[[:space:]]+node:[^[:space:]]+[[:space:]]+AS[[:space:]]+$stage[[:space:]]*$" "$file"; then
-    echo "Node platform check: $file stage $stage must use FROM --platform=\$BUILDPLATFORM" >&2
+# Node 26 crashes intermittently under QEMU, so in the published images only the
+# runtime stages, which don't run Node during the build, may use the target platform.
+for file in Dockerfile client/Dockerfile db/Dockerfile; do
+  emulated=$(grep -iE '^[[:space:]]*FROM[[:space:]]+(--platform=[^[:space:]]+[[:space:]]+)?node:' "$file" |
+    grep -vE -e '--platform=\$(BUILDPLATFORM|\{BUILDPLATFORM\})[[:space:]]' |
+    grep -viE '[[:space:]]AS[[:space:]]+(backend_base|base)[[:space:]]*$') || true
+  if [[ -n "$emulated" ]]; then
+    echo "Node platform check: $file must use FROM --platform=\$BUILDPLATFORM for: $emulated" >&2
     failed=1
   fi
-}
-
-check_native_stage Dockerfile server_base
-check_native_stage Dockerfile backend_prod_deps
-check_native_stage client/Dockerfile client_base
-check_native_stage db/Dockerfile pnpm_base
+done
 
 exit "$failed"
