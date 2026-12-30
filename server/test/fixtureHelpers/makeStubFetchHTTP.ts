@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Headers } from 'undici';
 
 import {
@@ -15,12 +16,26 @@ export type RecordedFetchHTTPCall = {
   headers?: Record<string, string | ReadonlyArray<string>>;
 };
 
+/** Reads the `file` part of an upload, as NCMEC would. */
+async function readUploadedFile(body: unknown): Promise<Buffer> {
+  // Media is sent as a stream, message transcripts as a FormData.
+  const form = body as FormData | { file: { data: ReadableStream } };
+  const file = form instanceof FormData ? form.get('file') : form.file.data;
+  return Buffer.from(await new Response(file as BodyInit).arrayBuffer());
+}
+
 /** Records every outgoing fetchHTTP call and returns canned CyberTip
  * responses. */
 export function makeStubFetchHTTP(
   reportId: string,
   fileId: string,
-  opts: { preservationUrl?: string; finishResponseCode?: string } = {},
+  opts: {
+    preservationUrl?: string;
+    finishResponseCode?: string;
+    /** Answer uploads with the MD5 of a cut-off file, as NCMEC would if only
+     * part of it had arrived. */
+    truncateUploads?: boolean;
+  } = {},
 ): {
   fetchHTTP: FetchHTTP;
   calls: RecordedFetchHTTPCall[];
@@ -62,11 +77,23 @@ export function makeStubFetchHTTP(
     ) {
       const isSubmit = url.endsWith('/ispws/submit');
       const isUpload = url.endsWith('/ispws/upload');
+      const received = isUpload ? await readUploadedFile(body) : undefined;
       return ok<T>({
         reportResponse: {
           responseCode: { _text: '0' },
           ...(isSubmit ? { reportId: { _text: reportId } } : {}),
-          ...(isUpload ? { fileId: { _text: fileId } } : {}),
+          ...(received
+            ? {
+                fileId: { _text: fileId },
+                hash: {
+                  _text: createHash('md5')
+                    .update(
+                      opts.truncateUploads ? received.subarray(1) : received,
+                    )
+                    .digest('hex'),
+                },
+              }
+            : {}),
         },
       });
     }

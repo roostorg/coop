@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { uid } from 'uid';
 
 import {
@@ -140,13 +141,19 @@ describe('NCMEC submitReport (integration)', () => {
       const row = await deps.KyselyPg.selectFrom(
         'ncmec_reporting.ncmec_reports',
       )
-        .select(['report_id', 'is_test', 'report_xml'])
+        .select(['report_id', 'is_test', 'report_xml', 'reported_media'])
         .where('org_id', '=', orgId)
         .where('report_id', '=', reportId)
         .executeTakeFirst();
       expect(row).toBeDefined();
       expect(row?.is_test).toBe(false);
       expect(String(row?.report_xml)).toContain('jane@example.com');
+      expect(row?.reported_media).toMatchObject([
+        {
+          id: 'media-1',
+          md5: createHash('md5').update('fake-media-bytes').digest('hex'),
+        },
+      ]);
     },
     60_000,
   );
@@ -227,6 +234,77 @@ describe('NCMEC submitReport (integration)', () => {
         .executeTakeFirst();
       expect(errorRow?.status).toBe('RETRYABLE_ERROR');
       expect(errorRow?.last_error).toMatch(/rejected/i);
+    },
+    60_000,
+  );
+
+  testWithFixture(
+    'submitReport does not finish the report when NCMEC received a damaged file',
+    async ({ deps, orgId, userItemTypeId }) => {
+      const reportId = uid();
+      const stub = makeStubFetchHTTP(reportId, 'f1', {
+        preservationUrl: PRESERVATION_URL,
+        truncateUploads: true,
+      });
+      const ncmecReporting = new NcmecReporting(
+        deps.KyselyPg,
+        deps.KyselyPgReadReplica,
+        stub.fetchHTTP,
+        deps.SigningKeyPairService,
+        deps.Tracer,
+      );
+
+      const result = await ncmecReporting.submitReport(
+        {
+          orgId,
+          reviewerId: 'reviewer-1',
+          reportedUser: { id: uid(), typeId: userItemTypeId },
+          media: [
+            {
+              id: 'media-1',
+              typeId: userItemTypeId,
+              url: MEDIA_URL,
+              createdAt: '2026-06-30T12:00:00.000Z',
+              industryClassification: NCMECIndustryClassification.A1,
+              fileAnnotations: [],
+            },
+          ],
+          threads: [],
+          incidentType:
+            NCMECIncidentType[
+              'Child Pornography (possession, manufacture, and distribution)'
+            ],
+          jobId: `job-${reportId}`,
+        },
+        false,
+      );
+      expect(result).toBe('FAILURE');
+
+      // One upload: sending the file again would add a second copy to the
+      // same report.
+      const routes = stub.calls
+        .filter((c) => c.url.includes('cybertip.org'))
+        .map((c) => c.url.replace(/^.*\/ispws/, ''));
+      expect(routes).toEqual(['/submit', '/upload']);
+
+      const row = await deps.KyselyPg.selectFrom(
+        'ncmec_reporting.ncmec_reports',
+      )
+        .select(['report_id'])
+        .where('org_id', '=', orgId)
+        .executeTakeFirst();
+      expect(row).toBeUndefined();
+
+      const errorRow = await deps.KyselyPg.selectFrom(
+        'ncmec_reporting.ncmec_reports_errors',
+      )
+        .select(['last_error', 'status'])
+        .where('job_id', '=', `job-${reportId}`)
+        .executeTakeFirst();
+      expect(errorRow).toEqual({
+        status: 'RETRYABLE_ERROR',
+        last_error: 'Could not assemble the reported media for submission.',
+      });
     },
     60_000,
   );

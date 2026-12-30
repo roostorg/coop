@@ -183,13 +183,18 @@ describe('NCMEC read surfaces require VIEW_CHILD_SAFETY_DATA', () => {
           userId: `${marker}-user`,
           reportXml: `${marker}-xml`,
           reportedMedia: [
-            { id: `${marker}-media`, xml: `${marker}-media-xml` },
+            {
+              id: `${marker}-media`,
+              xml: `${marker}-media-xml`,
+              md5: `${marker}-media-md5`,
+            },
           ],
           additionalFiles: [
             {
               xml: `${marker}-file-xml`,
               url: `https://example.invalid/${marker}`,
               ncmecFileId: `${marker}-file`,
+              md5: `${marker}-file-md5`,
             },
           ],
           reportedMessages: [
@@ -197,6 +202,7 @@ describe('NCMEC read surfaces require VIEW_CHILD_SAFETY_DATA', () => {
               csv: `${marker}-csv`,
               ncmecFileId: `${marker}-messages`,
               fileName: `${marker}.csv`,
+              md5: `${marker}-csv-md5`,
             },
           ],
         };
@@ -248,16 +254,19 @@ describe('NCMEC read surfaces require VIEW_CHILD_SAFETY_DATA', () => {
       reportedMedia {
         id
         xml
+        md5
       }
       additionalFiles {
         xml
         url
         ncmecFileId
+        md5
       }
       reportedMessages {
         csv
         ncmecFileId
         fileName
+        md5
       }
     }
   `;
@@ -274,16 +283,19 @@ describe('NCMEC read surfaces require VIEW_CHILD_SAFETY_DATA', () => {
       reportedMedia {
         id
         xml
+        md5
       }
       additionalFiles {
         xml
         url
         ncmecFileId
+        md5
       }
       reportedMessages {
         csv
         ncmecFileId
         fileName
+        md5
       }
     }
   `;

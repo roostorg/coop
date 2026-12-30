@@ -130,9 +130,11 @@ When a reviewer submits a CyberTip, Coop performs the following steps:
 
 6. **Upload message threads**: If the user was reported in a messaging context, Coop generates a CSV for each conversation thread and uploads it to NCMEC.
 
+   NCMEC answers each upload with the MD5 of the file it received. If that doesn't match the file Coop sent, Coop stops before finalizing, so the report is not filed. The submission shows as failed and is retried as a new report.
+
 7. **Finalize the report**: Coop calls the NCMEC `/finish` endpoint to complete the submission.
 
-8. **Store the report**: The completed report (report ID, XML, all media details) is saved in Coop's database.
+8. **Store the report**: The completed report (report ID, XML, all media details, and the MD5 of each uploaded file) is saved in Coop's database.
 
 9. **Send a preservation request**: If your org has a [Preservation endpoint](#preservation-endpoint) configured, Coop calls it with the report ID so you can preserve relevant user data.
 

@@ -3249,6 +3249,7 @@ export type GQLNcmecReport = {
 export type GQLNcmecReportedMedia = {
   readonly __typename: 'NCMECReportedMedia';
   readonly id: Scalars['String']['output'];
+  readonly md5?: Maybe<Scalars['String']['output']>;
   readonly xml: Scalars['String']['output'];
 };
 
@@ -3256,11 +3257,13 @@ export type GQLNcmecReportedThread = {
   readonly __typename: 'NCMECReportedThread';
   readonly csv: Scalars['String']['output'];
   readonly fileName: Scalars['String']['output'];
+  readonly md5?: Maybe<Scalars['String']['output']>;
   readonly ncmecFileId: Scalars['String']['output'];
 };
 
 export type GQLNcmecAdditionalFile = {
   readonly __typename: 'NcmecAdditionalFile';
+  readonly md5?: Maybe<Scalars['String']['output']>;
   readonly ncmecFileId: Scalars['String']['output'];
   readonly url: Scalars['String']['output'];
   readonly xml: Scalars['String']['output'];
@@ -19770,18 +19773,21 @@ export type GQLNcmecReportValuesFragment = {
     readonly __typename: 'NCMECReportedMedia';
     readonly id: string;
     readonly xml: string;
+    readonly md5?: string | null;
   }>;
   readonly additionalFiles: ReadonlyArray<{
     readonly __typename: 'NcmecAdditionalFile';
     readonly url: string;
     readonly xml: string;
     readonly ncmecFileId: string;
+    readonly md5?: string | null;
   }>;
   readonly reportedMessages: ReadonlyArray<{
     readonly __typename: 'NCMECReportedThread';
     readonly fileName: string;
     readonly csv: string;
     readonly ncmecFileId: string;
+    readonly md5?: string | null;
   }>;
 };
 
@@ -19823,18 +19829,21 @@ export type GQLAllNcmecReportsQuery = {
         readonly __typename: 'NCMECReportedMedia';
         readonly id: string;
         readonly xml: string;
+        readonly md5?: string | null;
       }>;
       readonly additionalFiles: ReadonlyArray<{
         readonly __typename: 'NcmecAdditionalFile';
         readonly url: string;
         readonly xml: string;
         readonly ncmecFileId: string;
+        readonly md5?: string | null;
       }>;
       readonly reportedMessages: ReadonlyArray<{
         readonly __typename: 'NCMECReportedThread';
         readonly fileName: string;
         readonly csv: string;
         readonly ncmecFileId: string;
+        readonly md5?: string | null;
       }>;
     }>;
     readonly failedNcmecSubmissions: ReadonlyArray<{
@@ -19892,18 +19901,21 @@ export type GQLGetNcmecReportQuery = {
       readonly __typename: 'NCMECReportedMedia';
       readonly id: string;
       readonly xml: string;
+      readonly md5?: string | null;
     }>;
     readonly additionalFiles: ReadonlyArray<{
       readonly __typename: 'NcmecAdditionalFile';
       readonly url: string;
       readonly xml: string;
       readonly ncmecFileId: string;
+      readonly md5?: string | null;
     }>;
     readonly reportedMessages: ReadonlyArray<{
       readonly __typename: 'NCMECReportedThread';
       readonly fileName: string;
       readonly csv: string;
       readonly ncmecFileId: string;
+      readonly md5?: string | null;
     }>;
   } | null;
 };
@@ -26869,11 +26881,13 @@ export const GQLNcmecReportValuesFragmentDoc = gql`
     reportedMedia {
       id
       xml
+      md5
     }
     additionalFiles {
       url
       xml
       ncmecFileId
+      md5
     }
     reviewerId
     reportXml
@@ -26881,6 +26895,7 @@ export const GQLNcmecReportValuesFragmentDoc = gql`
       fileName
       csv
       ncmecFileId
+      md5
     }
     isTest
   }

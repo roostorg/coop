@@ -108,4 +108,5 @@ After a CyberTip is submitted, the report is stored in Coop and accessible from 
 - The full CyberTip XML
 - Any supplemental files uploaded
 - Any conversation thread CSVs uploaded
+- The MD5 hash of each uploaded file
 - Whether the submission was a test or production report

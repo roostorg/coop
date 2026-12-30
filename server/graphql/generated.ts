@@ -3320,6 +3320,7 @@ export type GQLNcmecReport = {
 export type GQLNcmecReportedMedia = {
   readonly __typename?: 'NCMECReportedMedia';
   readonly id: Scalars['String']['output'];
+  readonly md5?: Maybe<Scalars['String']['output']>;
   readonly xml: Scalars['String']['output'];
 };
 
@@ -3327,11 +3328,13 @@ export type GQLNcmecReportedThread = {
   readonly __typename?: 'NCMECReportedThread';
   readonly csv: Scalars['String']['output'];
   readonly fileName: Scalars['String']['output'];
+  readonly md5?: Maybe<Scalars['String']['output']>;
   readonly ncmecFileId: Scalars['String']['output'];
 };
 
 export type GQLNcmecAdditionalFile = {
   readonly __typename?: 'NcmecAdditionalFile';
+  readonly md5?: Maybe<Scalars['String']['output']>;
   readonly ncmecFileId: Scalars['String']['output'];
   readonly url: Scalars['String']['output'];
   readonly xml: Scalars['String']['output'];
@@ -12617,6 +12620,7 @@ export type GQLNcmecReportedMediaResolvers<
     GQLResolversParentTypes['NCMECReportedMedia'],
 > = {
   id?: Resolver<GQLResolversTypes['String'], ParentType, ContextType>;
+  md5?: Resolver<Maybe<GQLResolversTypes['String']>, ParentType, ContextType>;
   xml?: Resolver<GQLResolversTypes['String'], ParentType, ContextType>;
 };
 
@@ -12627,6 +12631,7 @@ export type GQLNcmecReportedThreadResolvers<
 > = {
   csv?: Resolver<GQLResolversTypes['String'], ParentType, ContextType>;
   fileName?: Resolver<GQLResolversTypes['String'], ParentType, ContextType>;
+  md5?: Resolver<Maybe<GQLResolversTypes['String']>, ParentType, ContextType>;
   ncmecFileId?: Resolver<GQLResolversTypes['String'], ParentType, ContextType>;
 };
 
@@ -12635,6 +12640,7 @@ export type GQLNcmecAdditionalFileResolvers<
   ParentType extends GQLResolversParentTypes['NcmecAdditionalFile'] =
     GQLResolversParentTypes['NcmecAdditionalFile'],
 > = {
+  md5?: Resolver<Maybe<GQLResolversTypes['String']>, ParentType, ContextType>;
   ncmecFileId?: Resolver<GQLResolversTypes['String'], ParentType, ContextType>;
   url?: Resolver<GQLResolversTypes['String'], ParentType, ContextType>;
   xml?: Resolver<GQLResolversTypes['String'], ParentType, ContextType>;

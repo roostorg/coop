@@ -72,6 +72,13 @@ function BlobDownloadLink(props: {
   );
 }
 
+// Files reported before Coop started saving the MD5 don't have one.
+function FileMd5({ md5 }: { md5?: string | null }) {
+  return md5 ? (
+    <CopyTextComponent value={md5} displayValue={`MD5: ${md5}`} />
+  ) : null;
+}
+
 gql`
   fragment NCMECReportValues on NCMECReport {
     ts
@@ -83,11 +90,13 @@ gql`
     reportedMedia {
       id
       xml
+      md5
     }
     additionalFiles {
       url
       xml
       ncmecFileId
+      md5
     }
     reviewerId
     reportXml
@@ -95,6 +104,7 @@ gql`
       fileName
       csv
       ncmecFileId
+      md5
     }
     isTest
   }
@@ -498,19 +508,22 @@ export default function NcmecReportsDashboard() {
                 {report.reportedMedia.length < 2
                   ? null
                   : `${report.reportedMedia.length} media files: `}
-                <div className="flex flex-wrap overflow-auto max-h-12">
+                <div className="flex flex-wrap overflow-auto max-h-24">
                   {report.reportedMedia.map((media) => (
-                    <div key={media.id} className="flex flex-row">
-                      <CopyTextComponent value={`ID: ${media.id}`} />
-                      <div className="pl-2">
-                        <BlobDownloadLink
-                          fileName={`ncmec_report_${report.reportId}_media_${media.id}.xml`}
-                          contents={formatXml(media.xml)}
-                          mimeType="text/plain"
-                        >
-                          <Download className="w-4 h-4" />
-                        </BlobDownloadLink>
+                    <div key={media.id}>
+                      <div className="flex flex-row">
+                        <CopyTextComponent value={`ID: ${media.id}`} />
+                        <div className="pl-2">
+                          <BlobDownloadLink
+                            fileName={`ncmec_report_${report.reportId}_media_${media.id}.xml`}
+                            contents={formatXml(media.xml)}
+                            mimeType="text/plain"
+                          >
+                            <Download className="w-4 h-4" />
+                          </BlobDownloadLink>
+                        </div>
                       </div>
+                      <FileMd5 md5={media.md5} />
                     </div>
                   ))}
                 </div>
@@ -521,7 +534,7 @@ export default function NcmecReportsDashboard() {
                 {report.additionalFiles.length < 2
                   ? null
                   : `${report.additionalFiles.length} additional files: `}
-                <div className="flex flex-wrap overflow-auto max-h-12">
+                <div className="flex flex-wrap overflow-auto max-h-24">
                   {report.additionalFiles.map((additionalFile) => (
                     <div
                       key={additionalFile.ncmecFileId}
@@ -538,6 +551,7 @@ export default function NcmecReportsDashboard() {
                       </div>
                       <div className="overflow-ellipsis">
                         {`URL: ${additionalFile.url}`}
+                        <FileMd5 md5={additionalFile.md5} />
                       </div>
                     </div>
                   ))}
@@ -549,22 +563,22 @@ export default function NcmecReportsDashboard() {
                 {report.reportedMessages.length < 2
                   ? null
                   : `${report.reportedMessages.length} reported threads: `}
-                <div className="flex flex-wrap overflow-auto max-h-12">
+                <div className="flex flex-wrap overflow-auto max-h-24">
                   {report.reportedMessages.map((reportedMessage) => (
-                    <div
-                      key={reportedMessage.fileName}
-                      className="flex flex-row"
-                    >
-                      {`${reportedMessage.fileName}`}
-                      <div className="pl-2">
-                        <BlobDownloadLink
-                          fileName={reportedMessage.fileName}
-                          contents={reportedMessage.csv}
-                          mimeType="text/csv"
-                        >
-                          <Download className="w-4 h-4" />
-                        </BlobDownloadLink>
+                    <div key={reportedMessage.fileName}>
+                      <div className="flex flex-row">
+                        {`${reportedMessage.fileName}`}
+                        <div className="pl-2">
+                          <BlobDownloadLink
+                            fileName={reportedMessage.fileName}
+                            contents={reportedMessage.csv}
+                            mimeType="text/csv"
+                          >
+                            <Download className="w-4 h-4" />
+                          </BlobDownloadLink>
+                        </div>
                       </div>
+                      <FileMd5 md5={reportedMessage.md5} />
                     </div>
                   ))}
                 </div>
