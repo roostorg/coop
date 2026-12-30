@@ -33,7 +33,7 @@ For each Action you define in Coop, provide a publicly accessible callback URL a
 
 To verify that an incoming request actually came from Coop, check the `Coop-Signature` header. See [API Keys & Authentication](../development/api-auth.md#verifying-incoming-requests-from-coop) for the signature verification algorithm and a code example.
 
-Failed deliveries are retried up to five times with exponential backoff.
+Each attempt times out after 30 seconds. A timeout, a network error or a 5xx response is retried up to five times with exponential backoff. A 4xx response is not retried. Every attempt of one delivery carries the same `webhook-id` header, so your endpoint can drop duplicates.
 
 ## Request body
 
@@ -47,7 +47,8 @@ Failed deliveries are retried up to five times with exponential backoff.
   "actorEmail": "moderator@example.com",
   "creator": { "id": "user-id", "typeId": "user-type-id" },
   "decisionReason": "Violated spam policy",
-  "userStrikeCount": 3
+  "userStrikeCount": 3,
+  "webhookId": "0b9c6c1e-3f4a-4d2b-9a8e-5c7d1f2e3a4b"
 }
 ```
 
@@ -65,6 +66,7 @@ Failed deliveries are retried up to five times with exponential backoff.
 | `creator`         | ItemIdentifier  | Not always      | The user the action concerns: the target itself for `USER` items, or the content's author for `CONTENT` items. Omitted when no creator can be resolved (e.g. a content id with no known submission)      |
 | `decisionReason`  | String          | Not always      | The moderator's decision reason, as supplied via the Review Console or Submit Decision API. Present for Review Console decisions that include a reason; omitted otherwise                                |
 | `userStrikeCount` | Number          | Not always      | The user's cumulative strike total after this action (existing strikes plus any applied by this event). Omitted when no target user can be resolved                                                      |
+| `webhookId`       | String          | Always          | A UUID for this delivery, the same value as the `webhook-id` header. Every retry of one delivery carries the same ID                                                                                     |
 
 **Item schema:**
 
