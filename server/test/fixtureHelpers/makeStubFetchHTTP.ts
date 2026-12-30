@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { Headers } from 'undici';
+import { FormData, Headers } from 'undici';
 
 import {
   type CoopRequestQuery,
@@ -32,6 +32,7 @@ export function makeStubFetchHTTP(
   opts: {
     preservationUrl?: string;
     finishResponseCode?: string;
+    additionalInfo?: { url: string; body: unknown };
     /** Answer uploads with the MD5 of a cut-off file, as NCMEC would if only
      * part of it had arrived. */
     truncateUploads?: boolean;
@@ -108,6 +109,9 @@ export function makeStubFetchHTTP(
     }
     if (preservationUrl != null && url === preservationUrl) {
       return ok<T>(undefined);
+    }
+    if (opts.additionalInfo != null && url === opts.additionalInfo.url) {
+      return ok<T>(opts.additionalInfo.body);
     }
     throw new Error(`stub fetchHTTP: unexpected request ${method} ${url}`);
   };
