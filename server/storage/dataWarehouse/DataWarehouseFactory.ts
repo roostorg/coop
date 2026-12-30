@@ -5,9 +5,12 @@
 
 import { type Kysely } from 'kysely';
 
+import { safeGetEnvNonNegativeInt } from '../../iocContainer/utils.js';
 import {
+  BufferedAnalyticsAdapter,
   ClickhouseAnalyticsAdapter as ClickhouseAnalyticsPlugin,
   NoOpAnalyticsAdapter,
+  type BufferedAnalyticsOptions,
   type IAnalyticsAdapter,
 } from '../../plugins/analytics/index.js';
 import {
@@ -54,6 +57,8 @@ export type DataWarehouseConfig =
       connection: ClickhouseConnectionSettings;
       pool?: DataWarehousePoolSettings;
       analyticsProvider?: AnalyticsProvider;
+      /** Unset writes each analytics call straight to ClickHouse. */
+      analyticsBatch?: BufferedAnalyticsOptions;
     }
   | {
       provider: 'postgresql';
@@ -198,6 +203,14 @@ class AnalyticsAdapterBridge implements IDataWarehouseAnalytics {
   }
 }
 
+function analyticsBatchFromEnv(): BufferedAnalyticsOptions | undefined {
+  const flushIntervalMs = safeGetEnvNonNegativeInt(
+    'ANALYTICS_BATCH_FLUSH_MS',
+    1000,
+  );
+  return flushIntervalMs === 0 ? undefined : { flushIntervalMs };
+}
+
 /**
  * Factory class for creating data warehouse instances
  */
@@ -268,18 +281,22 @@ export class DataWarehouseFactory {
     switch (analyticsProvider) {
       case 'noop':
         return new AnalyticsAdapterBridge('noop', new NoOpAnalyticsAdapter());
-      case 'clickhouse':
+      case 'clickhouse': {
         if (config.provider !== 'clickhouse') {
           throw new Error(
             'Clickhouse analytics provider requires the clickhouse warehouse configuration.',
           );
         }
+        const clickhouse = new ClickhouseAnalyticsPlugin({
+          connection: config.connection,
+        });
         return new AnalyticsAdapterBridge(
           'clickhouse',
-          new ClickhouseAnalyticsPlugin({
-            connection: config.connection,
-          }),
+          config.analyticsBatch
+            ? new BufferedAnalyticsAdapter(clickhouse, config.analyticsBatch)
+            : clickhouse,
         );
+      }
       case 'postgresql': {
         const pgKysely = dialect?.getKyselyInstance();
         if (!pgKysely) {
@@ -332,6 +349,7 @@ export class DataWarehouseFactory {
               ? parseInt(process.env.CLICKHOUSE_POOL_SIZE)
               : 10,
           },
+          analyticsBatch: analyticsBatchFromEnv(),
         };
       case 'postgresql':
         return {
