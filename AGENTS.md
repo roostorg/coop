@@ -74,13 +74,13 @@ pnpm run create-org \
   --lastName "User" \
   --password "your-password"
 
-# Start dev servers (separate terminals recommended)
-pnpm run client:start        # React dev server
-pnpm run server:start        # Express + GraphQL API
+# Start the dev server: API + client (vite middleware with HMR) in one process
+pnpm run server:start
 pnpm run generate:watch      # (optional) watch GraphQL changes
+# or both at once: pnpm run start
 ```
 
-Client: http://localhost:3000 · Server: http://localhost:8080
+App and API: http://localhost:8080 (`pnpm run client:start` still runs vite alone on :3000, proxying `/api` to :8080)
 
 ## Testing
 

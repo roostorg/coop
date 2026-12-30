@@ -42,7 +42,7 @@ async function getInviteToken() {
     }
 
     const invite = result[0];
-    const uiUrl = process.env.UI_URL ?? 'http://localhost:3000';
+    const uiUrl = process.env.UI_URL ?? 'http://localhost:8080';
     const signupUrl = `${uiUrl}/signup/${invite.token}`;
 
     console.log('\n✅ Invite Token Found!\n');

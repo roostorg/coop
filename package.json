@@ -7,8 +7,7 @@
   "scripts": {
     "build": "pnpm -r run build",
     "check": "pnpm -r run check:prepush",
-    "start": "concurrently \"pnpm run server:start\" \"pnpm run client:start\" \"pnpm run generate:watch\" --kill-others",
-    "compile": "concurrently \"pnpm run server:start\" \"BROWSER=none pnpm run client:start\" \"pnpm run generate:watch\" --kill-others",
+    "start": "concurrently \"pnpm run server:start\" \"pnpm run generate:watch\" --kill-others",
     "client:start": "cd client && pnpm start",
     "server:start": "cd server && pnpm start",
     "create-org": "cd server && pnpm run create-org",

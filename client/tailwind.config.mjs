@@ -6,12 +6,17 @@ import animate from 'tailwindcss-animate';
 
 export default {
   darkMode: ['class'],
-  content: [
-    './pages/**/*.{ts,astro,tsx}',
-    './components/**/*.{ts,astro,tsx}',
-    './app/**/*.{ts,astro,tsx}',
-    './src/**/*.{ts,astro,tsx}',
-  ],
+  // Resolve these against this file, not the working directory: the server
+  // runs vite from server/ in development.
+  content: {
+    relative: true,
+    files: [
+      './pages/**/*.{ts,astro,tsx}',
+      './components/**/*.{ts,astro,tsx}',
+      './app/**/*.{ts,astro,tsx}',
+      './src/**/*.{ts,astro,tsx}',
+    ],
+  },
   prefix: '',
   theme: {
     extend: {

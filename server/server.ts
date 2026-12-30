@@ -1,6 +1,9 @@
-import { STATUS_CODES } from 'http';
+import { STATUS_CODES, type Server } from 'http';
 import { SpanStatusCode } from '@opentelemetry/api';
-import express, { type ErrorRequestHandler } from 'express';
+import express, {
+  type ErrorRequestHandler,
+  type RequestHandler,
+} from 'express';
 import helmet, { type HelmetOptions } from 'helmet';
 
 import createApi from './api.js';
@@ -10,12 +13,22 @@ import {
 } from './clientAssets.js';
 import { type Dependencies } from './iocContainer/index.js';
 import { getOwn } from './utils/misc.js';
+import { createViteDevServer, getClientSourcePath } from './viteDevServer.js';
 
 export default async function createServer(
   deps: Dependencies,
-  opts: { clientBuildPath?: string } = {},
+  opts: {
+    clientBuildPath?: string;
+    clientSourcePath?: string;
+    /**
+     * The HTTP server the app will be attached to. In development, passing it
+     * serves the client through vite (with HMR on this server) instead of a
+     * client build.
+     */
+    httpServer?: Server;
+  } = {},
 ) {
-  const { app: apiApp, shutdown } = await createApi(deps);
+  const { app: apiApp, shutdown: shutdownApi } = await createApi(deps);
   const app = express();
 
   // Traffic is routed to our app via: NLB -> ALB -> Express. The
@@ -59,22 +72,35 @@ export default async function createServer(
     next();
   });
 
-  app.use(helmet(helmetOptions(process.env.NODE_ENV)));
+  const clientSourcePath = opts.clientSourcePath ?? getClientSourcePath();
+  const vite =
+    process.env.NODE_ENV === 'development' && opts.httpServer
+      ? await createViteDevServer(clientSourcePath, opts.httpServer)
+      : undefined;
+
+  app.use(helmet(helmetOptions({ viteDevServer: vite !== undefined })));
 
   app.use('/api/v1', apiApp);
+  // Keep other /api paths out of the SPA fallback (and out of vite's dev proxy
+  // for /api, which would loop back to this server).
+  app.use('/api', notFound);
 
-  const clientAssets = makeClientAssetsHandlers(
-    opts.clientBuildPath ?? getClientBuildPath(),
-  );
-  if (clientAssets) {
-    app.use(clientAssets);
+  let client: { mode: 'vite' | 'build'; path: string } | undefined;
+  if (vite) {
+    app.use(vite.middlewares);
+    client = { mode: 'vite', path: clientSourcePath };
+  } else {
+    const clientBuildPath = opts.clientBuildPath ?? getClientBuildPath();
+    const clientAssets = makeClientAssetsHandlers(clientBuildPath);
+    if (clientAssets) {
+      app.use(clientAssets);
+      client = { mode: 'build', path: clientBuildPath };
+    }
   }
 
   // Requests outside /api/v1 that nothing served. Kept as plain text so error
   // details and stack traces never reach the browser.
-  app.use((_req, res) => {
-    res.status(404).type('text').send('Not Found');
-  });
+  app.use(notFound);
   app.use((async (err, _req, res, next) => {
     await deps.Tracer.addActiveSpan(
       { resource: 'app', operation: 'handleError' },
@@ -96,10 +122,21 @@ export default async function createServer(
       .send(getOwn(STATUS_CODES, String(status)));
   }) as ErrorRequestHandler);
 
-  return { app, shutdown };
+  return {
+    app,
+    /** How the client is served, or `undefined` for an API-only server. */
+    client,
+    async shutdown() {
+      await Promise.all([vite?.close(), shutdownApi()]);
+    },
+  };
 }
 
-function helmetOptions(env: string | undefined): HelmetOptions {
+const notFound: RequestHandler = (_req, res) => {
+  res.status(404).type('text').send('Not Found');
+};
+
+function helmetOptions(opts: { viteDevServer: boolean }): HelmetOptions {
   // A compatibility baseline: no directive may block something the client
   // relies on. Reviewers look at user-submitted media and pages from arbitrary
   // origins, the browser tracer posts to an operator-configured OTLP endpoint,
@@ -133,9 +170,10 @@ function helmetOptions(env: string | undefined): HelmetOptions {
     crossOriginOpenerPolicy: false,
     referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
   } satisfies HelmetOptions;
-  // Vite's dev client needs inline scripts and a websocket for HMR. Any other
-  // NODE_ENV, including unset, gets the production policy.
-  if (env === 'development') {
+  // Vite's dev client needs inline scripts and a websocket for HMR.
+  // Everything else, including a production build run with
+  // NODE_ENV=development, gets the production policy.
+  if (opts.viteDevServer) {
     return {
       contentSecurityPolicy: {
         directives: {
