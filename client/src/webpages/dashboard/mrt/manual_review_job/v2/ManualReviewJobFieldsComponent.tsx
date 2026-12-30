@@ -81,6 +81,35 @@ function inferMediaKindFromUrl(url: string): ScalarType | null {
   return MEDIA_EXTENSION_TO_KIND[ext] ?? null;
 }
 
+function isHttpLink(value: unknown): value is string {
+  if (
+    typeof value !== 'string' ||
+    value.length > 2000 ||
+    !/^https?:\/\/(?![/\\])[^\s\\]+$/i.test(value)
+  )
+    return false;
+  try {
+    const url = new URL(value);
+    // Credentials hide the real host: https://trusted.example@evil.example
+    return !url.username && !url.password;
+  } catch {
+    return false;
+  }
+}
+
+function UrlLink(props: { url: string }) {
+  return (
+    <a
+      className="[overflow-wrap:anywhere]"
+      rel="noreferrer"
+      href={props.url}
+      target="_blank"
+    >
+      {props.url}
+    </a>
+  );
+}
+
 type FieldsComponentOptions = {
   hideLabels?: boolean;
   maxWidthImage?: number;
@@ -278,7 +307,13 @@ function TableRowComponent(props: {
               {label}
             </div>
           ) : null}
-          <CollapsibleText text={String(value)} />
+          {isHttpLink(value) ? (
+            <div>
+              <UrlLink url={value} />
+            </div>
+          ) : (
+            <CollapsibleText text={String(value)} />
+          )}
         </div>
       );
     }
@@ -486,9 +521,7 @@ function TableRowComponent(props: {
       return (
         <div className="align-top text-start">
           {label ? <div className="pr-3 font-bold">{label}</div> : null}
-          <a rel="noreferrer" href={url} target="_blank">
-            {url}
-          </a>
+          <UrlLink url={url} />
         </div>
       );
     }
@@ -506,9 +539,7 @@ function TableRowComponent(props: {
       return (
         <div className="align-top text-start">
           {label ? <div className="pr-3 font-bold">{label}</div> : null}
-          <a rel="noreferrer" href={value} target="_blank">
-            {value}
-          </a>
+          <UrlLink url={value} />
         </div>
       );
     case 'RELATED_ITEM': {
@@ -664,11 +695,12 @@ function ContainerComponent(props: {
         }
         const valueCanBeStringified = (() => {
           switch (data.container.valueScalarType) {
+            case 'STRING':
+              return !data.value.some(isHttpLink);
             case 'BOOLEAN':
             case 'GEOHASH':
             case 'ID':
             case 'NUMBER':
-            case 'STRING':
             case 'USER_ID':
             case 'DATETIME':
             case 'POLICY_ID':
