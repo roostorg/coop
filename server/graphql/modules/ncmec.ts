@@ -140,12 +140,14 @@ const typeDefs = /* GraphQL */ `
   type NCMECReportedMedia {
     id: String!
     xml: String!
+    md5: String
   }
 
   type NcmecAdditionalFile {
     xml: String!
     ncmecFileId: String!
     url: String!
+    md5: String
   }
 
   type NCMECReport {
@@ -165,6 +167,7 @@ const typeDefs = /* GraphQL */ `
     csv: String!
     ncmecFileId: String!
     fileName: String!
+    md5: String
   }
 
   enum NcmecFileAnnotation {

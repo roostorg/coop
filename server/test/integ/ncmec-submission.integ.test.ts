@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { uid } from 'uid';
 
 import {
@@ -13,6 +14,7 @@ import { makeTransactionalTestWithFixture } from '../harness/transactionalTest.j
 
 const MEDIA_URL = 'https://cdn.example/sample.jpg';
 const PRESERVATION_URL = 'https://preserve.example/req';
+const ADDITIONAL_INFO_URL = 'https://info.example/req';
 
 describe('NCMEC submitReport (integration)', () => {
   const testWithFixture = makeTransactionalTestWithFixture(async ({ deps }) => {
@@ -140,13 +142,19 @@ describe('NCMEC submitReport (integration)', () => {
       const row = await deps.KyselyPg.selectFrom(
         'ncmec_reporting.ncmec_reports',
       )
-        .select(['report_id', 'is_test', 'report_xml'])
+        .select(['report_id', 'is_test', 'report_xml', 'reported_media'])
         .where('org_id', '=', orgId)
         .where('report_id', '=', reportId)
         .executeTakeFirst();
       expect(row).toBeDefined();
       expect(row?.is_test).toBe(false);
       expect(String(row?.report_xml)).toContain('jane@example.com');
+      expect(row?.reported_media).toMatchObject([
+        {
+          id: 'media-1',
+          md5: createHash('md5').update('fake-media-bytes').digest('hex'),
+        },
+      ]);
     },
     60_000,
   );
@@ -230,4 +238,215 @@ describe('NCMEC submitReport (integration)', () => {
     },
     60_000,
   );
+
+  testWithFixture(
+    'submitReport does not finish the report when NCMEC received a damaged file',
+    async ({ deps, orgId, userItemTypeId }) => {
+      const reportId = uid();
+      const stub = makeStubFetchHTTP(reportId, 'f1', {
+        preservationUrl: PRESERVATION_URL,
+        truncateUploads: true,
+      });
+      const ncmecReporting = new NcmecReporting(
+        deps.KyselyPg,
+        deps.KyselyPgReadReplica,
+        stub.fetchHTTP,
+        deps.SigningKeyPairService,
+        deps.Tracer,
+      );
+
+      const result = await ncmecReporting.submitReport(
+        {
+          orgId,
+          reviewerId: 'reviewer-1',
+          reportedUser: { id: uid(), typeId: userItemTypeId },
+          media: [
+            {
+              id: 'media-1',
+              typeId: userItemTypeId,
+              url: MEDIA_URL,
+              createdAt: '2026-06-30T12:00:00.000Z',
+              industryClassification: NCMECIndustryClassification.A1,
+              fileAnnotations: [],
+            },
+          ],
+          threads: [],
+          incidentType:
+            NCMECIncidentType[
+              'Child Pornography (possession, manufacture, and distribution)'
+            ],
+          jobId: `job-${reportId}`,
+        },
+        false,
+      );
+      expect(result).toBe('FAILURE');
+
+      // One upload: sending the file again would add a second copy to the
+      // same report.
+      const routes = stub.calls
+        .filter((c) => c.url.includes('cybertip.org'))
+        .map((c) => c.url.replace(/^.*\/ispws/, ''));
+      expect(routes).toEqual(['/submit', '/upload']);
+
+      const row = await deps.KyselyPg.selectFrom(
+        'ncmec_reporting.ncmec_reports',
+      )
+        .select(['report_id'])
+        .where('org_id', '=', orgId)
+        .executeTakeFirst();
+      expect(row).toBeUndefined();
+
+      const errorRow = await deps.KyselyPg.selectFrom(
+        'ncmec_reporting.ncmec_reports_errors',
+      )
+        .select(['last_error', 'status'])
+        .where('job_id', '=', `job-${reportId}`)
+        .executeTakeFirst();
+      expect(errorRow).toEqual({
+        status: 'RETRYABLE_ERROR',
+        last_error: 'Could not assemble the reported media for submission.',
+      });
+    },
+    60_000,
+  );
+
+  const testWithoutMedia = makeTransactionalTestWithFixture(
+    async ({ deps }) => {
+      const orgId = uid();
+      const { defaultUserItemType } = await createOrg(
+        {
+          KyselyPg: deps.KyselyPg,
+          ModerationConfigService: deps.ModerationConfigService,
+          ApiKeyService: deps.ApiKeyService,
+        },
+        orgId,
+      );
+      await deps.KyselyPg.insertInto('ncmec_reporting.ncmec_org_settings')
+        .values({
+          org_id: orgId,
+          username: 'espuser',
+          password: 'esppass',
+          contact_email: 'reporter@example.com',
+          company_template: 'AcmeESP',
+          legal_url: 'https://acme.example/legal',
+          ncmec_additional_info_endpoint: ADDITIONAL_INFO_URL,
+          actions_to_run_upon_report_creation: null,
+          policies_applied_to_actions_run_on_report_creation: null,
+        })
+        .execute();
+
+      /** Files a report with a message transcript and no media. */
+      const submit = async (opts: {
+        additionalFiles: { fileUrl: string }[];
+        truncateUploads: boolean;
+      }) => {
+        const reportedUser = { id: uid(), typeId: defaultUserItemType.id };
+        const stub = makeStubFetchHTTP(uid(), 'f1', {
+          truncateUploads: opts.truncateUploads,
+          additionalInfo: {
+            url: ADDITIONAL_INFO_URL,
+            body: {
+              users: [reportedUser],
+              additionalFiles: opts.additionalFiles,
+            },
+          },
+        });
+        const result = await new NcmecReporting(
+          deps.KyselyPg,
+          deps.KyselyPgReadReplica,
+          stub.fetchHTTP,
+          deps.SigningKeyPairService,
+          deps.Tracer,
+        ).submitReport(
+          {
+            orgId,
+            reviewerId: 'reviewer-1',
+            reportedUser,
+            media: [],
+            threads: [
+              {
+                threadId: 'thread-1',
+                threadTypeId: 'thread-type',
+                reportedContent: [
+                  {
+                    contentId: 'message-1',
+                    contentTypeId: 'message-type',
+                    content: 'hello',
+                    creatorId: reportedUser.id,
+                    targetId: 'recipient-1',
+                    sentAt: '2026-06-30T12:00:00.000Z',
+                    type: 'text',
+                    chatType: 'direct',
+                    ipAddress: { ip: '203.0.113.7' },
+                  },
+                ],
+              },
+            ],
+            incidentType:
+              NCMECIncidentType[
+                'Child Pornography (possession, manufacture, and distribution)'
+              ],
+          },
+          false,
+        );
+        const row = await deps.KyselyPg.selectFrom(
+          'ncmec_reporting.ncmec_reports',
+        )
+          .select(['additional_files', 'reported_messages'])
+          .where('org_id', '=', orgId)
+          .executeTakeFirst();
+        const routes = stub.calls
+          .filter((c) => c.url.includes('cybertip.org'))
+          .map((c) => c.url.replace(/^.*\/ispws/, ''));
+        return { result, row, routes };
+      };
+      return { submit };
+    },
+  );
+
+  testWithoutMedia(
+    'submitReport saves the MD5 of additional files and message transcripts',
+    async ({ submit }) => {
+      const { result, row } = await submit({
+        additionalFiles: [{ fileUrl: MEDIA_URL }],
+        truncateUploads: false,
+      });
+      expect(result).toBe('SUCCESS');
+      expect(row?.additional_files).toMatchObject([
+        {
+          url: MEDIA_URL,
+          md5: createHash('md5').update('fake-media-bytes').digest('hex'),
+        },
+      ]);
+      const transcript = row?.reported_messages?.[0];
+      expect(transcript?.csv).toContain('hello');
+      expect(transcript?.md5).toBe(
+        createHash('md5')
+          .update(transcript?.csv ?? '')
+          .digest('hex'),
+      );
+    },
+    60_000,
+  );
+
+  // Additional files are uploaded before transcripts, so stopping after one
+  // upload shows which of the two was rejected.
+  for (const [name, additionalFiles] of [
+    ['additional file', [{ fileUrl: MEDIA_URL }]],
+    ['message transcript', []],
+  ] as const) {
+    testWithoutMedia(
+      `submitReport does not finish the report when NCMEC received a damaged ${name}`,
+      async ({ submit }) => {
+        const { result, row, routes } = await submit({
+          additionalFiles: [...additionalFiles],
+          truncateUploads: true,
+        });
+        expect(result).toBe('FAILURE');
+        expect(row).toBeUndefined();
+        expect(routes).toEqual(['/submit', '/upload']);
+      },
+      60_000,
+    );
+  }
 });

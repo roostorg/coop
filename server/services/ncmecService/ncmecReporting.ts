@@ -1,5 +1,6 @@
 /* eslint-disable max-lines */
-import { type ReadableStream } from 'node:stream/web';
+import { createHash } from 'node:crypto';
+import { TransformStream, type ReadableStream } from 'node:stream/web';
 import type { Exception } from '@opentelemetry/api';
 import { makeEnumLike, type ItemIdentifier } from '@roostorg/coop-types';
 import { sql, type Kysely } from 'kysely';
@@ -1045,7 +1046,8 @@ type CyberTipUploadResponse = {
     responseDescription: { _text: string };
     reportId: { _text: string };
     fileId: { _text: string };
-    hash: { _text: string };
+    /** MD5 of the file as NCMEC received it. */
+    hash?: { _text?: string };
   };
 };
 
@@ -1270,23 +1272,61 @@ export async function uploadDownloadedMedia<T>(
   }
 }
 
+/**
+ * Hash a file while it is being uploaded, so it never has to be held in
+ * memory. Call `md5` once the upload is done.
+ */
+function hashWhileStreaming(file: ReadableStream) {
+  const hash = createHash('md5');
+  return {
+    file: file.pipeThrough(
+      new TransformStream({
+        transform(chunk, controller) {
+          hash.update(chunk);
+          controller.enqueue(chunk);
+        },
+      }),
+    ),
+    md5: () => hash.digest('hex'),
+  };
+}
+
+/**
+ * Check that NCMEC received the file we sent, and return its MD5. A damaged
+ * file can't be replaced within a report, so a mismatch has to fail the whole
+ * submission before `/finish`. The retry then opens a new report.
+ */
+function verifyUploadedFile(response: CyberTipUploadResponse, sentMd5: string) {
+  const receivedMd5 = response.reportResponse.hash?._text?.toLowerCase();
+  if (receivedMd5 !== undefined && receivedMd5 !== sentMd5) {
+    throw new Error(
+      'NCMEC file upload failed: NCMEC received a different file than we sent.',
+    );
+  }
+  return receivedMd5;
+}
+
+// `md5` is missing on files reported before we started saving it.
 export type NcmecMediaReport = {
   id: string;
   typeId: string;
   xml: string;
   ncmecFileId: string;
+  md5?: string;
 };
 
 export type NcmecAdditionalFile = {
   xml: string;
   ncmecFileId: string;
   url: string;
+  md5?: string;
 };
 
 export type NcmecMessagesReport = {
   csv: string;
   ncmecFileId: string;
   fileName: string;
+  md5?: string;
 };
 
 type NcmecReportResult =
@@ -1974,29 +2014,35 @@ export default class NcmecReporting {
         jitter: true,
       },
       async () =>
-        this.#uploadDownloadedMedia(additionalFileInfo.fileUrl, async (file) =>
-          this.#sendCyberTipRequest({
-            cybertipAuthenticationCredentials,
-            body: makeFormDataLikeWithStreams({
-              id: reportId,
-              file: {
-                data: file,
-                fileName: additionalFileInfo.fileName,
-              },
-            }),
-            route: '/upload',
-            includeContentType: false, // remove ContentType header
-            isTest,
-          }),
+        this.#uploadDownloadedMedia(
+          additionalFileInfo.fileUrl,
+          async (download) => {
+            const { file, md5 } = hashWhileStreaming(download);
+            const response = await this.#sendCyberTipRequest({
+              cybertipAuthenticationCredentials,
+              body: makeFormDataLikeWithStreams({
+                id: reportId,
+                file: {
+                  data: file,
+                  fileName: additionalFileInfo.fileName,
+                },
+              }),
+              route: '/upload',
+              includeContentType: false, // remove ContentType header
+              isTest,
+            });
+            return { response, sentMd5: md5() };
+          },
         ),
     );
-    const response = await downloadWithRetries();
+    const { response, sentMd5 } = await downloadWithRetries();
 
     const responseJson = response.body as CyberTipUploadResponse;
     if (responseJson.reportResponse.responseCode._text !== '0') {
       throw new Error('NCMEC file upload failed.');
     }
     const fileId = responseJson.reportResponse.fileId._text;
+    const md5 = verifyUploadedFile(responseJson, sentMd5);
     const fileXml = await this.#uploadFileDetails(
       {
         fileDetails: {
@@ -2014,6 +2060,7 @@ export default class NcmecReporting {
       ncmecFileId: fileId,
       xml: fileXml,
       url: additionalFileInfo.fileUrl,
+      md5,
     };
   }
 
@@ -2067,8 +2114,9 @@ export default class NcmecReporting {
         jitter: true,
       },
       async () =>
-        this.#uploadDownloadedMedia(media.url, async (file) =>
-          this.#sendCyberTipRequest({
+        this.#uploadDownloadedMedia(media.url, async (download) => {
+          const { file, md5 } = hashWhileStreaming(download);
+          const response = await this.#sendCyberTipRequest({
             cybertipAuthenticationCredentials,
             body: makeFormDataLikeWithStreams({
               id: reportId,
@@ -2080,16 +2128,18 @@ export default class NcmecReporting {
             route: '/upload',
             includeContentType: false,
             isTest,
-          }),
-        ),
+          });
+          return { response, sentMd5: md5() };
+        }),
     );
 
-    const response = await downloadWithRetries();
+    const { response, sentMd5 } = await downloadWithRetries();
     const responseJson = response.body as CyberTipUploadResponse;
     if (responseJson.reportResponse.responseCode._text !== '0') {
       throw new Error('NCMEC file upload failed.');
     }
     const fileId = responseJson.reportResponse.fileId._text;
+    const md5 = verifyUploadedFile(responseJson, sentMd5);
     const originalFileHash = toOriginalFileHashes({
       hmaHashes: media.hashes,
       webhookFileDetails: additionalInfo.fileDetails,
@@ -2114,6 +2164,7 @@ export default class NcmecReporting {
       id: media.id,
       typeId: media.typeId,
       xml,
+      md5,
     };
   }
 
@@ -2223,6 +2274,10 @@ export default class NcmecReporting {
           throw new Error('NCMEC thread csv failed.');
         }
         const fileId = responseJson.reportResponse.fileId._text;
+        const md5 = verifyUploadedFile(
+          responseJson,
+          createHash('md5').update(csvContent).digest('hex'),
+        );
         await this.#uploadFileDetails(
           {
             fileDetails: {
@@ -2244,6 +2299,7 @@ export default class NcmecReporting {
           csv: csvContent,
           ncmecFileId: responseJson.reportResponse.fileId._text,
           fileName: `${thread.threadId}.csv`,
+          md5,
         };
       }),
     );
