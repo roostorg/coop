@@ -5,7 +5,7 @@ import { type JsonObject } from 'type-fest';
 
 import { type Dependencies } from '../../../iocContainer/index.js';
 import { filterNullOrUndefined } from '../../../utils/collections.js';
-import { jsonStringify } from '../../../utils/encoding.js';
+import { jsonStringify, sanitizeForJsonb } from '../../../utils/encoding.js';
 import {
   CoopError,
   ErrorType,
@@ -1010,18 +1010,19 @@ export default class JobDecisioning {
       .insertInto('manual_review_tool.manual_review_decisions')
       .values({
         id,
-        job_payload: job,
+        job_payload: sanitizeForJsonb(job),
         queue_id: queueId,
         // Automatic decisions (AUTOMATIC_CLOSE) have no human reviewer, but the
         // column is NOT NULL; record a sentinel instead of letting undefined
         // become a null and fail the insert (23502).
         reviewer_id: reviewerId ?? AUTOMATED_DECISION_REVIEWER_ID,
         org_id: orgId,
-        decision_components: decisionComponents,
-        related_actions: relatedActions,
-        enqueue_source_info: enqueueSourceInfo,
+        decision_components: sanitizeForJsonb(decisionComponents),
+        related_actions: sanitizeForJsonb(relatedActions),
+        enqueue_source_info: sanitizeForJsonb(enqueueSourceInfo),
         item_created_at: itemCreatedAt,
-        decision_reason: decisionReason,
+        // Postgres rejects NUL in text columns too.
+        decision_reason: sanitizeForJsonb(decisionReason),
         assigned_at: assignedAt,
       })
       .execute();
