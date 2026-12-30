@@ -100,7 +100,7 @@ const typeDefs = /* GraphQL */ `
     maxDailyActions: Float
     expirationTime: String
     backtests(ids: [ID!]): [Backtest!]!
-    insights: RuleInsights!
+    insights: RuleInsights! @requiresPermissions(anyOf: [VIEW_RULES_DASHBOARD])
     # Content rule specific fields
     itemTypes: [ItemType!]!
   }
@@ -125,7 +125,7 @@ const typeDefs = /* GraphQL */ `
     maxDailyActions: Float
     expirationTime: String
     backtests(ids: [ID!]): [Backtest!]!
-    insights: RuleInsights!
+    insights: RuleInsights! @requiresPermissions(anyOf: [VIEW_RULES_DASHBOARD])
   }
 
   # ConditionSetWithResult holds all the info we need to display the rule's
