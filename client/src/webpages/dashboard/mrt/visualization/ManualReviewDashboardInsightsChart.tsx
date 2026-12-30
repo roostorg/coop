@@ -3,6 +3,7 @@ import {
   TooltipContent as AntTooltipContent,
   TooltipTrigger as AntTooltipTrigger,
 } from '@/coop-ui/Tooltip';
+import { downloadCsv } from '@/utils/csv';
 import { truncateAndFormatLargeNumber } from '@/utils/number';
 import { gql } from '@apollo/client';
 import { format } from 'date-fns';
@@ -34,7 +35,6 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { CSVLink } from 'react-csv';
 import {
   Bar,
   CartesianGrid,
@@ -1246,20 +1246,19 @@ export default function ManualReviewDashboardInsightsChart(props: {
   const optionButton = (
     optionTitle: string,
     icon: ReactNode,
-    onClick?: () => void,
+    onClick: () => void,
   ) => (
-    <div
+    <button
+      type="button"
       className="flex gap-2 items-center px-2 py-0.5 m-1 text-start rounded cursor-pointer text-slate-500 font-medium bg-white hover:bg-coop-lightblue-hover"
       onClick={() => {
-        if (onClick) {
-          onClick();
-        }
+        onClick();
         setOptionsVisible(false);
       }}
     >
       {icon}
       {optionTitle}
-    </div>
+    </button>
   );
 
   const optionsMenu = (
@@ -1287,15 +1286,12 @@ export default function ManualReviewDashboardInsightsChart(props: {
         {onEdit
           ? optionButton('Edit', <Pencil className="w-4 h-4" />, onEdit)
           : null}
-        <CSVLink
-          id="CSVLink"
-          data={finalChartData}
-          filename={`${title} (${timeWindow.start.toLocaleString()} - ${timeWindow.end.toLocaleString()})`}
-          enclosingCharacter={`"`}
-          target="_blank"
-        >
-          {optionButton('Download', <Download className="w-4 h-4" />)}
-        </CSVLink>
+        {optionButton('Download', <Download className="w-4 h-4" />, () =>
+          downloadCsv(
+            `${title} (${timeWindow.start.toLocaleString()} - ${timeWindow.end.toLocaleString()})`,
+            finalChartData,
+          ),
+        )}
         {onDelete
           ? optionButton('Delete', <Trash2 className="w-4 h-4" />, onDelete)
           : null}

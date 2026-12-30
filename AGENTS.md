@@ -36,6 +36,7 @@ Reference files: `README.md` (getting started), `server/bin/README.md` (utility 
 
   After step 3, run `pnpm run generate` from the repo root to refresh the codegen output.
 
+- **CSV:** Use `csv-parse` and `csv-stringify` for CSV files. Reuse `client/src/utils/csv.ts` for client-side CSV operations. Enable `escape_formulas` on spreadsheet exports.
 - **Data model:** Use Kysely query builder for Postgres; ClickHouse via raw SQL in `server/storage/dataWarehouse/ClickhouseAdapter.ts`; Scylla via Cassandra driver.
 - **Dependency injection:** Server uses BottleJS DI (wired in `server/iocContainer/`). Register services in `iocContainer`, don't export singletons from service files. Consumers receive dependencies via DI rather than importing directly. Bypassing `iocContainer` will work at runtime but breaks test mocking patterns.
 

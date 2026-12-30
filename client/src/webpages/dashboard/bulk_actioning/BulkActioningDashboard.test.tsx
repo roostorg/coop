@@ -101,6 +101,18 @@ describe('BulkActioningDashboard', () => {
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
+  it('keeps the existing IDs when a quoted field is unterminated', async () => {
+    renderDashboard();
+    const input = screen.getByLabelText('Input IDs');
+    fireEvent.change(input, { target: { value: 'original' } });
+    uploadIdFile(new File(['id-1,"id-2'], 'broken.csv', { type: 'text/csv' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Could not read broken.csv.',
+    );
+    expect(input).toHaveValue('original');
+  });
+
   it('refuses a file whose values contain commas or spaces', async () => {
     renderDashboard();
 

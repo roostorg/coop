@@ -127,6 +127,12 @@ describe('activityCsvLine', () => {
     ).toMatch(/^"\[""Unknown""\]","\[""Unknown""\]","Unknown","Unknown",/);
   });
 
+  it('neutralizes multiline action notes without splitting the field', () => {
+    expect(
+      activityCsvLine(actionRow({ actorNote: '+1\nnext' }), true, lookups),
+    ).toContain('"\'+1\nnext","84"');
+  });
+
   it('neutralizes formula-looking free text', () => {
     expect(
       activityCsvLine(

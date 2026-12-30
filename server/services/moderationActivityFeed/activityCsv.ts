@@ -1,3 +1,5 @@
+import { stringify } from 'csv-stringify/sync';
+
 import { type ModeratorActionGroupRecord } from '../../plugins/warehouse/queries/IActionExecutionsAdapter.js';
 import { jsonStringify } from '../../utils/encoding.js';
 import { type ManualReviewToolService } from '../manualReviewToolService/index.js';
@@ -40,11 +42,6 @@ const UTC_FORMAT = new Intl.DateTimeFormat('en-US', {
   second: '2-digit',
   hour12: true,
 });
-
-function escapeCsvField(value: string): string {
-  const neutralized = /^[=+\-@]/.test(value) ? `'${value}` : value;
-  return `"${neutralized.replace(/"/g, '""')}"`;
-}
 
 function formatUtc(date: Date | string | null | undefined): string {
   if (date == null) {
@@ -163,8 +160,12 @@ function actionFields(
   };
 }
 
-function toLine(fields: readonly string[]): string {
-  return `${fields.map(escapeCsvField).join(',')}\n`;
+function toLine(fields: string[]): string {
+  return stringify([fields], {
+    quoted: true,
+    quoted_empty: true,
+    escape_formulas: true,
+  });
 }
 
 export function activityCsvHeader(includeActions: boolean): string {
