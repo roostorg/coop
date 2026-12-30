@@ -1,5 +1,8 @@
-import { TreeSelect } from 'antd';
-import { TreeNode } from 'antd/lib/tree-select';
+import {
+  Combobox,
+  MultiCombobox,
+  type ComboboxOption,
+} from '@/coop-ui/Combobox';
 import sortBy from 'lodash/sortBy';
 import { useMemo } from 'react';
 
@@ -12,15 +15,23 @@ type Policy = {
   readonly parentId?: string | null | undefined;
 };
 
-const policyOption = (policy: CustomTreeNode<Policy>) => {
-  return (
-    <TreeNode key={policy.value.id} value={policy.value.id!} title={policy.key}>
-      {sortBy(policy.children, (policy) => policy.value.name)?.map(
-        policyOption,
-      )}
-    </TreeNode>
-  );
-};
+function policyOptions(
+  nodes: readonly CustomTreeNode<Policy>[],
+  ancestors: readonly string[] = [],
+): ComboboxOption[] {
+  return sortBy(nodes, (node) => node.value.name).flatMap((node) => {
+    const path = [...ancestors, node.key];
+    return [
+      {
+        value: node.value.id!,
+        label: node.key,
+        depth: ancestors.length,
+        accessibleLabel: ancestors.length ? path.join(' › ') : undefined,
+      },
+      ...policyOptions(node.children, path),
+    ];
+  });
+}
 
 export default function PolicyDropdown<SelectMultiple extends boolean>(props: {
   policies: readonly Policy[];
@@ -29,9 +40,7 @@ export default function PolicyDropdown<SelectMultiple extends boolean>(props: {
   placeholder?: string | undefined;
   multiple: SelectMultiple;
   className?: string;
-  placement?: 'topLeft' | 'topRight' | 'bottomLeft' | 'bottomRight';
   disabled?: boolean;
-  maxTagCount?: number;
 }) {
   const {
     policies,
@@ -40,49 +49,65 @@ export default function PolicyDropdown<SelectMultiple extends boolean>(props: {
     placeholder,
     multiple,
     className,
-    placement,
     disabled,
-    maxTagCount,
   } = props;
 
-  const policyTree = useMemo(
+  const options = useMemo(
     () =>
-      treeFromList<Policy>(
-        sortBy(policies, (policy) => policy.name) ?? [],
-        { name: 'root' },
-        (policy) => ({
-          id: policy.id,
-          name: policy.name,
-        }),
+      policyOptions(
+        treeFromList<Policy>(
+          sortBy(policies, (policy) => policy.name) ?? [],
+          { name: 'root' },
+          (policy) => ({
+            id: policy.id,
+            name: policy.name,
+          }),
+        ).root.children,
       ),
     [policies],
   );
 
+  if (multiple) {
+    return (
+      <MultiCombobox
+        aria-label="Policies"
+        size="small"
+        className={className}
+        options={options}
+        value={(selectedPolicyIds as readonly string[] | undefined) ?? []}
+        onChange={(values) =>
+          onChange(
+            values as readonly string[] as If<
+              SelectMultiple,
+              readonly string[],
+              string
+            >,
+          )
+        }
+        placeholder={placeholder ?? 'Select policies'}
+        disabled={disabled}
+      />
+    );
+  }
+
+  const selectedPolicyId: string | undefined = Array.isArray(selectedPolicyIds)
+    ? selectedPolicyIds[0]
+    : (selectedPolicyIds as string | undefined);
+
   return (
-    <TreeSelect
+    <Combobox
+      aria-label="Policy"
+      size="small"
       className={className}
-      multiple={multiple}
-      treeLine={true}
-      maxTagCount={maxTagCount}
-      placeholder={
-        (placeholder ?? multiple) ? 'Select Policies' : 'Select policy'
-      }
-      dropdownMatchSelectWidth={false}
-      value={
-        multiple || !Array.isArray(selectedPolicyIds)
-          ? selectedPolicyIds
-          : selectedPolicyIds[0]
-      }
-      onChange={onChange}
-      showSearch={true}
-      placement={placement ?? 'bottomLeft'}
-      filterTreeNode={(input, treeNode) => {
-        const title = typeof treeNode.title === 'string' ? treeNode.title : '';
-        return title.toLowerCase().includes(input.toLowerCase());
+      options={options}
+      value={selectedPolicyId}
+      onChange={(value) => {
+        if (value != null) {
+          onChange(value as If<SelectMultiple, readonly string[], string>);
+        }
       }}
-      disabled={disabled ?? false}
-    >
-      {policyTree.root.children.map(policyOption)}
-    </TreeSelect>
+      placeholder={placeholder ?? 'Select policy'}
+      disabled={disabled}
+    />
   );
 }

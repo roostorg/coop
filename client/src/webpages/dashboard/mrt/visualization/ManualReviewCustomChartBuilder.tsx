@@ -1,5 +1,8 @@
-import { Input, Radio } from 'antd';
+import { Label } from '@/coop-ui/Label';
+import { RadioGroup, RadioGroupItem } from '@/coop-ui/RadioGroup';
+import { Input } from 'antd';
 import { Trash2 } from 'lucide-react';
+import { useId } from 'react';
 
 import { GQLManualReviewChartMetric } from '../../../../graphql/generated';
 import {
@@ -14,6 +17,43 @@ interface ManualReviewCustomChartBuilderProps {
   chart: ManualReviewCustomChartConfig;
   updateChart: (chart: ManualReviewCustomChartConfig) => void;
   deleteChart: (chart: ManualReviewCustomChartConfig) => void;
+}
+
+const metricOptions = [
+  { value: GQLManualReviewChartMetric.Decisions, label: 'Decisions' },
+  { value: GQLManualReviewChartMetric.Jobs, label: 'Jobs' },
+] as const;
+
+function MetricRadioGroup({
+  metric,
+  onChange,
+}: {
+  metric: ManualReviewCustomChartConfig['metric'];
+  onChange: (metric: ManualReviewCustomChartConfig['metric']) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-center">
+      <div id={`${id}-label`} className="pr-3 font-medium text-slate-500">
+        Select a metric:
+      </div>
+      <RadioGroup
+        aria-labelledby={`${id}-label`}
+        className="flex items-center gap-4"
+        value={metric ?? ''}
+        onValueChange={(value) =>
+          onChange(value as ManualReviewCustomChartConfig['metric'])
+        }
+      >
+        {metricOptions.map(({ value, label }) => (
+          <div key={value} className="flex items-center gap-2">
+            <RadioGroupItem id={`${id}-${value}`} value={value} />
+            <Label htmlFor={`${id}-${value}`}>{label}</Label>
+          </div>
+        ))}
+      </RadioGroup>
+    </div>
+  );
 }
 
 const ManualReviewCustomChartBuilder = ({
@@ -44,22 +84,10 @@ const ManualReviewCustomChartBuilder = ({
           Delete Chart
         </div>
       </div>
-      <div className="flex items-center">
-        <div className="pr-3 font-medium text-slate-500">Select a metric:</div>
-        <Radio.Group
-          className="flex items-center justify-end"
-          onChange={(event) =>
-            updateChart({
-              ...chart,
-              metric: event.target.value,
-            })
-          }
-          value={chart.metric}
-        >
-          <Radio value={GQLManualReviewChartMetric.Decisions}>Decisions</Radio>
-          <Radio value={GQLManualReviewChartMetric.Jobs}>Jobs</Radio>
-        </Radio.Group>
-      </div>
+      <MetricRadioGroup
+        metric={chart.metric}
+        onChange={(metric) => updateChart({ ...chart, metric })}
+      />
     </div>
     <div className="flex h-px mx-6 bg-slate-200" />
     {chart.metric != null ? (
