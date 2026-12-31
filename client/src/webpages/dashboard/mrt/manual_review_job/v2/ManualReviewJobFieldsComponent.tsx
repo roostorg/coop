@@ -34,6 +34,7 @@ import { parseDatetimeToReadableStringInCurrentTimeZone } from '../../../../../u
 import ManualReviewJobContentBlurableImage from '../ManualReviewJobContentBlurableImage';
 import ManualReviewJobContentBlurableVideo from '../ManualReviewJobContentBlurableVideo';
 import { BlurStrength } from './ncmec/NCMECMediaViewer';
+import { ReviewMetadata } from './ReviewMetadata';
 
 // Best-effort media-kind inference from a URL's file extension. Mirrors the
 // server's `detectMediaKindFromUrl` so the review tool can still render a
@@ -803,13 +804,14 @@ type ItemTypeFromHiddenFieldsQuery = Pick<
 >;
 
 export default function FieldsComponent(props: {
+  primaryItemId?: string;
   fields: ItemTypeFieldFieldData[];
   itemTypeId: string;
   options?: FieldsComponentOptions;
 }) {
   const { fields, options, itemTypeId } = props;
 
-  const { data, loading } = useGQLItemTypeHiddenFieldsQuery();
+  const { data, loading, error } = useGQLItemTypeHiddenFieldsQuery();
 
   if (loading) {
     return <ComponentLoading />;
@@ -824,13 +826,20 @@ export default function FieldsComponent(props: {
   }
 
   const { itemTypes } = data?.myOrg ?? { itemTypes: [] };
-  const hiddenFields =
-    itemTypes.find((it) => it.id === itemTypeId)?.hiddenFields ?? [];
+  const itemType = itemTypes.find((it) => it.id === itemTypeId);
+  const hiddenFields = itemType?.hiddenFields ?? [];
+  const visibleFields = fields.filter((it) => !hiddenFields.includes(it.name));
 
   return (
     <div className="flex flex-wrap w-full gap-3 p-0">
-      {fields
-        .filter((it) => !hiddenFields.includes(it.name))
+      {props.primaryItemId && !error && itemType?.hiddenFields != null ? (
+        <ReviewMetadata
+          itemId={props.primaryItemId}
+          itemTypeId={itemTypeId}
+          fields={visibleFields}
+        />
+      ) : null}
+      {visibleFields
         .sort((a, b) => {
           if (a.value === undefined) {
             return 1;

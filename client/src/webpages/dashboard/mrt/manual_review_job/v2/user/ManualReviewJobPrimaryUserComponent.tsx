@@ -192,6 +192,7 @@ export default function ManualReviewJobPrimaryUserComponent(props: {
           ) : null}
         </div>
         <FieldsComponent
+          primaryItemId={user.id}
           fields={[
             ...convertRelatedItemToFieldData(
               {
